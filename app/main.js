@@ -4,6 +4,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { VirtualKeyboard } from './keyboard.js'
 import { Controller } from './controller.js'
+import { VirtualDevice } from './virtual-device.js'
+import { listDevices, MODELS } from '../src/device.js'
 import { normalizeImage } from './render.js'
 import { getEliteBindings } from './elite.js'
 import { CONTEXTS, EliteStatus } from './elite-status.js'
@@ -22,34 +24,156 @@ app.on('second-instance', () => {
 const here = path.dirname(fileURLToPath(import.meta.url))
 const userData = app.getPath('userData')
 
-// One controller per supported device, sharing the virtual keyboard and the
-// Elite status watcher. A device that isn't plugged in just shows as
-// "not connected" and is picked up when it appears.
+// ---- devices ----
+//
+// devices.json lists every unit the app knows: real ones by serial number,
+// virtual ones by an id of their own. Each has its own controller and profile
+// file; all share the virtual keyboard and the Elite status watcher. Units
+// that aren't plugged in stay listed (editable, "not connected"); newly
+// plugged-in units are added automatically as "<Model> #N".
 const keyboard = new VirtualKeyboard()
 const elite = new EliteStatus()
-const devices = {
-    ct: new Controller({ model: 'ct', profilePath: path.join(userData, 'profile.json'), keyboard, elite }),
-    rsc: new Controller({ model: 'rsc', profilePath: path.join(userData, 'profile-rsc.json'), keyboard, elite }),
-}
+const registryPath = path.join(userData, 'devices.json')
+let registry = []
+const devices = {}
+const vdevs = {} // id -> { device, win }
 let win
-// Let "Switch page" actions reach the other devices
-for (const c of Object.values(devices)) c.peers = devices
 
 function send(channel, data) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
-for (const [id, controller] of Object.entries(devices)) {
-    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent', 'reload']) controller.on(ch, d => send(ch, { ...d, device: id }))
+
+const deviceList = () => registry.map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), status: devices[e.id]?.deviceStatus ?? 'starting' }))
+const broadcastDevices = () => send('devices', deviceList())
+
+async function saveRegistry() {
+    await writeFile(registryPath, JSON.stringify(registry, null, 2))
 }
+
+async function loadRegistry() {
+    try {
+        registry = JSON.parse(await readFile(registryPath, 'utf8'))
+        return
+    } catch {}
+    // First run with the registry: adopt the CT and Razer profiles from before
+    const attached = await listDevices().catch(() => [])
+    const serialOf = model => attached.find(d => d.model === model)?.serial ?? null
+    registry = [
+        { id: 'ct', model: 'ct', name: 'Loupedeck CT #1', serial: serialOf('ct'), profile: 'profile.json' },
+        { id: 'rsc', model: 'rsc', name: 'Razer Stream Controller #1', serial: serialOf('rsc'), profile: 'profile-rsc.json' },
+    ]
+    await saveRegistry()
+}
+
+function nextName(model, virtual) {
+    const base = `${virtual ? 'Virtual ' : ''}${MODELS[model].name} #`
+    let n = 1
+    while (registry.some(e => e.name === `${base}${n}`)) n++
+    return `${base}${n}`
+}
+
+async function addController(entry) {
+    const controller = new Controller({
+        model: entry.model, entry, keyboard, elite, openVirtual,
+        profilePath: path.join(userData, entry.profile),
+    })
+    controller.peers = devices // lets "Switch page" reach other devices
+    devices[entry.id] = controller
+    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent', 'reload']) controller.on(ch, d => send(ch, { ...d, device: entry.id }))
+    controller.on('status', broadcastDevices)
+    controller.on('entry', saveRegistry) // learned its serial number
+    await controller.start()
+    return controller
+}
+
+// Add any newly plugged-in unit that no entry has claimed
+async function discover() {
+    const attached = await listDevices().catch(() => [])
+    for (const d of attached) {
+        if (registry.some(e => e.serial === d.serial)) continue
+        // An entry that hasn't learned its serial yet will pick this one up
+        if (registry.some(e => !e.virtual && e.model === d.model && !e.serial)) continue
+        const id = `${d.model}-${(d.serial ?? Date.now().toString(36)).slice(-8).toLowerCase()}`
+        const entry = { id, model: d.model, name: nextName(d.model, false), serial: d.serial, profile: `profile-${id}.json` }
+        registry.push(entry)
+        await saveRegistry()
+        await addController(entry)
+        broadcastDevices()
+    }
+}
+
+// Open the on-screen window for a virtual unit and return its device
+async function openVirtual(controller) {
+    const { entry } = controller
+    const w = new BrowserWindow({
+        width: 700, height: entry.model === 'ct' ? 740 : 470, title: entry.name, backgroundColor: '#0d1014', autoHideMenuBar: true,
+        webPreferences: { preload: path.join(here, 'preload-virtual.cjs') },
+    })
+    const device = new VirtualDevice({ model: entry.model, name: entry.name, send: (ch, d) => { if (!w.isDestroyed()) w.webContents.send(ch, d) } })
+    vdevs[entry.id] = { device, win: w }
+    w.on('closed', () => { delete vdevs[entry.id]; device.close() })
+    await w.loadFile(path.join(here, 'ui', 'virtual.html'), { query: { model: entry.model, name: entry.name } })
+    // Dev aids, as for the main window: a script to run, and a capture
+    if (process.env.LOUPEDECK_VDEVSCRIPT) {
+        w.webContents.on('console-message', e => console.log(`[${entry.name}]`, e.message))
+        setTimeout(async () => !w.isDestroyed() && w.webContents.executeJavaScript(await readFile(process.env.LOUPEDECK_VDEVSCRIPT, 'utf8')), 1500)
+    }
+    if (process.env.LOUPEDECK_SCREENSHOT) {
+        setTimeout(async () => !w.isDestroyed() && writeFile(process.env.LOUPEDECK_SCREENSHOT.replace(/\.png$/, `-${entry.id}.png`), (await w.capturePage()).toPNG()), Number(process.env.LOUPEDECK_SCREENSHOT_DELAY) || 4000)
+    }
+    return device
+}
+ipcMain.on('vdev:input', (e, ev) => {
+    const v = Object.values(vdevs).find(v => !v.win.isDestroyed() && v.win.webContents === e.sender)
+    v?.device.input(ev)
+})
+
 keyboard.on('status', s => { if (s !== 'ready') send('log', { device: '*', message: `Virtual keyboard ${s}` }) })
 
-const deviceList = () => Object.entries(devices).map(([id, c]) => ({ id, name: c.name, status: c.deviceStatus }))
+ipcMain.handle('device:rename', async (_e, id, name) => {
+    const entry = registry.find(e => e.id === id)
+    if (!entry || !String(name).trim()) return
+    entry.name = String(name).trim()
+    vdevs[id]?.win.setTitle(entry.name)
+    await saveRegistry()
+    broadcastDevices()
+})
+ipcMain.handle('device:addVirtual', async (_e, model) => {
+    if (!MODELS[model]) return null
+    const id = `v${model}-${Date.now().toString(36)}`
+    const entry = { id, model, name: nextName(model, true), serial: null, virtual: true, profile: `profile-${id}.json` }
+    registry.push(entry)
+    await saveRegistry()
+    await addController(entry)
+    broadcastDevices()
+    return id
+})
+ipcMain.handle('device:openWindow', async (_e, id) => {
+    if (vdevs[id]) return vdevs[id].win.focus()
+    await devices[id]?.connectVirtual()
+})
+// Forget a unit: it disappears from the app (its profile file is kept). A
+// plugged-in real unit would just be re-added, so those can't be forgotten.
+ipcMain.handle('device:forget', async (_e, id) => {
+    const entry = registry.find(e => e.id === id)
+    const controller = devices[id]
+    if (!entry || registry.length < 2) return false
+    if (!entry.virtual && controller?.device) return false
+    vdevs[id]?.win.close()
+    await controller?.stop()
+    delete devices[id]
+    registry = registry.filter(e => e !== entry)
+    await saveRegistry()
+    broadcastDevices()
+    return true
+})
 
 // Handlers for one device take its id first
-const handle = (channel, fn) => ipcMain.handle(channel, (_e, dev, ...args) => fn(devices[dev] ?? devices.ct, ...args))
+const handle = (channel, fn) => ipcMain.handle(channel, (_e, dev, ...args) => fn(devices[dev] ?? Object.values(devices)[0], ...args))
 
 handle('init', async controller => ({
-    device: controller.model,
+    device: controller.id,
+    model: controller.model,
     devices: deviceList(),
     controls: controller.controls,
     profile: controller.profile,
@@ -78,9 +202,10 @@ handle('brightness', (c, v) => c.setBrightness(v))
 // falling back to the device showing in the editor. Returns that device's id.
 handle('profile:load', async (c, text) => {
     const data = JSON.parse(text)
-    const target = devices[data.model] ?? c
+    // Same model as the device on screen: load there; otherwise the first unit of that model
+    const target = !data.model || data.model === c.model ? c : (Object.values(devices).find(d => d.model === data.model) ?? c)
     await target.replaceProfile(data)
-    return target.model
+    return target.id
 })
 handle('profile:pick', async () => {
     const res = await dialog.showOpenDialog(win, { title: 'Load profile', properties: ['openFile'], filters: [{ name: 'Profiles', extensions: ['json'] }] })
@@ -106,12 +231,16 @@ ipcMain.handle('image:pick', async () => {
 app.whenReady().then(async () => {
     keyboard.start()
     elite.start()
-    await Promise.all(Object.values(devices).map(c => c.start()))
+    await loadRegistry()
+    for (const entry of registry) await addController(entry)
+    setInterval(() => discover(), 3000)
     win = new BrowserWindow({
         width: 1280, height: 860, minWidth: 1000, minHeight: 700,
         title: 'Loupedeck', backgroundColor: '#0d1014', autoHideMenuBar: true,
         webPreferences: { preload: path.join(here, 'preload.cjs') },
     })
+    // Closing the main window quits, virtual device windows included
+    win.on('closed', () => app.quit())
     await win.loadFile(path.join(here, 'ui', 'index.html'))
     // Dev aids: LOUPEDECK_DEVSCRIPT=/path.js runs a script in the window,
     // LOUPEDECK_SCREENSHOT=/path.png saves a capture of the window

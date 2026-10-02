@@ -114,3 +114,8 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; width: 380px; box-shadow: 0 10px 40px #000c; }
 .dialog p { margin: 0 0 12px; }
 body.dropping::after { content: 'Drop a profile .json to load it'; position: fixed; inset: 12px; border: 3px dashed var(--accent); border-radius: 14px; background: #0d1014cc; color: var(--accent); font-size: 22px; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 200; }
+.devtab.virtual { font-style: italic; }
+.devtab.add { font-weight: normal; font-size: 12px; color: var(--muted); }
+.menu { position: fixed; z-index: 150; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px #000b; }
+.menu button { border: none; background: none; text-align: left; padding: 6px 12px; font-size: 13px; }
+.menu button:hover { background: var(--panel2); }

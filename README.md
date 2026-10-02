@@ -2,9 +2,16 @@
 
 Controls the Loupedeck CT (USB `2ec2:0007`, firmware 0.1.2) and the Razer
 Stream Controller (USB `1532:0d06`, a rebadged Loupedeck Live) from Linux.
-Each device has its own tab in the app and its own profile
-(`profile.json` for the CT, `profile-rsc.json` for the Razer); both can be
-plugged in at once. The Razer has the 12 touch keys, 6 knobs and 8 round
+Any number of each can be plugged in at once: units are told apart by serial
+number, listed in `devices.json`, and get their own tab and profile file.
+New units are added automatically as "Loupedeck CT #2" and so on; double-click
+a tab to rename it, right-click it to forget a unit that's unplugged.
+
+**Virtual devices** ("+ Virtual" next to the device tabs) are on-screen CTs or
+Razers in their own windows, for testing without hardware: click buttons and
+keys, scroll over a knob or the dial to turn it, click a knob to press it.
+They behave like real units (own profile, pages, triggers, LEDs). Closing the
+window disconnects one; right-click its tab to reopen or forget it. The Razer has the 12 touch keys, 6 knobs and 8 round
 buttons, without the CT's dial and square buttons.
 Node.js, built on the open-source [`loupedeck`](https://github.com/foxxyz/loupedeck)
 library, which talks to the device over its USB serial port using a

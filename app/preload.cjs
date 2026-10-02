@@ -7,6 +7,10 @@ const call = (channel, ...args) => ipcRenderer.invoke(channel, device, ...args)
 contextBridge.exposeInMainWorld('api', {
     setDevice: d => { device = d },
     devices: () => ipcRenderer.invoke('devices'),
+    renameDevice: (id, name) => ipcRenderer.invoke('device:rename', id, name),
+    addVirtual: model => ipcRenderer.invoke('device:addVirtual', model),
+    openWindow: id => ipcRenderer.invoke('device:openWindow', id),
+    forgetDevice: id => ipcRenderer.invoke('device:forget', id),
     init: () => call('init'),
     updateControl: (id, data, page) => call('control:update', id, data, page),
     setPage: i => call('page:set', i),

@@ -112,15 +112,26 @@ export const MODELS = {
     rsc: { name: 'Razer Stream Controller', match: d => d.vendorId === 0x1532 && d.productId === 0x0d06, Class: RSC },
 }
 
-export async function findDevice(model) {
+// Every attached device we support: [{ model, serial, path, productId }]
+export async function listDevices() {
+    const out = []
+    for (const d of await LoupedeckDevice.list({ ignoreWebsocket: true })) {
+        const model = Object.keys(MODELS).find(m => MODELS[m].match(d))
+        if (model) out.push({ model, serial: d.serialNumber ?? null, path: d.path, productId: d.productId })
+    }
+    return out
+}
+
+// The attached device of a model, optionally a specific unit by serial number
+export async function findDevice(model, serial) {
     const devices = await LoupedeckDevice.list({ ignoreWebsocket: true })
-    const found = devices.find(MODELS[model].match)
-    if (!found) throw new Error(`No ${MODELS[model].name} found`)
+    const found = devices.find(d => MODELS[model].match(d) && (!serial || d.serialNumber === serial))
+    if (!found) throw new Error(`No ${MODELS[model].name}${serial ? ` with serial ${serial}` : ''} found`)
     return found
 }
 
-export async function openDevice(model, { path, productId, reconnectInterval = 3000 } = {}) {
-    if (!path) ({ path, productId } = await findDevice(model))
+export async function openDevice(model, { path, productId, serial, reconnectInterval = 3000 } = {}) {
+    if (!path) ({ path, productId } = await findDevice(model, serial))
     try {
         await access(path, constants.R_OK | constants.W_OK)
     } catch {

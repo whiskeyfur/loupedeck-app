@@ -1,25 +1,9 @@
 // Editor UI: draws the CT, and edits each control's states and actions.
 import { resolveKey, parentChoices, defaultState } from '../controls.js'
 import { ELITE_BINDINGS, BINDING_BY_ID } from '../elite-bindings.js'
+import { LAYOUT, KEY_W, STRIP_W, ROW_H, STRIP_SLOTS, ROUND_LABELS, DEVICE_HEIGHT } from './layout.js'
 
 const api = window.api
-
-// Positions on the 640x650 device picture (traced from the real CT layout)
-const KEY_W = 424 * 90 / 480, STRIP_W = 424 * 60 / 480, ROW_H = 239 / 3
-const LAYOUT = {
-    knobTL: { x: 28, y: 52, w: 56, h: 56 }, knobCL: { x: 28, y: 128, w: 56, h: 56 }, knobBL: { x: 28, y: 204, w: 56, h: 56 },
-    knobTR: { x: 556, y: 52, w: 56, h: 56 }, knobCR: { x: 556, y: 128, w: 56, h: 56 }, knobBR: { x: 556, y: 204, w: 56, h: 56 },
-    knobCT: { x: 212, y: 392, w: 216, h: 216 },
-}
-for (let i = 0; i < 12; i++) LAYOUT[`key${i}`] = { x: 108 + STRIP_W + (i % 4) * KEY_W, y: 36 + Math.floor(i / 4) * ROW_H, w: KEY_W, h: ROW_H }
-for (let i = 0; i < 8; i++) LAYOUT[`btn${i}`] = { x: 46 + i * 72, y: 300, w: 42, h: 42 }
-const SQUARES = { home: [0, 0], enter: [1, 0], undo: [0, 1], save: [1, 1], keyboard: [0, 2], fnL: [1, 2], a: [0, 0], b: [1, 0], c: [0, 1], d: [1, 1], fnR: [0, 2], e: [1, 2] }
-for (const [id, [col, row]] of Object.entries(SQUARES)) {
-    const left = ['home', 'enter', 'undo', 'save', 'keyboard', 'fnL'].includes(id)
-    LAYOUT[id] = { x: (left ? 30 : 470) + col * 74, y: 392 + row * 76, w: 66, h: 66 }
-}
-const STRIP_SLOTS = { knobTL: [0, 0], knobCL: [0, 1], knobBL: [0, 2], knobTR: [1, 0], knobCR: [1, 1], knobBR: [1, 2] }
-const ROUND_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8']
 
 const SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕']
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
@@ -687,21 +671,70 @@ function log(message) {
 
 // ---------- devices & startup ----------
 
-const DEVICE_HEIGHT = { ct: 650, rsc: 372 }
 let allPages = {}
 const refreshAllPages = async () => { allPages = await api.allPages() }
-let currentDevice = 'ct'
+let currentDevice = null, currentModel = 'ct'
+let deviceList = [] // [{ id, name, model, virtual, status }]
 const deviceStatus = {}
 let deviceNames = {}
 const mine = d => d.device === currentDevice || d.device === '*'
+const MODEL_NAMES = { ct: 'Loupedeck CT', rsc: 'Razer Stream Controller' }
+
+function setDeviceList(list) {
+    deviceList = list
+    deviceNames = Object.fromEntries(list.map(d => [d.id, d.name]))
+    for (const d of list) deviceStatus[d.id] = d.status
+}
+
+// A small menu under an element; items are [label, fn] (falsy items skipped)
+function popup(anchor, items) {
+    document.querySelector('.menu')?.remove()
+    const r = anchor.getBoundingClientRect()
+    const menu = h('div', { class: 'menu', style: `left:${r.left}px;top:${r.bottom + 4}px` },
+        items.filter(Boolean).map(([label, fn]) => h('button', { onclick: () => { menu.remove(); fn() } }, label)))
+    document.body.append(menu)
+    setTimeout(() => window.addEventListener('mousedown', function off(e) { if (!menu.contains(e.target)) { menu.remove(); window.removeEventListener('mousedown', off) } }), 0)
+}
+
+function renameDeviceTab(tab, d) {
+    const input = h('input', { type: 'text', value: d.name, class: 'tab-edit' })
+    let done = false
+    const finish = save => { if (done) return; done = true; if (save && input.value.trim()) api.renameDevice(d.id, input.value); else renderDeviceTabs() }
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false) })
+    input.addEventListener('blur', () => finish(true))
+    tab.replaceWith(input)
+    input.focus()
+    input.select()
+}
 
 function renderDeviceTabs() {
     const bar = document.getElementById('devices')
-    bar.replaceChildren(...Object.entries(deviceNames).map(([id, name]) => {
-        const connected = deviceStatus[id] === 'connected'
-        return h('button', { class: `devtab${id === currentDevice ? ' active' : ''}`, title: `${name}: ${deviceStatus[id] ?? '…'}`, onclick: () => id !== currentDevice && loadDevice(id) },
-            h('span', { class: `dot${connected ? ' on' : ''}` }), name)
-    }))
+    const tabs = deviceList.map(d => {
+        const connected = deviceStatus[d.id] === 'connected'
+        const tab = h('button', { class: `devtab${d.id === currentDevice ? ' active' : ''}${d.virtual ? ' virtual' : ''}`, title: `${d.name}: ${deviceStatus[d.id] ?? '…'} · double-click to rename · right-click for more`, onclick: () => d.id !== currentDevice && loadDevice(d.id) },
+            h('span', { class: `dot${connected ? ' on' : ''}` }), d.name)
+        tab.addEventListener('dblclick', () => renameDeviceTab(tab, d))
+        tab.addEventListener('contextmenu', e => {
+            e.preventDefault()
+            popup(tab, [
+                ['Rename', () => renameDeviceTab(tab, d)],
+                d.virtual && [connected ? 'Show window' : 'Open window', () => api.openWindow(d.id)],
+                (d.virtual || !connected) && deviceList.length > 1 && ['Forget this device', async () => {
+                    if (await ask(`Forget "${d.name}"? It disappears from the app; its profile file is kept.`, 'Forget')) {
+                        await api.forgetDevice(d.id)
+                        if (d.id === currentDevice) loadDevice(deviceList.find(x => x.id !== d.id).id)
+                    }
+                }],
+            ])
+        })
+        return tab
+    })
+    const add = h('button', { class: 'devtab add', title: 'Add an on-screen device for testing' }, '+ Virtual')
+    add.addEventListener('click', () => popup(add, Object.entries(MODEL_NAMES).map(([model, name]) => [`Virtual ${name}`, async () => {
+        const id = await api.addVirtual(model)
+        if (id) loadDevice(id)
+    }])))
+    bar.replaceChildren(...tabs, add)
 }
 
 // Show one device in the editor
@@ -717,14 +750,15 @@ async function loadDevice(dev, selectId) {
     currentContexts = init.currentContexts
     triggers = init.triggers
     triggerById = Object.fromEntries(triggers.map(t => [t.id, t]))
-    for (const d of init.devices) { deviceNames[d.id] = d.name; deviceStatus[d.id] = d.status }
+    setDeviceList(init.devices)
+    currentModel = init.model
     await refreshAllPages()
     recentEvents = []
     selected = null
     editing = 0
     autoOpen = false
-    document.getElementById('ct').style.height = `${DEVICE_HEIGHT[dev] ?? 650}px`
-    document.getElementById('ct').dataset.model = dev
+    document.getElementById('ct').style.height = `${DEVICE_HEIGHT[currentModel] ?? 650}px`
+    document.getElementById('ct').dataset.model = currentModel
     buildDevice()
     renderTabs()
     showElite()
@@ -741,7 +775,7 @@ async function loadDevice(dev, selectId) {
 function fitDevice() {
     const stage = document.getElementById('stage'), ct = document.getElementById('ct')
     const tabs = document.getElementById('pages').offsetHeight + document.getElementById('page-auto').offsetHeight
-    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / (DEVICE_HEIGHT[currentDevice] ?? 650), (stage.clientWidth - 32) / 640)
+    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / (DEVICE_HEIGHT[currentModel] ?? 650), (stage.clientWidth - 32) / 640)
 }
 new ResizeObserver(fitDevice).observe(document.getElementById('stage'))
 new ResizeObserver(fitDevice).observe(document.getElementById('pages'))
@@ -757,11 +791,10 @@ async function loadProfileText(text, fileName) {
     let data
     try { data = JSON.parse(text) } catch { return log(`${fileName} isn't valid JSON`) }
     if (!data || !(data.pages || data.controls)) return log(`${fileName} isn't a Loupedeck app profile`)
-    const dev = deviceNames[data.model] ? data.model : currentDevice
+    const dev = !data.model || data.model === currentModel ? currentDevice : (deviceList.find(d => d.model === data.model)?.id ?? currentDevice)
     if (!await ask(`Replace the ${deviceNames[dev]} profile with "${fileName}"? The current one is backed up first.`, 'Load')) return
     try {
-        await api.loadProfile(text)
-        await loadDevice(dev)
+        await loadDevice(await api.loadProfile(text))
     } catch (err) {
         log(`Couldn't load ${fileName}: ${err.message}`)
     }
@@ -809,6 +842,12 @@ api.on('status', d => {
 })
 api.on('log', d => { if (mine(d)) log(d.message) })
 api.on('reload', d => { if (mine(d)) loadDevice(currentDevice) })
+api.on('devices', list => {
+    setDeviceList(list)
+    if (!list.some(d => d.id === currentDevice) && list.length) return loadDevice(list[0].id)
+    renderDeviceTabs()
+    refreshAllPages()
+})
 api.on('preview', d => {
     if (!mine(d)) return
     const { id, images } = d
@@ -857,4 +896,5 @@ api.on('input', d => {
 })
 
 await refreshElite()
-await loadDevice('ct')
+setDeviceList(await api.devices())
+await loadDevice(deviceList[0]?.id)

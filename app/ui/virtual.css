@@ -1,0 +1,8 @@
+body.virtual-device { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; user-select: none; }
+.vhint { color: var(--muted); font-size: 12px; margin: 0; }
+.vscreen { position: absolute; left: 108px; top: 36px; width: 424px; height: 239px; border-radius: 6px; overflow: hidden; background: #000; cursor: pointer; }
+.vscreen img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.vbtn { position: absolute; cursor: pointer; }
+.vbtn:active, .vbtn.down { transform: scale(.95); filter: brightness(1.3); }
+.vdial { position: absolute; left: 36px; top: 36px; width: 144px; height: 144px; border-radius: 50%; overflow: hidden; background: #000; pointer-events: none; }
+.vdial img { width: 100%; height: 100%; }

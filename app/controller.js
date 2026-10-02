@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import path from 'node:path'
-import { openDevice, MODELS } from '../src/device.js'
+import { openDevice, listDevices, MODELS } from '../src/device.js'
 import { CONTROL_BY_ID, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
 import { VirtualKeyboard } from './keyboard.js'
@@ -31,11 +31,17 @@ export class Controller extends EventEmitter {
     // One controller per device model. The virtual keyboard and the Elite
     // status watcher are shared between devices; pass them in, or the
     // controller makes and runs its own.
-    constructor({ profilePath, model = 'ct', keyboard, elite }) {
+    //
+    // entry: this unit's registry record { id, name, serial, virtual }; with no
+    // serial yet it takes the first unclaimed device of its model and learns it.
+    // openVirtual(controller) opens an on-screen device for virtual entries.
+    constructor({ profilePath, model = 'ct', keyboard, elite, entry, openVirtual }) {
         super()
         this.profilePath = profilePath
         this.model = model
-        this.name = MODELS[model].name
+        this.entry = entry ?? { id: model, name: MODELS[model].name, serial: null }
+        this.id = this.entry.id
+        this.openVirtual = openVirtual
         this.controls = controlsFor(model)
         this.controlIds = new Set(this.controls.map(c => c.id))
         this.device = null
@@ -84,6 +90,10 @@ export class Controller extends EventEmitter {
         }
         await this.drawQueue.catch(() => {})
         await this.device?.close()
+    }
+
+    get name() {
+        return this.entry.name
     }
 
     status() {
@@ -363,10 +373,23 @@ export class Controller extends EventEmitter {
 
     // ---- device ----
 
+    // Serial numbers other units have already claimed
+    claimedSerials() {
+        return new Set(Object.values(this.peers ?? {}).filter(p => p !== this).map(p => p.entry.serial).filter(Boolean))
+    }
+
     async connectLoop() {
+        if (this.entry.virtual) return this.connectVirtual()
         while (!this.stopping && !this.device) {
             try {
-                const device = await openDevice(this.model, { reconnectInterval: false })
+                const claimed = this.claimedSerials()
+                const found = (await listDevices()).find(d => d.model === this.model && (this.entry.serial ? d.serial === this.entry.serial : !claimed.has(d.serial)))
+                if (!found) throw new Error(`no ${MODELS[this.model].name}${this.entry.serial ? ` with serial ${this.entry.serial}` : ''} plugged in`)
+                const device = await openDevice(this.model, { path: found.path, productId: found.productId, reconnectInterval: false })
+                if (!this.entry.serial && found.serial) {
+                    this.entry.serial = found.serial
+                    this.emit('entry', this.entry)
+                }
                 this.attach(device)
                 const info = await Promise.race([device.getInfo(), sleep(2000).then(() => ({}))])
                 this.setDeviceStatus('connected')
@@ -376,6 +399,20 @@ export class Controller extends EventEmitter {
                 this.setDeviceStatus(`not connected: ${err.message}`)
                 await sleep(RETRY_MS)
             }
+        }
+    }
+
+    // Virtual devices open their window once; closing it disconnects
+    async connectVirtual() {
+        if (this.device || this.stopping || !this.openVirtual) return
+        try {
+            const device = await this.openVirtual(this)
+            this.attach(device)
+            this.setDeviceStatus('connected')
+            this.log(`Opened ${device.type}`)
+            await this.syncAll()
+        } catch (err) {
+            this.setDeviceStatus(`not connected: ${err.message}`)
         }
     }
 
@@ -413,6 +450,10 @@ export class Controller extends EventEmitter {
             this.device = null
             this.touchKeys.clear()
             if (this.stopping) return
+            if (this.entry.virtual) {
+                this.setDeviceStatus('window closed')
+                return
+            }
             this.setDeviceStatus('disconnected, retrying')
             this.log(`Device disconnected${err ? `: ${err.message}` : ''}`)
             setTimeout(() => this.connectLoop(), RETRY_MS)
