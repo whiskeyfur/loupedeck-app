@@ -19,10 +19,11 @@ const STRIP_SLOTS = { knobTL: [0, 0], knobCL: [0, 1], knobBL: [0, 2], knobTR: [1
 const ROUND_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8']
 
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
-const ACTION_TYPES = { key: 'Send keys', command: 'Run command', state: 'Change state', delay: 'Wait' }
+const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', command: 'Run command', state: 'Change state', delay: 'Wait' }
 
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
+let elite = { source: '', actions: {} }
 const knobRotation = {}
 
 const h = (tag, props = {}, ...children) => {
@@ -94,7 +95,12 @@ function flash(id, trigger) {
 
 // ---------- inspector ----------
 
-function select(id) {
+async function refreshElite() {
+    elite = await api.eliteBindings()
+}
+
+async function select(id) {
+    await refreshElite()
     selected = id
     editing = profile.controls[id].current
     renderInspector()
@@ -165,10 +171,11 @@ function renderInspector() {
             list.length ? list.map((a, i) => actionRow(a, list, i)) : h('div', { class: 'empty' }, 'Nothing happens'),
         ))
     }
-    if (c.triggers.includes('release')) box.append(h('p', { class: 'hint' }, 'To hold a game key while the control is held: Press → Send keys "Key down", Release → Send keys "Key up".'))
+    if (c.triggers.includes('release')) box.append(h('p', { class: 'hint' }, 'To hold a game key while the control is held: set Press to "Key down" and Release to "Key up" (Send keys or Elite Dangerous).'))
 }
 
 function newAction(type) {
+    if (type === 'elite') return { type, action: '', mode: 'tap', hold: 60 }
     if (type === 'key') return { type, keys: '', mode: 'tap', hold: 60 }
     if (type === 'command') return { type, command: '' }
     if (type === 'state') return { type, op: 'next', index: 0, target: '' }
@@ -186,6 +193,21 @@ function actionRow(a, list, i) {
             h('select', { onchange: set('mode', String, true) }, ['tap', 'down', 'up'].map(m => h('option', { value: m, selected: a.mode === m }, { tap: 'Tap', down: 'Key down', up: 'Key up' }[m]))),
             a.mode === 'tap' && h('span', { class: 'hint' }, 'hold'), a.mode === 'tap' && h('input', { type: 'number', min: 0, value: a.hold ?? 60, oninput: set('hold', Number) }), a.mode === 'tap' && h('span', { class: 'hint' }, 'ms'),
             remove)
+    }
+    if (a.type === 'elite') {
+        const groups = {}
+        for (const act of Object.values(elite.actions)) (groups[act.category] ??= []).push(act)
+        const chosen = elite.actions[a.action]
+        const status = !a.action ? 'Pick a game action' : !chosen ? 'Not in your current bindings' : chosen.combo ? `Sends ${chosen.label}` : chosen.label ? `Bound to ${chosen.label}, which can't be sent` : 'No keyboard key bound in the game'
+        return h('div', { class: 'action' }, typeLabel,
+            h('select', { class: 'elite', onchange: set('action', String, true) },
+                h('option', { value: '' }, '— choose action —'),
+                Object.entries(groups).map(([cat, acts]) => h('optgroup', { label: cat },
+                    acts.sort((x, y) => x.name.localeCompare(y.name)).map(act => h('option', { value: act.id, selected: a.action === act.id }, `${act.name}${act.combo ? `  [${act.label}]` : '  (no key)'}`))))),
+            h('select', { onchange: set('mode', String, true) }, ['tap', 'down', 'up'].map(m => h('option', { value: m, selected: a.mode === m }, { tap: 'Tap', down: 'Key down', up: 'Key up' }[m]))),
+            a.mode === 'tap' && h('span', { class: 'hint' }, 'hold'), a.mode === 'tap' && h('input', { type: 'number', min: 0, value: a.hold ?? 60, oninput: set('hold', Number) }), a.mode === 'tap' && h('span', { class: 'hint' }, 'ms'),
+            remove,
+            h('div', { class: `hint ${chosen?.combo ? '' : 'warn'}`, style: 'width:100%' }, `${status} · bindings: ${elite.source}`))
     }
     if (a.type === 'command') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'text', value: a.command, placeholder: 'shell command', oninput: set('command') }), remove)
     if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'number', min: 0, value: a.ms, oninput: set('ms', Number) }), h('span', { class: 'hint' }, 'ms'), remove)
@@ -277,6 +299,8 @@ profile = init.profile
 previews = init.previews
 buildDevice()
 showStatus(init.status)
+await refreshElite()
+window.addEventListener('focus', async () => { await refreshElite(); if (selected) renderInspector() })
 
 const brightness = document.getElementById('brightness')
 brightness.value = profile.brightness ?? 0.8

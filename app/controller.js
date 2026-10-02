@@ -9,6 +9,7 @@ import { openCT } from '../src/device.js'
 import { CONTROLS, CONTROL_BY_ID, STRIP_SLOTS, defaultProfile, defaultState } from './controls.js'
 import { renderState } from './render.js'
 import { VirtualKeyboard } from './keyboard.js'
+import { getEliteBindings } from './elite.js'
 
 const RETRY_MS = 3000
 const sleep = ms => new Promise(res => setTimeout(res, ms))
@@ -232,6 +233,15 @@ export class Controller extends EventEmitter {
         case 'key': {
             const err = await this.keyboard.send({ keys: a.keys, mode: a.mode, hold: Number(a.hold) || 60 })
             if (err) throw new Error(`key "${a.keys}": ${err}`)
+            break
+        }
+        case 'elite': {
+            const { actions } = await getEliteBindings()
+            const bound = actions[a.action]
+            if (!bound) throw new Error(`Elite action "${a.action}" not found in your bindings`)
+            if (!bound.combo) throw new Error(`Elite action "${bound.name}" has no keyboard key bound in the game`)
+            const err = await this.keyboard.send({ keys: bound.combo, mode: a.mode, hold: Number(a.hold) || 60 })
+            if (err) throw new Error(`Elite "${bound.name}" (${bound.combo}): ${err}`)
             break
         }
         case 'command':

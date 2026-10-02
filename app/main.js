@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { CONTROLS } from './controls.js'
 import { Controller } from './controller.js'
 import { normalizeImage } from './render.js'
+import { getEliteBindings } from './elite.js'
 
 app.setName('loupedeck-app')
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -25,6 +26,7 @@ ipcMain.handle('init', async () => ({
 ipcMain.handle('control:update', (_e, id, data) => controller.updateControl(id, data))
 ipcMain.handle('control:current', (_e, id, index) => controller.setCurrent(id, index))
 ipcMain.handle('control:test', (_e, id, trigger) => controller.trigger(id, trigger))
+ipcMain.handle('elite:bindings', () => getEliteBindings())
 ipcMain.handle('brightness', (_e, v) => controller.setBrightness(v))
 ipcMain.handle('image:pick', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }] })

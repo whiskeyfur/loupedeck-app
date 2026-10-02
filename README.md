@@ -36,6 +36,12 @@ For each control you can:
     Sent through a virtual uinput keyboard, so games under Proton see real key
     presses. "Tap" presses and releases; "Key down"/"Key up" let you hold a key
     for as long as the control is held.
+  - *Elite Dangerous*: pick any game action (grouped by Ship, SRV, On foot,
+    Camera…) and the app sends whatever key Elite has bound to it. Bindings are
+    read from your saved controls in the game's Proton prefix
+    (`Options/Bindings`), falling back to the built-in "KeyboardMouseOnly"
+    preset until you've saved custom controls, and re-read whenever they change.
+    Actions bound only to a joystick or mouse show "(no key)" and can't be sent.
   - *Change state*: next, previous or a specific state, on this or another control.
   - *Run command*: any shell command.
   - *Wait*: pause between actions.
