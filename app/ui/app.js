@@ -91,7 +91,8 @@ function updateDevice() {
             }
             el.querySelector('.badge')?.remove()
             el.querySelector('.from')?.remove()
-            if (ctl.states.length > 1 && !el.dataset.strip) el.append(h('span', { class: 'badge' }, `${ctl.current + 1}/${ctl.states.length}`))
+            // Game-bound controls already show their state, so skip the 1/2 badge
+            if (ctl.states.length > 1 && !ctl.binding && !el.dataset.strip) el.append(h('span', { class: 'badge' }, `${ctl.current + 1}/${ctl.states.length}`))
             const shadow = inherited(c.id)
             el.classList.toggle('inherited', shadow)
             if (shadow) el.append(h('span', { class: 'from' }, `↑ ${pageName(ownerOf(c.id))}`))

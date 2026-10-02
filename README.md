@@ -131,3 +131,13 @@ Button ids: `0`–`7` (round buttons), `home`, `undo`, `keyboard`, `enter`, `sav
 - If a previous run was killed mid-image, the device keeps waiting for the
   rest of that frame and ignores the next handshake. `openCT()` pads out the
   unfinished frame and retries, so no replug is needed.
+
+## Presets
+
+- `node presets/rsc-master-warning.mjs > ~/.config/loupedeck-app/profile-rsc.json`
+  (with the app closed) gives the Razer Stream Controller a "Master Warning"
+  page: 12 keys that stay dark until a warning is on (heat, low fuel, threat,
+  interdiction, flight assist off, mass lock, FSD charging/cooldown, gear down,
+  weapons deployed, scoop open, silent running), plus round-button lamps
+  (docked, landed, lights, night vision, fuel scooping, shields down, low
+  oxygen, low health). Display only: nothing on it sends keys.
