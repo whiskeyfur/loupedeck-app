@@ -3,6 +3,7 @@ import { resolveKey, parentChoices, defaultState } from '../controls.js'
 import { ELITE_BINDINGS, BINDING_BY_ID } from '../elite-bindings.js'
 import { layoutFor, ROUND_LABELS } from './layout.js'
 import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo } from '../controls.js'
+import { JOURNAL_FIELDS } from '../journal-fields.js'
 
 const api = window.api
 
@@ -534,9 +535,7 @@ function renderRules(box) {
                 h('button', { title: 'Run these actions now', onclick: () => rule.trigger && api.testRule(rule.trigger) }, 'Test'),
                 h('button', { class: 'danger', title: 'Delete trigger', onclick: () => { profile.rules.splice(i, 1); save(true) } }, '✕')),
             h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'When'), search, select),
-            rule.trigger.startsWith('journal.') && h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'Only if'),
-                h('input', { type: 'text', value: rule.filter.field, placeholder: 'field, e.g. StationType', oninput: e => { rule.filter.field = e.target.value; save() } }), '=',
-                h('input', { type: 'text', value: rule.filter.value, placeholder: 'value, e.g. FleetCarrier', oninput: e => { rule.filter.value = e.target.value; save() } })),
+            rule.trigger.startsWith('journal.') && filterRow(rule),
             h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'Do'),
                 h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); save(true) } } },
                     h('option', { value: '' }, '+ Add action'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n)))),
@@ -544,6 +543,26 @@ function renderRules(box) {
         ))
     })
     box.append(h('p', { class: 'hint' }, 'When the app starts it reads where the game already is: triggers then only switch pages and set states, they never press keys.'))
+}
+
+// "Only if <field> <op> <value>" for a journal trigger: the fields that event
+// has (from the journal docs and your own journals), with example values
+function filterRow(rule) {
+    const fields = JOURNAL_FIELDS[rule.trigger.slice(8)] ?? []
+    const f = rule.filter
+    const known = fields.find(x => x.f === f.field)
+    const custom = f.field && !known
+    const fieldSel = h('select', { onchange: e => { f.field = e.target.value === '__custom' ? (f.field || ' ') : e.target.value; f.value = ''; save(true) } },
+        h('option', { value: '', selected: !f.field }, 'any (no condition)'),
+        fields.map(x => h('option', { value: x.f, selected: x.f === f.field, title: x.d }, x.f)),
+        h('option', { value: '__custom', selected: custom }, 'other field…'))
+    const listId = `vals-${Math.random().toString(36).slice(2)}`
+    return h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'Only if'), fieldSel,
+        custom && h('input', { type: 'text', value: f.field.trim(), placeholder: 'Field.Name', style: 'max-width:140px', oninput: e => { f.field = e.target.value; save() } }),
+        f.field && h('select', { onchange: e => { f.op = e.target.value; save() } }, [['=', 'is'], ['!=', 'is not'], ['contains', 'contains'], ['<', '<'], ['>', '>']].map(([v, t]) => h('option', { value: v, selected: (f.op ?? '=') === v }, t))),
+        f.field && h('input', { type: 'text', value: f.value ?? '', list: listId, placeholder: known?.x?.[0] ? `e.g. ${known.x[0]}` : 'value', oninput: e => { f.value = e.target.value; save() } }),
+        f.field && h('datalist', { id: listId }, (known?.x ?? []).map(v => h('option', { value: v }))),
+        known?.d && h('div', { class: 'hint', style: 'width:100%' }, known.d))
 }
 
 function renderFeed() {

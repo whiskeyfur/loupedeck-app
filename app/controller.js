@@ -37,7 +37,8 @@ const STOP = Symbol('stop')
 function filterMatches(filter, data) {
     if (!filter?.field?.trim()) return true
     const actual = filter.field.trim().split('.').reduce((o, k) => o?.[k], data)
-    return String(actual ?? '').toLowerCase() === String(filter.value ?? '').trim().toLowerCase()
+    const n = Number(actual)
+    return compareValue(actual !== undefined && actual !== '' && !Number.isNaN(n) && typeof actual !== 'boolean' ? n : actual, filter.op ?? '=', filter.value)
 }
 const sleep = ms => new Promise(res => setTimeout(res, ms))
 
