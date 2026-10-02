@@ -40,6 +40,14 @@ For each control you can:
   FSS, DSS, station services, main menu). The app watches the game's
   `Status.json` and switches page when your situation changes; the most
   specific match wins. Untick "Auto pages" in the header to turn it off.
+- **Game triggers** (header button): "when this happens in Elite → run
+  actions". Triggers cover every Status.json flag turning on/off (52), the
+  GUI screen opened, legal state, fire group and pip changes, the auto-page
+  situations, and every Player Journal event (255, per
+  doc.elitedangereuse.fr), with an optional "field = value" filter for
+  journal events (e.g. Docked where StationType = FleetCarrier). A live feed
+  shows recent game events; click one to make a trigger from it. At startup
+  the game's current status only syncs pages and key states, never keys.
 - **Look** per state: text with a symbol palette, font, bold, outline, text
   position, background with optional fade, border and rounded corners, an
   indicator strip (e.g. a lit bar when a toggle is on), and an image with size

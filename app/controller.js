@@ -13,6 +13,14 @@ import { getEliteBindings } from './elite.js'
 import { EliteStatus, CONTEXTS } from './elite-status.js'
 
 const RETRY_MS = 3000
+
+// Optional rule filter: a journal/status field (dots for nesting) must equal a
+// value, ignoring case, e.g. { field: 'StationType', value: 'FleetCarrier' }
+function filterMatches(filter, data) {
+    if (!filter?.field?.trim()) return true
+    const actual = filter.field.trim().split('.').reduce((o, k) => o?.[k], data)
+    return String(actual ?? '').toLowerCase() === String(filter.value ?? '').trim().toLowerCase()
+}
 const sleep = ms => new Promise(res => setTimeout(res, ms))
 
 export class Controller extends EventEmitter {
@@ -28,6 +36,7 @@ export class Controller extends EventEmitter {
         })
         this.touchKeys = new Map() // touch id -> key control id
         this.elite = new EliteStatus()
+        this.elite.on('triggers', t => this.runRules(t))
         this.elite.on('contexts', contexts => {
             this.emit('elite', { contexts })
             this.autoPage(contexts)
@@ -160,6 +169,32 @@ export class Controller extends EventEmitter {
                 return this.setPage(index)
             }
             return
+        }
+    }
+
+    // ---- game triggers ----
+
+    updateRules(rules) {
+        this.profile.rules = rules
+        this.saveProfile()
+    }
+
+    // Run every rule whose trigger fired. At startup the game's current state
+    // arrives as "initial" triggers: those only sync pages and states, they
+    // never press keys or run commands.
+    async runRules({ ids, initial, data, test = false }) {
+        this.emit('gameevent', { ids, initial, time: Date.now() })
+        for (const rule of this.profile.rules ?? []) {
+            if (rule.enabled === false || !ids.includes(rule.trigger) || (!test && !filterMatches(rule.filter, data))) continue
+            if (!initial) this.log(`Game trigger: ${rule.name || rule.trigger}`)
+            for (const action of rule.actions ?? []) {
+                if (initial && action.type !== 'state' && action.type !== 'page') continue
+                try {
+                    await this.runAction(null, action)
+                } catch (err) {
+                    this.log(`Game trigger ${rule.name || rule.trigger}: ${err.message}`)
+                }
+            }
         }
     }
 
@@ -359,6 +394,7 @@ export class Controller extends EventEmitter {
             break
         }
         case 'state': {
+            if (!a.target && !id) throw new Error('pick which control to change')
             const c = this.data(a.target || id)
             if (!c) throw new Error(`no control ${a.target}`)
             const target = a.target || id

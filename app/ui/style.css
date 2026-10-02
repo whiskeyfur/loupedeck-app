@@ -90,3 +90,8 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 .auto-summary { display: flex; align-items: center; gap: 10px; }
 .auto-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .auto-grid label.now { color: var(--ok); }
+.feed { display: flex; flex-direction: column; gap: 3px; max-height: 190px; overflow-y: auto; }
+.feed .ev { text-align: left; font-size: 12px; }
+.trigger.disabled { opacity: .55; }
+.trigger .head input[type=text] { flex: 1; }
+#rules-btn { border-color: var(--accent); color: var(--accent); }

@@ -7,6 +7,7 @@ import { Controller } from './controller.js'
 import { normalizeImage } from './render.js'
 import { getEliteBindings } from './elite.js'
 import { CONTEXTS } from './elite-status.js'
+import { triggerCatalogue } from './elite-events.js'
 
 app.setName('loupedeck-app')
 // Only one copy may own the device and profile; a second launch just
@@ -25,7 +26,7 @@ let win
 function send(channel, data) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
-for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite']) controller.on(ch, d => send(ch, d))
+for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent']) controller.on(ch, d => send(ch, d))
 
 ipcMain.handle('init', async () => ({
     controls: CONTROLS,
@@ -34,6 +35,7 @@ ipcMain.handle('init', async () => ({
     status: controller.status(),
     eliteContexts: CONTEXTS.map(({ id, label }) => ({ id, label })),
     currentContexts: controller.elite.contexts,
+    triggers: triggerCatalogue(),
 }))
 ipcMain.handle('control:update', (_e, id, data, page) => controller.updateControl(id, data, page))
 ipcMain.handle('page:set', (_e, i) => controller.setPage(i))
@@ -42,6 +44,8 @@ ipcMain.handle('page:rename', (_e, i, name) => controller.renamePage(i, name))
 ipcMain.handle('page:delete', (_e, i) => controller.deletePage(i))
 ipcMain.handle('page:auto', (_e, i, contexts) => controller.setPageAuto(i, contexts))
 ipcMain.handle('autopages', (_e, on) => controller.setAutoPages(on))
+ipcMain.handle('rules:update', (_e, rules) => controller.updateRules(rules))
+ipcMain.handle('rules:test', (_e, trigger) => controller.runRules({ ids: [trigger], initial: false, data: {}, test: true }))
 ipcMain.handle('control:current', (_e, id, index) => controller.setCurrent(id, index))
 ipcMain.handle('control:test', (_e, id, trigger) => controller.trigger(id, trigger))
 ipcMain.handle('elite:bindings', () => getEliteBindings())
@@ -67,7 +71,7 @@ app.whenReady().then(async () => {
         setTimeout(async () => win.webContents.executeJavaScript(await readFile(process.env.LOUPEDECK_DEVSCRIPT, 'utf8')), 1500)
     }
     if (process.env.LOUPEDECK_SCREENSHOT) {
-        setTimeout(async () => writeFile(process.env.LOUPEDECK_SCREENSHOT, (await win.capturePage()).toPNG()), 4000)
+        setTimeout(async () => writeFile(process.env.LOUPEDECK_SCREENSHOT, (await win.capturePage()).toPNG()), Number(process.env.LOUPEDECK_SCREENSHOT_DELAY) || 4000)
     }
 })
 

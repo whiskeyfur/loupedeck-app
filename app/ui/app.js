@@ -26,6 +26,8 @@ let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
 let elite = { source: '', actions: {} }
 let eliteContexts = [], currentContexts = [], autoOpen = false
+let triggers = [], triggerById = {}, recentEvents = []
+const RULES = '__rules'
 const knobRotation = {}
 
 // Touch keys live on pages; everything else is shared
@@ -122,14 +124,14 @@ function renderTabs() {
         })
         bar.append(tab)
     })
-    bar.append(
+    bar.append(...[
         h('button', { class: 'tab-btn', title: 'Add an empty page', onclick: () => api.addPage(false) }, '+ Page'),
         h('button', { class: 'tab-btn', title: 'Add a copy of this page', onclick: () => api.addPage(true) }, 'Duplicate'),
         profile.pages.length > 1 && h('button', { class: 'tab-btn danger', title: 'Delete this page', onclick: () => {
             if (confirm(`Delete "${profile.pages[profile.page].name}" and its key settings?`)) api.deletePage(profile.page)
         } }, 'Delete page'),
         h('span', { class: 'hint' }, 'Pages hold the 12 touch keys; knobs, dial and buttons are shared. Use a "Switch page" action to change pages from the device.'),
-    )
+    ].filter(Boolean))
     renderAuto()
 }
 
@@ -176,6 +178,7 @@ async function refreshElite() {
 async function select(id) {
     await refreshElite()
     selected = id
+    if (id === RULES) { renderInspector(); updateDevice(); return }
     editing = data(id).current
     renderInspector()
     updateDevice()
@@ -183,6 +186,12 @@ async function select(id) {
 
 const saveTimers = {}
 function save(rebuild = false) {
+    if (selected === RULES) {
+        clearTimeout(saveTimers[RULES])
+        saveTimers[RULES] = setTimeout(() => api.updateRules(profile.rules), 150)
+        if (rebuild) renderInspector()
+        return
+    }
     const id = selected
     clearTimeout(saveTimers[id])
     const page = profile.page
@@ -194,6 +203,7 @@ function renderInspector() {
     const box = document.getElementById('inspector')
     box.innerHTML = ''
     if (!selected) return
+    if (selected === RULES) return renderRules(box)
     const c = byId[selected], ctl = data(selected)
     editing = Math.min(editing, ctl.states.length - 1)
     const st = ctl.states[editing]
@@ -284,6 +294,77 @@ function renderInspector() {
     if (c.triggers.includes('release')) box.append(h('p', { class: 'hint' }, 'To hold a game key while the control is held: set Press to "Key down" and Release to "Key up" (Send keys or Elite Dangerous).'))
 }
 
+// ---------- game triggers ----------
+
+function matchTriggers(query) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    return triggers.filter(t => {
+        const hay = `${t.label} ${t.id} ${t.group}`.toLowerCase().split(/[^a-z0-9]+/)
+        return words.every(w => hay.some(x => x.startsWith(w)))
+    })
+}
+
+function fillTriggerOptions(select, query, current) {
+    const list = matchTriggers(query)
+    const groups = {}
+    for (const t of list) (groups[t.group] ??= []).push(t)
+    select.replaceChildren(
+        h('option', { value: '', selected: !list.some(t => t.id === current) }, query ? `— ${list.length} match${list.length === 1 ? '' : 'es'} —` : '— choose event —'),
+        ...Object.entries(groups).map(([g, ts]) => h('optgroup', { label: g }, ts.map(t => h('option', { value: t.id, selected: t.id === current }, t.label)))),
+    )
+}
+
+const triggerLabel = id => triggerById[id] ? `${triggerById[id].group.replace(/^Journal: /, 'Journal · ')} · ${triggerById[id].label}` : id
+
+function addRule(trigger = '') {
+    (profile.rules ??= []).push({ trigger, enabled: true, filter: { field: '', value: '' }, actions: [] })
+    save(true)
+}
+
+function renderRules(box) {
+    profile.rules ??= []
+    box.append(h('h2', {}, 'Game triggers'),
+        h('div', { class: 'sub' }, 'When something happens in Elite, run actions: switch page, change a key\'s state, send keys… Covers every Status.json flag, screen and legal state, the situations used by auto pages, and every Player Journal event.'))
+    box.append(h('h3', {}, 'Recent game events', h('span', { class: 'spacer' }), h('span', { class: 'hint', style: 'text-transform:none;letter-spacing:0' }, 'click one to make a trigger')))
+    box.append(h('div', { class: 'feed', id: 'event-feed' }))
+    renderFeed()
+    box.append(h('h3', {}, `Triggers (${profile.rules.length})`, h('span', { class: 'spacer' }), h('button', { onclick: () => addRule() }, '+ Add trigger')))
+    if (!profile.rules.length) box.append(h('p', { class: 'hint' }, 'None yet. Example: "Landing gear down: on" → Change state "Set to Down" on the gear key, so the key follows the game.'))
+    profile.rules.forEach((rule, i) => {
+        const select = h('select', { class: 'elite', onchange: e => { rule.trigger = e.target.value; save(true) } })
+        const search = h('input', { type: 'text', class: 'elite-search', placeholder: 'Search events…', oninput: () => fillTriggerOptions(select, search.value, rule.trigger),
+            onkeydown: e => { if (e.key === 'Enter') { const first = matchTriggers(search.value)[0]; if (first) { rule.trigger = first.id; save(true) } } } })
+        fillTriggerOptions(select, '', rule.trigger)
+        const enabled = h('input', { type: 'checkbox', title: 'Enabled' })
+        enabled.checked = rule.enabled !== false
+        enabled.addEventListener('change', () => { rule.enabled = enabled.checked; save() })
+        rule.filter ??= { field: '', value: '' }
+        const list = (rule.actions ??= [])
+        box.append(h('div', { class: `trigger${rule.enabled === false ? ' disabled' : ''}` },
+            h('div', { class: 'head' }, enabled,
+                h('input', { type: 'text', value: rule.name || '', placeholder: rule.trigger ? triggerLabel(rule.trigger) : 'Name (optional)', oninput: e => { rule.name = e.target.value; save() } }),
+                h('button', { title: 'Run these actions now', onclick: () => rule.trigger && api.testRule(rule.trigger) }, 'Test'),
+                h('button', { class: 'danger', title: 'Delete trigger', onclick: () => { profile.rules.splice(i, 1); save(true) } }, '✕')),
+            h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'When'), search, select),
+            rule.trigger.startsWith('journal.') && h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'Only if'),
+                h('input', { type: 'text', value: rule.filter.field, placeholder: 'field, e.g. StationType', oninput: e => { rule.filter.field = e.target.value; save() } }), '=',
+                h('input', { type: 'text', value: rule.filter.value, placeholder: 'value, e.g. FleetCarrier', oninput: e => { rule.filter.value = e.target.value; save() } })),
+            h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'Do'),
+                h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); save(true) } } },
+                    h('option', { value: '' }, '+ Add action'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n)))),
+            list.length ? list.map((a, k) => actionRow(a, list, k)) : h('div', { class: 'empty' }, 'No actions yet'),
+        ))
+    })
+    box.append(h('p', { class: 'hint' }, 'When the app starts it reads where the game already is: triggers then only switch pages and set states, they never press keys.'))
+}
+
+function renderFeed() {
+    const feed = document.getElementById('event-feed')
+    if (!feed) return
+    feed.replaceChildren(...(recentEvents.length ? recentEvents.map(ev => h('button', { class: 'ev', title: ev.id, onclick: () => addRule(ev.id) },
+        h('span', { class: 'hint' }, new Date(ev.time).toLocaleTimeString()), ' ', triggerLabel(ev.id))) : [h('span', { class: 'hint' }, 'Nothing yet. Events appear here while the game runs.')]))
+}
+
 // Every search word must start a word of the action's name, id, category,
 // key or toggle label ("light" finds Spot Light and Headlights' LIGHTS label,
 // not Flight Assist)
@@ -313,6 +394,7 @@ function fillEliteOptions(select, query, current) {
 // state gives it the toggle's two states, each sending the key and flipping
 // to the other state.
 function makeToggleStates(a) {
+    if (selected === RULES) return
     const act = elite.actions[a.action]
     const ctl = data(selected)
     if (!act?.toggle || ctl.states.length !== 1) return
@@ -392,13 +474,14 @@ function actionRow(a, list, i) {
             remove)
     }
     if (a.type === 'state') {
+        if (selected === RULES && !a.target) a.target = 'key0'
         const target = byId[a.target || selected]
         const n = data(target.id).states.length
         return h('div', { class: 'action' }, typeLabel,
             h('select', { onchange: set('op', String, true) }, [['next', 'Next'], ['prev', 'Previous'], ['set', 'Set to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
             a.op === 'set' && h('select', { onchange: set('index', Number) }, Array.from({ length: n }, (_, k) => h('option', { value: k, selected: Number(a.index) === k }, data(target.id).states[k].name || `State ${k + 1}`))),
             h('span', { class: 'hint' }, 'on'),
-            h('select', { onchange: set('target', String, true) }, h('option', { value: '' }, 'this control'), controls.filter(o => o.id !== selected).map(o => h('option', { value: o.id, selected: a.target === o.id }, o.label))),
+            h('select', { onchange: set('target', String, true) }, selected !== RULES && h('option', { value: '' }, 'this control'), controls.filter(o => o.id !== selected).map(o => h('option', { value: o.id, selected: a.target === o.id }, `${o.label}${isPaged(o.id) ? ` (${profile.pages[profile.page].name})` : ''}`))),
             remove)
     }
     return h('div', { class: 'action' }, typeLabel, remove)
@@ -478,6 +561,15 @@ byId = Object.fromEntries(controls.map(c => [c.id, c]))
 profile = init.profile
 previews = init.previews
 eliteContexts = init.eliteContexts
+triggers = init.triggers
+triggerById = Object.fromEntries(triggers.map(t => [t.id, t]))
+document.getElementById('rules-btn').addEventListener('click', () => select(RULES))
+api.on('gameevent', ({ ids, initial, time }) => {
+    if (initial) return
+    for (const id of ids) recentEvents.unshift({ id, time })
+    recentEvents = recentEvents.slice(0, 12)
+    renderFeed()
+})
 currentContexts = init.currentContexts
 buildDevice()
 renderTabs()
