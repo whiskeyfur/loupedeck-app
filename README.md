@@ -85,7 +85,8 @@ For each control you can:
     Game toggles (landing gear, lights, cargo scoop…) are marked ⇄; picking one
     on a single-state control gives it two states (e.g. GEAR UP / GEAR DOWN)
     that send the key and flip to each other.
-  - *Switch page*: next, previous or a named page.
+  - *Switch page*: next, previous or a named page, on this device or another
+    one (e.g. a game trigger on the CT can switch the Razer's page).
   - *Change state*: next, previous or a specific state, on this or another control.
   - *Run command*: any shell command.
   - *Wait*: pause for a number of seconds.
@@ -131,6 +132,13 @@ Button ids: `0`–`7` (round buttons), `home`, `undo`, `keyboard`, `enter`, `sav
 - If a previous run was killed mid-image, the device keeps waiting for the
   rest of that frame and ignores the next handshake. `openCT()` pads out the
   unfinished frame and retries, so no replug is needed.
+
+## Profile files
+
+"Load profile…" and "Save profile…" in the header, or drag a `.json` profile
+onto the window. Saved profiles record which device they're for and load into
+that device; others load into the device on screen. The profile being replaced
+is backed up next to it first (`profile.json.bak-<time>`).
 
 ## Presets
 

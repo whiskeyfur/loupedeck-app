@@ -54,6 +54,19 @@ export class Controller extends EventEmitter {
         this.drawQueue = Promise.resolve()
     }
 
+    // Replace the whole profile (e.g. one loaded from a file), keeping a backup
+    async replaceProfile(data) {
+        if (!data || typeof data !== 'object' || !(data.pages || data.controls)) throw new Error("That file isn't a Loupedeck app profile")
+        const backup = `${this.profilePath}.bak-${new Date().toISOString().replace(/[:.]/g, '-')}`
+        await writeFile(backup, JSON.stringify({ ...this.profile, model: this.model }, null, 2))
+        this.profile = upgradeProfile(structuredClone(data), this.model)
+        this.saveProfile()
+        this.log(`Loaded a new profile for ${this.name} (previous one saved as ${path.basename(backup)})`)
+        this.emit('reload', {})
+        if (this.device) await this.syncAll()
+        this.syncBindings(this.elite.status)
+    }
+
     async start() {
         this.profile = await this.loadProfile()
         if (this.ownsShared) {
@@ -97,7 +110,7 @@ export class Controller extends EventEmitter {
         this.saveTimer = setTimeout(async () => {
             await mkdir(path.dirname(this.profilePath), { recursive: true })
             const tmp = `${this.profilePath}.tmp`
-            await writeFile(tmp, JSON.stringify(this.profile, null, 2))
+            await writeFile(tmp, JSON.stringify({ ...this.profile, model: this.model }, null, 2))
             await rename(tmp, this.profilePath)
         }, 300)
     }
@@ -478,10 +491,18 @@ export class Controller extends EventEmitter {
             spawn('sh', ['-c', a.command], { detached: true, stdio: 'ignore' }).on('error', e => this.log(`Command failed: ${e.message}`)).unref()
             break
         case 'page': {
-            const n = this.profile.pages.length
-            if (a.op === 'next') await this.setPage(this.profile.page + 1)
-            else if (a.op === 'prev') await this.setPage(this.profile.page - 1)
-            else await this.setPage(Math.min(Number(a.index) || 0, n - 1))
+            // a.device picks another device to switch (default: this one)
+            const target = a.device && a.device !== this.model ? this.peers?.[a.device] : this
+            if (!target?.profile) throw new Error(`no device ${a.device}`)
+            const { pages, page } = target.profile
+            if (a.op === 'next') await target.setPage(page + 1)
+            else if (a.op === 'prev') await target.setPage(page - 1)
+            else {
+                // Pages are picked by id so reordering or deleting pages doesn't retarget it
+                const byId = a.pageId ? pages.findIndex(p => p.id === a.pageId) : -1
+                if (a.pageId && byId < 0) throw new Error(`page no longer exists on ${target.name}`)
+                await target.setPage(byId >= 0 ? byId : Math.min(Number(a.index) || 0, pages.length - 1))
+            }
             break
         }
         case 'state': {

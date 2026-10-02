@@ -55,4 +55,4 @@ const lamps = [
 ]
 lamps.forEach(([binding, label, color, warn = 1], i) => { profile.controls[`btn${i}`] = lamp(`btn${i}`, binding, label, color, warn) })
 
-process.stdout.write(JSON.stringify(profile, null, 2))
+process.stdout.write(JSON.stringify({ ...profile, model: 'rsc' }, null, 2))

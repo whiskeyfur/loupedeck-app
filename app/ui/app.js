@@ -589,9 +589,17 @@ function actionRow(a, list, i) {
                     h('option', { value: '' }, '+ Then…'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n)))))
     }
     if (a.type === 'page') {
+        // Which device's pages: this one (default) or another connected device
+        const dev = a.device && a.device !== currentDevice ? a.device : ''
+        const pages = dev ? (allPages[dev]?.pages ?? []) : profile.pages.map(p => ({ id: p.id, name: p.name }))
+        if (a.op === 'set' && !pages.some(p => p.id === a.pageId)) a.pageId = pages[Math.min(Number(a.index) || 0, pages.length - 1)]?.id
         return h('div', { class: 'action' }, typeLabel,
             h('select', { onchange: set('op', String, true) }, [['next', 'Next page'], ['prev', 'Previous page'], ['set', 'Go to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
-            a.op === 'set' && h('select', { onchange: set('index', Number) }, profile.pages.map((pg, k) => h('option', { value: k, selected: Number(a.index) === k }, pg.name || `Page ${k + 1}`))),
+            a.op === 'set' && h('select', { onchange: e => { a.pageId = e.target.value; save() } }, pages.map(pg => h('option', { value: pg.id, selected: a.pageId === pg.id }, pg.name))),
+            h('span', { class: 'hint' }, 'on'),
+            h('select', { onchange: e => { a.device = e.target.value; delete a.pageId; save(true) } },
+                h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),
+                Object.entries(allPages).filter(([id]) => id !== currentDevice).map(([id, d]) => h('option', { value: id, selected: dev === id }, d.name))),
             remove)
     }
     if (a.type === 'state') {
@@ -677,6 +685,8 @@ function log(message) {
 // ---------- devices & startup ----------
 
 const DEVICE_HEIGHT = { ct: 650, rsc: 372 }
+let allPages = {}
+const refreshAllPages = async () => { allPages = await api.allPages() }
 let currentDevice = 'ct'
 const deviceStatus = {}
 let deviceNames = {}
@@ -705,6 +715,7 @@ async function loadDevice(dev, selectId) {
     triggers = init.triggers
     triggerById = Object.fromEntries(triggers.map(t => [t.id, t]))
     for (const d of init.devices) { deviceNames[d.id] = d.name; deviceStatus[d.id] = d.status }
+    await refreshAllPages()
     recentEvents = []
     selected = null
     editing = 0
@@ -734,6 +745,49 @@ new ResizeObserver(fitDevice).observe(document.getElementById('pages'))
 new ResizeObserver(fitDevice).observe(document.getElementById('page-auto'))
 
 document.getElementById('rules-btn').addEventListener('click', () => select(RULES))
+
+// ---------- profile files ----------
+
+// Load a profile's JSON text. The file says which device it's for (profiles
+// saved by this app record it); otherwise it goes to the device on screen.
+async function loadProfileText(text, fileName) {
+    let data
+    try { data = JSON.parse(text) } catch { return log(`${fileName} isn't valid JSON`) }
+    if (!data || !(data.pages || data.controls)) return log(`${fileName} isn't a Loupedeck app profile`)
+    const dev = deviceNames[data.model] ? data.model : currentDevice
+    if (!await ask(`Replace the ${deviceNames[dev]} profile with "${fileName}"? The current one is backed up first.`, 'Load')) return
+    try {
+        await api.loadProfile(text)
+        await loadDevice(dev)
+    } catch (err) {
+        log(`Couldn't load ${fileName}: ${err.message}`)
+    }
+}
+
+document.getElementById('load-btn').addEventListener('click', async () => {
+    const text = await api.pickProfile()
+    if (text) await loadProfileText(text, 'the chosen file')
+})
+document.getElementById('save-btn').addEventListener('click', async () => {
+    const file = await api.exportProfile()
+    if (file) log(`Saved ${deviceNames[currentDevice]} profile to ${file}`)
+})
+
+// Drag a .json profile onto the window. Without preventDefault Electron would
+// navigate to the dropped file.
+let dragDepth = 0
+window.addEventListener('dragenter', e => { e.preventDefault(); if (++dragDepth === 1) document.body.classList.add('dropping') })
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping') } })
+window.addEventListener('dragover', e => e.preventDefault())
+window.addEventListener('drop', async e => {
+    e.preventDefault()
+    dragDepth = 0
+    document.body.classList.remove('dropping')
+    const file = e.dataTransfer.files[0]
+    if (!file) return
+    if (!/\.json$/i.test(file.name)) return log(`Drop a .json profile (got ${file.name})`)
+    await loadProfileText(await file.text(), file.name)
+})
 document.getElementById('autopages').addEventListener('change', e => { profile.autoPages = e.target.checked; api.setAutoPages(e.target.checked) })
 document.getElementById('brightness').addEventListener('input', e => { profile.brightness = Number(e.target.value); api.setBrightness(profile.brightness) })
 window.addEventListener('focus', async () => { await refreshElite(); if (selected) renderInspector() })
@@ -751,6 +805,7 @@ api.on('status', d => {
     if (mine(d)) showStatus(d)
 })
 api.on('log', d => { if (mine(d)) log(d.message) })
+api.on('reload', d => { if (mine(d)) loadDevice(currentDevice) })
 api.on('preview', d => {
     if (!mine(d)) return
     const { id, images } = d
@@ -764,6 +819,7 @@ api.on('preview', d => {
     })
 })
 api.on('pages', d => {
+    refreshAllPages()
     if (!mine(d)) return
     profile.page = d.page
     profile.pages = d.pages

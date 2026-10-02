@@ -32,12 +32,14 @@ const devices = {
     rsc: new Controller({ model: 'rsc', profilePath: path.join(userData, 'profile-rsc.json'), keyboard, elite }),
 }
 let win
+// Let "Switch page" actions reach the other devices
+for (const c of Object.values(devices)) c.peers = devices
 
 function send(channel, data) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
 for (const [id, controller] of Object.entries(devices)) {
-    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent']) controller.on(ch, d => send(ch, { ...d, device: id }))
+    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent', 'reload']) controller.on(ch, d => send(ch, { ...d, device: id }))
 }
 keyboard.on('status', s => { if (s !== 'ready') send('log', { device: '*', message: `Virtual keyboard ${s}` }) })
 
@@ -72,6 +74,27 @@ handle('rules:test', (c, trigger) => c.runRules({ ids: [trigger], initial: false
 handle('control:current', (c, id, index) => c.setCurrent(id, index))
 handle('control:test', (c, id, trigger) => c.trigger(id, trigger))
 handle('brightness', (c, v) => c.setBrightness(v))
+// Profiles from a file: the file's own "model" decides which device it's for,
+// falling back to the device showing in the editor. Returns that device's id.
+handle('profile:load', async (c, text) => {
+    const data = JSON.parse(text)
+    const target = devices[data.model] ?? c
+    await target.replaceProfile(data)
+    return target.model
+})
+handle('profile:pick', async () => {
+    const res = await dialog.showOpenDialog(win, { title: 'Load profile', properties: ['openFile'], filters: [{ name: 'Profiles', extensions: ['json'] }] })
+    if (res.canceled || !res.filePaths[0]) return null
+    return readFile(res.filePaths[0], 'utf8')
+})
+handle('profile:export', async c => {
+    const res = await dialog.showSaveDialog(win, { title: `Save ${c.name} profile`, defaultPath: `${c.model}-profile.json`, filters: [{ name: 'Profiles', extensions: ['json'] }] })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, JSON.stringify({ ...c.profile, model: c.model }, null, 2))
+    return res.filePath
+})
+// Page names of every device, for "Switch page … on <device>"
+ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })) }])))
 ipcMain.handle('devices', () => deviceList())
 ipcMain.handle('elite:bindings', () => getEliteBindings())
 ipcMain.handle('image:pick', async () => {
