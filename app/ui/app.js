@@ -6,7 +6,8 @@ import { JOURNAL_FIELDS } from '../modules/elite/journal-fields.js'
 
 const api = window.api
 
-const SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕']
+// Quick symbols for key text: Unicode characters (drawn by the system fonts) and their Unicode names
+const SYMBOLS = [['▲', 'Black up-pointing triangle'], ['▼', 'Black down-pointing triangle'], ['◀', 'Black left-pointing triangle'], ['▶', 'Black right-pointing triangle'], ['●', 'Black circle'], ['○', 'White circle'], ['■', 'Black square'], ['★', 'Black star'], ['⚠', 'Warning sign'], ['⚡', 'High voltage sign'], ['⚙', 'Gear'], ['✈', 'Airplane'], ['⛽', 'Fuel pump'], ['☢', 'Radioactive sign'], ['⊕', 'Circled plus'], ['↺', 'Anticlockwise open circle arrow'], ['⇄', 'Rightwards arrow over leftwards arrow'], ['⏻', 'Power symbol'], ['✓', 'Check mark'], ['✕', 'Multiplication x']]
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
 const CORE_ACTIONS = { key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', app: 'Switch app', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
 
@@ -412,7 +413,7 @@ function renderInspector() {
     if (c.display) {
         const textArea = bind('text', h('textarea', { rows: 2 }, st.text || ''))
         box.append(field('Text', textArea))
-        box.append(h('div', { class: 'row symbols' }, h('label', {}, ''), SYMBOLS.map(sym => h('button', { class: 'sym', title: 'Insert symbol', onclick: () => {
+        box.append(h('div', { class: 'row symbols' }, h('label', {}, ''), SYMBOLS.map(([sym, name]) => h('button', { class: 'sym', title: `${name} (U+${sym.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')})`, onclick: () => {
             const pos = textArea.selectionStart ?? textArea.value.length
             textArea.value = textArea.value.slice(0, pos) + sym + textArea.value.slice(textArea.selectionEnd ?? pos)
             st.text = textArea.value
