@@ -7,6 +7,7 @@
 // Galleon's top screen), or a Loupedeck's touch screen; keys decrypt to
 // their real images at the end. Any press or turn skips it.
 import { createCanvas } from 'canvas'
+import { modeFrames, MODE_NAMES } from './boot-modes.js'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
@@ -432,7 +433,32 @@ export async function playBoot(controller, vehicle) {
     controller.booting = true
     controller.bootSkip = false
     try {
-        if (lcd) {
+        if (MODE_NAMES.includes(vehicle)) {
+            // The SRV, on-foot and fighter sequences (boot-modes.js)
+            const keyList = keyControls.map(c => {
+                const index = c.index ?? Number(c.id.slice(3))
+                return { index, size: c.display.w, col: c.at?.column ?? index % (m.cols || 4), row: c.at?.row ?? Math.floor(index / (m.cols || 4)) }
+            })
+            const frames = modeFrames(vehicle, {
+                keys: keyList, finals, info,
+                panel: lcd ? { w: lcd.display.w, h: lcd.display.h } : null,
+                strips: !lcd && m.strips ? { h: m.screen?.[1] ?? 270 } : null,
+                dial: Boolean(m.ct),
+            })
+            for (const frame of frames) {
+                if (controller.bootSkip || controller.device !== device) break
+                const due = Date.now() + 1000 / FPS
+                if (frame.panel) await device.drawScreen('lcd', ctx => ctx.drawImage(frame.panel, 0, 0))
+                await drawKeys(frame.keys)
+                if (frame.strips) {
+                    await device.drawScreen('left', ctx => ctx.drawImage(frame.strips.left, 0, 0))
+                    await device.drawScreen('right', ctx => ctx.drawImage(frame.strips.right, 0, 0))
+                }
+                if (frame.dial) await device.drawScreen('knob', ctx => ctx.drawImage(frame.dial, 0, 0))
+                const wait = due - Date.now()
+                if (wait > 0) await sleep(wait)
+            }
+        } else if (lcd) {
             // A deck with its own screen (the Galleon's): boot log there, keys alongside
             for (const [frame, keyUpdates] of panelFrames(lcd.display.w, lcd.display.h, keys, info)) {
                 if (controller.bootSkip || controller.device !== device) break

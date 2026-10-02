@@ -73,6 +73,13 @@ For each control you can:
   connects and whenever you board your ship, deploy the SRV, launch a fighter or
   step out on foot, with a log for that vehicle (ship systems, SRV drive train,
   suit seals…) and names from the journal (ship and ident, SRV type, suit).
+  Each mode has its own sequence (`app/boot-modes.js`): the SRV sweeps a radar
+  over a terrain grid in amber and its keys are uncovered by a scan line moving
+  left to right; on foot a visor iris opens on a hex grid in suit blue, vitals
+  fill up and the keys open from the centre outwards; the fighter starts as
+  static, acquires a signal and the rolling picture locks in while the keys
+  resolve out of the noise. The ship (and connecting a device) uses the
+  cockpit boot below.
   On a deck with its own screen (the Galleon) the screen powers on like a CRT,
   types the boot log, an Elite-style emblem glitches in and "WELCOME, CMDR …"
   types out while the keys decrypt from ciphertext. On the Loupedeck/Razer touch
