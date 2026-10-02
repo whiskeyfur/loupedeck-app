@@ -233,7 +233,7 @@ function renderInspector() {
     for (const trig of c.triggers) {
         const list = (st.actions[trig] ??= [])
         box.append(h('div', { class: 'trigger' },
-            h('div', { class: 'head' }, TRIGGER_NAMES[trig], h('span', { class: 'spacer' }),
+            h('div', { class: 'head' }, TRIGGER_NAMES[trig], (trig === 'cw' || trig === 'ccw') && onceControls(st, trig), h('span', { class: 'spacer' }),
                 h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); save(true) } } },
                     h('option', { value: '' }, '+ Add action'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n))),
                 h('button', { title: 'Run these actions now', onclick: () => api.test(selected, trig) }, 'Test')),
@@ -288,6 +288,18 @@ function makeToggleStates(a) {
     Object.assign(second, { name: on[0] + on.slice(1).toLowerCase(), text: c.display ? `${label}\n${on}` : base.text, bg: '#8a5a00', fg: '#ffffff' })
     if (c.led) { base.led = '#000000'; second.led = '#ffa000' }
     ctl.states.push(second)
+}
+
+// Checkbox (+ quiet time) that makes a turn fire once per twist instead of per tick
+function onceControls(st, trig) {
+    const once = (st.once ??= {})[trig] ?? { on: false, gap: 300 }
+    const box = h('input', { type: 'checkbox', title: 'Fire once per twist, ignoring the rest of the ticks' })
+    box.checked = Boolean(once.on)
+    box.addEventListener('change', () => { st.once[trig] = { ...once, on: box.checked }; save(true) })
+    return h('span', { class: 'once' },
+        h('label', { class: 'inline' }, box, 'Once per twist'),
+        once.on && h('input', { type: 'number', min: 50, max: 3000, step: 50, value: once.gap ?? 300, title: 'How long the knob must rest before the next twist counts', oninput: e => { st.once[trig] = { ...once, on: true, gap: Number(e.target.value) || 300 }; save() } }),
+        once.on && h('span', { class: 'hint' }, 'ms rest'))
 }
 
 function newAction(type) {

@@ -84,3 +84,5 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 .preview-big img.round { border-radius: 50%; }
 .row.symbols { flex-wrap: wrap; gap: 3px; margin-top: -2px; }
 .sym { padding: 2px 6px; font-size: 14px; min-width: 26px; }
+.once { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-weight: normal; }
+.once input[type=number] { width: 64px; }

@@ -263,7 +263,9 @@ export class Controller extends EventEmitter {
     async trigger(id, trig) {
         if (!CONTROL_BY_ID[id]) return
         this.emit('input', { id, trigger: trig })
-        const actions = this.currentState(id).actions?.[trig] ?? []
+        const state = this.currentState(id)
+        if (this.suppressTurn(id, trig, state)) return
+        const actions = state.actions?.[trig] ?? []
         for (const action of actions) {
             try {
                 await this.runAction(id, action)
@@ -271,6 +273,19 @@ export class Controller extends EventEmitter {
                 this.log(`${CONTROL_BY_ID[id].label} ${trig}: ${err.message}`)
             }
         }
+    }
+
+    // "Once per twist": a turn fires on its first tick, then further ticks in
+    // the same direction are ignored until the knob rests for `gap` ms
+    suppressTurn(id, trig, state) {
+        if (trig !== 'cw' && trig !== 'ccw') return false
+        this.lastTick ??= {}
+        const key = `${id}:${trig}`
+        const now = Date.now()
+        const last = this.lastTick[key]
+        this.lastTick[key] = now
+        const once = state.once?.[trig]
+        return Boolean(once?.on && last && now - last < (Number(once.gap) || 300))
     }
 
     async runAction(id, a) {
