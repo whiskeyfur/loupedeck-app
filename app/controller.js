@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { openCT } from '../src/device.js'
-import { CONTROLS, CONTROL_BY_ID, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile } from './controls.js'
+import { CONTROLS, CONTROL_BY_ID, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
@@ -133,11 +133,47 @@ export class Controller extends EventEmitter {
         return this.drawQueue
     }
 
-    addPage(copyCurrent = false) {
-        const page = copyCurrent ? structuredClone(this.profile.pages[this.profile.page]) : newPage('')
-        page.name = `Page ${this.profile.pages.length + 1}`
+    // mode: 'empty' (blank keys), 'copy' (same keys and parent), 'child' (inherits this page)
+    addPage(mode = 'empty') {
+        const current = this.profile.pages[this.profile.page]
+        let page
+        if (mode === 'copy' || mode === true) page = { ...structuredClone(current), id: newPage('').id }
+        else if (mode === 'child') page = newPage('', current.id)
+        else page = newPage('')
+        page.name = mode === 'child' ? `${current.name} › ${this.profile.pages.length + 1}` : `Page ${this.profile.pages.length + 1}`
         this.profile.pages.push(page)
         return this.setPage(this.profile.pages.length - 1)
+    }
+
+    async setPageParent(index, parentId) {
+        const pg = this.profile.pages[index]
+        if (!pg) return
+        const parentIndex = this.profile.pages.findIndex(p => p.id === parentId)
+        if (parentId && !parentChoices(this.profile, index).includes(parentIndex)) return
+        pg.parent = parentId || null
+        this.saveProfile()
+        await this.pagesChanged()
+        for (const id of PAGED_IDS) this.pushToDevice(id)
+        return this.drawQueue
+    }
+
+    // Give a page its own copy of a key it was inheriting
+    async overrideKey(index, id) {
+        const pg = this.profile.pages[index]
+        if (!pg || !isPaged(id) || pg.keys[id]) return
+        pg.keys[id] = structuredClone(resolveKey(this.profile, index, id).data)
+        this.saveProfile()
+        await this.pagesChanged()
+    }
+
+    // Drop a page's own key so it inherits again
+    async inheritKey(index, id) {
+        const pg = this.profile.pages[index]
+        if (!pg?.keys[id]) return
+        delete pg.keys[id]
+        this.saveProfile()
+        await this.pagesChanged()
+        if (index === this.profile.page) await this.pushToDevice(id)
     }
 
     renamePage(index, name) {
@@ -149,7 +185,9 @@ export class Controller extends EventEmitter {
 
     deletePage(index) {
         if (this.profile.pages.length < 2 || !this.profile.pages[index]) return
-        this.profile.pages.splice(index, 1)
+        const [gone] = this.profile.pages.splice(index, 1)
+        // Its children now inherit from its parent instead
+        for (const p of this.profile.pages) if (p.parent === gone.id) p.parent = gone.parent
         // Stay on the same page when an earlier one is removed
         const page = index < this.profile.page ? this.profile.page - 1 : this.profile.page
         return this.setPage(Math.min(page, this.profile.pages.length - 1))

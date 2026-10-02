@@ -1,4 +1,6 @@
 // Editor UI: draws the CT, and edits each control's states and actions.
+import { resolveKey, parentChoices } from '../controls.js'
+
 const api = window.api
 
 // Positions on the 640x650 device picture (traced from the real CT layout)
@@ -32,7 +34,12 @@ const knobRotation = {}
 
 // Touch keys live on pages; everything else is shared
 const isPaged = id => /^key\d+$/.test(id)
-const data = id => isPaged(id) ? profile.pages[profile.page].keys[id] : profile.controls[id]
+// A key a page doesn't define comes from its parent chain (owner = that page,
+// or -1 for the hidden page of blank keys)
+const data = id => isPaged(id) ? resolveKey(profile, profile.page, id).data : profile.controls[id]
+const ownerOf = id => isPaged(id) ? resolveKey(profile, profile.page, id).owner : profile.page
+const inherited = id => isPaged(id) && ownerOf(id) !== profile.page
+const pageName = i => i < 0 ? 'blank' : (profile.pages[i].name || `Page ${i + 1}`)
 
 const h = (tag, props = {}, ...children) => {
     const el = document.createElement(tag)
@@ -82,7 +89,11 @@ function updateDevice() {
                 el.style.boxShadow = off ? '' : `0 0 12px ${led}`
             }
             el.querySelector('.badge')?.remove()
+            el.querySelector('.from')?.remove()
             if (ctl.states.length > 1 && !el.dataset.strip) el.append(h('span', { class: 'badge' }, `${ctl.current + 1}/${ctl.states.length}`))
+            const shadow = inherited(c.id)
+            el.classList.toggle('inherited', shadow)
+            if (shadow) el.append(h('span', { class: 'from' }, `↑ ${pageName(ownerOf(c.id))}`))
         }
     }
 }
@@ -107,7 +118,8 @@ function renderTabs() {
     const bar = document.getElementById('pages')
     bar.innerHTML = ''
     profile.pages.forEach((pg, i) => {
-        const tab = h('button', { class: `tab${i === profile.page ? ' active' : ''}`, title: 'Click to show · double-click to rename · right-click to delete', onclick: () => i !== profile.page && api.setPage(i) }, pg.name || `Page ${i + 1}`)
+        const parent = profile.pages.find(p => p.id === pg.parent)
+        const tab = h('button', { class: `tab${i === profile.page ? ' active' : ''}`, title: `${parent ? `Inherits from ${parent.name} · ` : ''}Click to show · double-click to rename · right-click to delete`, onclick: () => i !== profile.page && api.setPage(i) }, parent ? `↳ ${pg.name || `Page ${i + 1}`}` : (pg.name || `Page ${i + 1}`))
         tab.addEventListener('contextmenu', e => {
             e.preventDefault()
             if (profile.pages.length < 2) return log("Can't delete the only page")
@@ -125,8 +137,9 @@ function renderTabs() {
         bar.append(tab)
     })
     bar.append(...[
-        h('button', { class: 'tab-btn', title: 'Add an empty page', onclick: () => api.addPage(false) }, '+ Page'),
-        h('button', { class: 'tab-btn', title: 'Add a copy of this page', onclick: () => api.addPage(true) }, 'Duplicate'),
+        h('button', { class: 'tab-btn', title: 'Add a page of blank keys', onclick: () => api.addPage('empty') }, '+ Page'),
+        h('button', { class: 'tab-btn', title: 'Add a page that inherits this page\'s keys until you change them', onclick: () => api.addPage('child') }, '+ Child page'),
+        h('button', { class: 'tab-btn', title: 'Add a copy of this page', onclick: () => api.addPage('copy') }, 'Duplicate'),
         profile.pages.length > 1 && h('button', { class: 'tab-btn danger', title: 'Delete this page', onclick: () => {
             if (confirm(`Delete "${profile.pages[profile.page].name}" and its key settings?`)) api.deletePage(profile.page)
         } }, 'Delete page'),
@@ -142,6 +155,12 @@ function renderAuto() {
     const pg = profile.pages[profile.page]
     const mine = pg.auto ?? []
     const label = id => eliteContexts.find(c => c.id === id)?.label ?? id
+    const parentSel = h('select', { onchange: e => api.setPageParent(profile.page, e.target.value) },
+        h('option', { value: '', selected: !pg.parent }, 'None (blank keys)'),
+        parentChoices(profile, profile.page).filter(i => i !== profile.page).map(i => h('option', { value: profile.pages[i].id, selected: pg.parent === profile.pages[i].id }, pageName(i))))
+    const own = Object.keys(pg.keys ?? {}).filter(k => pg.keys[k]?.states?.length).length
+    box.append(h('div', { class: 'auto-summary' }, h('span', {}, 'Parent page'), parentSel,
+        h('span', {}, pg.parent ? `${own} of 12 keys set on this page; the rest show the parent's, shadowed.` : '')))
     box.append(h('div', { class: 'auto-summary' },
         h('span', {}, mine.length ? `Shows automatically in Elite when: ${mine.map(label).join(', ')}` : 'Not shown automatically'),
         h('button', { class: 'tab-btn', onclick: () => { autoOpen = !autoOpen; renderAuto() } }, autoOpen ? 'Done' : 'Edit…')))
@@ -195,7 +214,9 @@ function save(rebuild = false) {
     const id = selected
     clearTimeout(saveTimers[id])
     const page = profile.page
-    saveTimers[id] = setTimeout(() => api.updateControl(id, isPaged(id) ? profile.pages[page].keys[id] : data(id), page), 150)
+    const payload = isPaged(id) ? profile.pages[page].keys[id] : data(id)
+    if (!payload) return // inherited keys aren't edited in place
+    saveTimers[id] = setTimeout(() => api.updateControl(id, payload, page), 150)
     if (rebuild) renderInspector()
 }
 
@@ -205,6 +226,20 @@ function renderInspector() {
     if (!selected) return
     if (selected === RULES) return renderRules(box)
     const c = byId[selected], ctl = data(selected)
+    if (inherited(selected)) {
+        const owner = ownerOf(selected)
+        box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, `On ${pageName(profile.page)}`),
+            h('div', { class: 'inherit-note' },
+                h('p', {}, owner < 0 ? 'This page doesn\'t set this key, and nothing it inherits from does, so it\'s blank.' : `Inherited from ${pageName(owner)}. It looks and works exactly like the key there.`),
+                h('div', { class: 'row' },
+                    h('button', { class: 'primary', onclick: () => api.overrideKey(profile.page, selected) }, owner < 0 ? 'Set up this key' : 'Customize on this page'),
+                    owner >= 0 && h('button', { onclick: () => api.setPage(owner) }, `Go to ${pageName(owner)}`))),
+            c.display && h('div', { class: 'preview-big' }, h('img', { src: previews[selected]?.[ctl.current] ?? '' })))
+        return
+    }
+    const ownerPage = profile.pages[profile.page]
+    if (isPaged(selected) && ownerPage.parent) box.append(h('div', { class: 'inherit-note small' },
+        'Set on this page, replacing the parent\'s key. ', h('button', { onclick: () => api.inheritKey(profile.page, selected) }, 'Revert to parent\'s key')))
     editing = Math.min(editing, ctl.states.length - 1)
     const st = ctl.states[editing]
     const kindText = { key: 'Touch key · 90×90 image', knob: 'Knob · label shown on the side strip', dial: 'Big dial · round 240×240 screen', round: 'Round button · color LED', square: 'Square button' }[c.kind]

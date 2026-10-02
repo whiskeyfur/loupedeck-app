@@ -95,3 +95,10 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 .trigger.disabled { opacity: .55; }
 .trigger .head input[type=text] { flex: 1; }
 #rules-btn { border-color: var(--accent); color: var(--accent); }
+.key.inherited img { opacity: .38; filter: grayscale(.4); }
+.key.inherited { outline: 1px dashed #5a6672; outline-offset: -3px; }
+.key.inherited.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
+.from { position: absolute; left: 3px; top: 2px; font-size: 9px; color: #9fb3c8; pointer-events: none; max-width: 90%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.inherit-note { border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; color: var(--muted); font-size: 13px; }
+.inherit-note.small { padding: 6px 10px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+.inherit-note p { margin: 0 0 6px; }

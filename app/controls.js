@@ -47,21 +47,65 @@ export function defaultState(control, n = 1) {
 export const isPaged = id => /^key\d+$/.test(id)
 export const PAGED_IDS = CONTROLS.filter(c => isPaged(c.id)).map(c => c.id)
 
-export function newPage(name) {
-    return { name, keys: Object.fromEntries(PAGED_IDS.map(id => [id, { current: 0, states: [defaultState(CONTROL_BY_ID[id])] }])) }
+const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+// A page only stores the keys it defines; the rest come from its parent page,
+// that page's parent, and so on, ending at a hidden master page of blank keys.
+export function newPage(name, parent = null) {
+    return { id: newId(), name, parent, keys: {} }
+}
+
+// A page with every key defined (numbered), as the first page starts out
+function fullPage(name) {
+    const page = newPage(name)
+    for (const id of PAGED_IDS) page.keys[id] = { current: 0, states: [defaultState(CONTROL_BY_ID[id])] }
+    return page
+}
+
+const masterKeys = {}
+function masterKey(id) {
+    return (masterKeys[id] ??= { current: 0, states: [{ ...defaultState(CONTROL_BY_ID[id]), name: 'Blank', text: '' }] })
+}
+
+// Where a key on a page comes from: { data, owner } with owner the index of
+// the page that defines it, or -1 for the hidden master page
+export function resolveKey(profile, page, id) {
+    const seen = new Set()
+    let index = page
+    while (index >= 0 && profile.pages[index] && !seen.has(index)) {
+        seen.add(index)
+        const pg = profile.pages[index]
+        if (pg.keys?.[id]?.states?.length) return { data: pg.keys[id], owner: index }
+        index = pg.parent ? profile.pages.findIndex(p => p.id === pg.parent) : -1
+    }
+    return { data: masterKey(id), owner: -1 }
+}
+
+// Pages that may be chosen as the parent of `page` (not itself or its descendants)
+export function parentChoices(profile, page) {
+    const pg = profile.pages[page]
+    const isDescendant = candidate => {
+        const seen = new Set()
+        for (let p = candidate; p && !seen.has(p.id); p = profile.pages.find(x => x.id === p.parent)) {
+            if (p.id === pg.id) return true
+            seen.add(p.id)
+        }
+        return false
+    }
+    return profile.pages.map((p, i) => i).filter(i => !isDescendant(profile.pages[i]))
 }
 
 // The stored data ({ current, states }) for a control, on the given page
 export function controlData(profile, id, page = profile.page) {
-    return isPaged(id) ? profile.pages[page]?.keys[id] : profile.controls[id]
+    return isPaged(id) ? resolveKey(profile, page, id).data : profile.controls[id]
 }
 
 export function defaultProfile() {
     return {
-        version: 2,
+        version: 3,
         brightness: 0.8,
         page: 0,
-        pages: [newPage('Page 1')],
+        pages: [fullPage('Page 1')],
         controls: Object.fromEntries(CONTROLS.filter(c => !isPaged(c.id)).map(c => [c.id, { current: 0, states: [defaultState(c)] }])),
     }
 }
@@ -72,14 +116,18 @@ export function upgradeProfile(saved) {
     saved.controls ??= {}
     if (!saved.pages?.length) {
         // Version 1 kept the touch keys with the other controls: they become page 1
-        const page = newPage('Page 1')
+        const page = fullPage('Page 1')
         for (const id of PAGED_IDS) if (saved.controls[id]?.states?.length) page.keys[id] = saved.controls[id]
         saved.pages = [page]
     }
     for (const id of PAGED_IDS) delete saved.controls[id]
-    for (const page of saved.pages) for (const id of PAGED_IDS) if (!page.keys?.[id]?.states?.length) (page.keys ??= {})[id] = newPage('').keys[id]
+    for (const page of saved.pages) {
+        page.id ??= newId()
+        page.parent ??= null
+        page.keys ??= {}
+    }
     for (const c of CONTROLS) if (!isPaged(c.id) && !saved.controls[c.id]?.states?.length) saved.controls[c.id] = fresh.controls[c.id]
     saved.page = Math.min(Math.max(0, saved.page ?? 0), saved.pages.length - 1)
-    saved.version = 2
+    saved.version = 3
     return saved
 }

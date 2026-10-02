@@ -34,6 +34,12 @@ For each control you can:
 - **Pages**: tabs above the device picture. Each page has its own 12 touch
   keys; knobs, the dial and the buttons are shared by all pages. Double-click a
   tab to rename it; "Duplicate" copies the current page.
+- **Parent pages**: a page can name a parent ("+ Child page", or the Parent
+  page picker). Keys the page doesn't set show its parent's key, shadowed in
+  the editor, through any number of levels; pages with no parent fall back to
+  a hidden page of blank keys. "Customize on this page" gives a page its own
+  copy of a key; "Revert to parent's key" drops it again. Deleting a page
+  hands its children to its own parent.
 - **Auto pages**: under the tabs, "Edit…" picks the Elite situations that
   show the current page (ship docked / landed / supercruise / normal space,
   SRV, fighter, taxi, on foot in a station or on a planet, galaxy/system map,
