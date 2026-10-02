@@ -51,12 +51,13 @@ function buildDevice() {
         const el = h('div', { class: `ctl ${c.kind === 'knob' ? 'knob' : c.kind}`, 'data-id': c.id, title: c.label, style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`, onclick: () => select(c.id) })
         if (c.kind === 'key' || c.kind === 'lcd') el.append(h('img'))
         if (c.kind === 'dial') el.append(h('div', { class: 'dialscreen' }, h('img')))
-        if (c.kind === 'round') el.append(ROUND_LABELS[Number(c.id.slice(3))])
+        if (c.kind === 'round') el.append(c.short ?? ROUND_LABELS[Number(c.id.slice(3))])
+        if (c.fader) { el.classList.add('fader'); el.append(h('span', { class: 'fader-dot', style: `background:${c.color}` })) }
         if (c.kind === 'square') el.append(c.label)
         // Loupedeck+ dials and wheels are labelled underneath; wheels show their colour
         if (c.kind === 'knob' && c.short) el.append(h('span', { class: 'cap' }, c.short))
-        if (c.color) el.style.boxShadow = `0 0 0 3px ${c.color}, 0 2px 6px #000c`
-        if (c.kind === 'knob' || c.kind === 'dial') dragToTurn(el, c.id)
+        if (c.color && !c.fader) el.style.boxShadow = `0 0 0 3px ${c.color}, 0 2px 6px #000c`
+        if (c.kind === 'knob' || c.kind === 'dial') dragToTurn(el, c.id, Boolean(c.fader))
         ct.append(el)
         if (c.kind === 'knob') {
             const st = layoutFor(currentModel).strips[c.id]
@@ -69,14 +70,15 @@ function buildDevice() {
 // Dragging a knob or the dial sideways in the picture turns it, as if turned
 // on the device (right = clockwise, one tick per 18px); a plain click still
 // just selects it
-function dragToTurn(el, id) {
+// (faders drag up and down instead: up = clockwise)
+function dragToTurn(el, id, vertical = false) {
     el.addEventListener('mousedown', e => {
         if (e.button !== 0) return
         e.preventDefault()
-        const startX = e.clientX, zoom = Number(document.getElementById('ct').style.zoom) || 1
+        const startX = e.clientX, startY = e.clientY, zoom = Number(document.getElementById('ct').style.zoom) || 1
         let sent = 0
         const move = ev => {
-            const ticks = Math.trunc((ev.clientX - startX) / zoom / 18)
+            const ticks = Math.trunc((vertical ? startY - ev.clientY : ev.clientX - startX) / zoom / 18)
             while (sent !== ticks) {
                 const delta = ticks > sent ? 1 : -1
                 api.test(id, delta > 0 ? 'cw' : 'ccw')
@@ -819,6 +821,7 @@ async function loadDevice(dev, selectId) {
     editing = 0
     autoOpen = false
     document.getElementById('ct').style.height = `${layoutFor(currentModel).height}px`
+    document.getElementById('ct').style.width = `${layoutFor(currentModel).width ?? 640}px`
     document.getElementById('ct').dataset.model = currentModel
     buildDevice()
     renderTabs()
@@ -836,7 +839,7 @@ async function loadDevice(dev, selectId) {
 function fitDevice() {
     const stage = document.getElementById('stage'), ct = document.getElementById('ct')
     const tabs = document.getElementById('pages').offsetHeight + document.getElementById('page-auto').offsetHeight
-    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / layoutFor(currentModel).height, (stage.clientWidth - 32) / 640)
+    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / layoutFor(currentModel).height, (stage.clientWidth - 32) / (layoutFor(currentModel).width ?? 640))
 }
 new ResizeObserver(fitDevice).observe(document.getElementById('stage'))
 new ResizeObserver(fitDevice).observe(document.getElementById('pages'))

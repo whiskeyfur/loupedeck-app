@@ -15,6 +15,7 @@ const DRAG_STEP = 18 // pixels of horizontal drag per knob tick
 
 const ct = document.getElementById('ct')
 ct.style.height = `${layout.height}px`
+ct.style.width = `${layout.width ?? 640}px`
 ct.dataset.model = info.plus ? "plus" : model
 const send = ev => window.vdev.input(ev)
 
@@ -42,16 +43,17 @@ function pressable(node, id) {
 
 // Knobs and the dial: a click presses; dragging sideways turns instead
 // (right = clockwise), one tick per DRAG_STEP pixels. The knob graphic turns along.
-function knob(node, id) {
+// (faders drag up and down instead: up = clockwise)
+function knob(node, id, vertical = false) {
     let angle = 0
     const spin = ticks => { angle += ticks * 15; node.style.setProperty('--rot', `${angle}deg`) }
     node.addEventListener('mousedown', e => {
         if (e.button !== 0) return
         e.preventDefault()
-        const startX = e.clientX
+        const startX = e.clientX, startY = e.clientY
         let sent = 0, dragging = false
         const move = ev => {
-            const ticks = Math.trunc((ev.clientX - startX) / zoom() / DRAG_STEP)
+            const ticks = Math.trunc((vertical ? startY - ev.clientY : ev.clientX - startX) / zoom() / DRAG_STEP)
             if (!dragging && ticks !== 0) dragging = true
             while (sent !== ticks) {
                 const delta = ticks > sent ? 1 : -1
@@ -94,14 +96,12 @@ if (info.plus || info.sd) {
             continue
         }
         if (c.kind === 'knob') {
-            const k = el('div', 'vbtn knob', at(layout.pos[c.id]))
+            const k = el('div', `vbtn knob${c.fader ? ' fader' : ''}`, at(layout.pos[c.id]))
             const cap = document.createElement('span')
-            cap.className = 'cap'
-            cap.textContent = c.short
+            if (c.fader) { cap.className = 'fader-dot'; cap.style.background = c.color } else { cap.className = 'cap'; cap.textContent = c.short }
             k.append(cap)
-            if (c.color) k.style.boxShadow = `0 0 0 3px ${c.color}, 0 2px 6px #000c`
-            knob(k, c.id)
-        } else pressable(el('div', 'vbtn square', at(layout.pos[c.id]), c.label), c.id)
+            knob(k, c.id, Boolean(c.fader))
+        } else pressable(el('div', `vbtn ${c.kind}`, at(layout.pos[c.id]), c.label), c.id)
     }
 }
 screen.addEventListener('mousedown', e => {
@@ -147,6 +147,6 @@ window.vdev.onFrame(frame => {
 })
 
 // Fit the picture to the window
-const fit = () => { ct.style.zoom = Math.min(1, (innerHeight - 50) / layout.height, (innerWidth - 24) / 640) }
+const fit = () => { ct.style.zoom = Math.min(1, (innerHeight - 50) / layout.height, (innerWidth - 24) / (layout.width ?? 640)) }
 addEventListener('resize', fit)
 fit()

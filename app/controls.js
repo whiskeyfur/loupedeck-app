@@ -30,28 +30,40 @@ const square = [
 export const CONTROLS = [...keys, ...knobs, ...dial, ...round, ...square]
 
 // Loupedeck+: no screens or LEDs; a USB MIDI device. Buttons send notes and
-// dials send relative CCs. Loupedeck never published the map; this one is
-// pieced together from darktable's Loupedeck shortcuts (note names there
-// count C-1 as 0), so a few labels are best guesses.
-//   midi: { note } for buttons/presses, { cc } for turns (cc list for the
-//   colour wheels, which switch CC with the Hue/Sat/Lum mode)
-const PLUS_WHEELS = ['Red', 'Orange', 'Yellow', 'Green', 'Aqua', 'Blue', 'Purple', 'Magenta'].map((name, i) => ({
-    id: `wheel${i}`, kind: 'knob', label: `${name} wheel`, short: name, color: ['#e04040', '#f08a30', '#e8d040', '#50c060', '#40c0c0', '#4070e0', '#9050d0', '#d050a0'][i],
-    triggers: TURN, display: null, midi: { note: 9 + i, cc: [1 + i, 9 + i, 17 + i] },
+// dials send relative CCs. Loupedeck never published the map; the CCs and the
+// notes marked with a label below come from darktable's Loupedeck shortcuts
+// (note names there count C-1 as 0). The rest of the buttons are on the panel
+// but their notes are unknown: they get placeholder notes (unverified: true),
+// and anything the device sends that isn't mapped is reported in the log.
+// `at` is each control's centre on the product photo the layout follows.
+const PLUS_FADERS = ['Red', 'Orange', 'Yellow', 'Green', 'Aqua', 'Blue', 'Purple', 'Magenta'].map((name, i) => ({
+    id: `wheel${i}`, kind: 'knob', fader: true, label: `${name} fader`, short: '', color: ['#e04040', '#f08a30', '#e8d040', '#50c060', '#40c0c0', '#4070e0', '#9050d0', '#d050a0'][i],
+    triggers: TURN, display: null, midi: { note: 9 + i, cc: [1 + i, 9 + i, 17 + i] }, at: [268 + i * 35.9, 195],
 }))
-const PLUS_DIAL_NAMES = { 33: 'Exposure', 34: 'Blacks', 35: 'Whites', 36: 'Saturation', 37: 'Brightness', 38: 'Temp', 39: 'Tint', 40: 'Highlights', 41: 'Dial 41', 42: 'Dial 42', 43: 'Dial 43', 44: 'Shadows', 45: 'Dehaze', 46: 'Contrast', 47: 'Dial 47', 48: 'Rotate' }
-const PLUS_DIALS = Object.entries(PLUS_DIAL_NAMES).map(([cc, name]) => ({
-    id: `dial${cc}`, kind: 'knob', label: `${name} dial`, short: name, triggers: TURN, display: null, midi: { cc: [Number(cc)] },
-}))
-const PLUS_BUTTON_LIST = [
-    [98, 'Hue'], [99, 'Sat'], [100, 'Lum'], [65, 'Mask'], [48, 'Crop'], [47, 'Reset'], [101, 'Custom'], [102, 'Snapshot'],
-    [80, 'P1'], [81, 'P2'], [82, 'P3'], [83, 'P4'], [84, 'P5'], [85, 'P6'], [86, 'P7'], [87, 'P8'],
-    [66, '★1'], [67, '★2'], [68, '★3'], [69, '★4'], [70, '★5'], [110, 'Label'], [91, 'Delete'], [88, 'Export'],
-    [95, 'Undo'], [96, 'Redo'], [92, 'Copy'], [93, 'Paste'], [94, 'Before/After'], [89, 'Zoom −'], [90, 'Zoom +'], [97, 'Fullscreen'],
-    [78, '◀'], [76, '▲'], [77, '▼'], [79, '▶'],
+const PLUS_DIAL_LIST = [
+    [48, 'Control Dial', 146, 230, true], [41, 'D1', 224, 253], [42, 'D2', 532, 337],
+    [46, 'Contrast', 286, 277], [45, 'Clarity', 347, 277], [44, 'Shadows', 441, 277], [40, 'Highlights', 502, 277],
+    [33, 'Exposure', 316, 337], [34, 'Blacks', 409, 337], [35, 'Whites', 471, 337],
+    [38, 'Temperature', 594, 196], [39, 'Tint', 655, 196], [37, 'Vibrance', 562, 257], [36, 'Saturation', 623, 257],
 ]
-const PLUS_BUTTONS = PLUS_BUTTON_LIST.map(([note, name]) => ({ id: `n${note}`, kind: 'square', label: name, short: name, triggers: PRESS, midi: { note } }))
-export const PLUS_CONTROLS = [...PLUS_WHEELS, ...PLUS_DIALS, ...PLUS_BUTTONS]
+const PLUS_DIALS = PLUS_DIAL_LIST.map(([cc, name, x, y, big]) => ({
+    id: `dial${cc}`, kind: 'knob', label: name, short: name, big: Boolean(big), triggers: TURN, display: null, midi: { cc: [cc] }, at: [x, y],
+}))
+// [note, label, x, y, small round button?, unverified note?]
+const PLUS_BUTTON_LIST = [
+    [95, 'Undo', 68, 147], [96, 'Redo', 68, 177], [103, 'L1', 68, 205, 1, 1], [104, 'L2', 68, 228, 1, 1], [105, 'L3', 68, 253, 1, 1],
+    [65, 'Col', 68, 281, 0, 1], [106, 'Shift', 68, 310, 0, 1], [107, 'Ctrl', 107, 310, 0, 1], [108, '⌘', 146, 310, 0, 1], [109, 'Alt', 186, 310, 0, 1], [111, 'Tab', 224, 310, 0, 1],
+    [92, 'Copy', 68, 339], [93, 'Paste', 107, 339], [112, 'Fn', 146, 339, 1, 1], [113, 'C1', 186, 339, 0, 1], [114, 'C2', 224, 339, 0, 1],
+    [115, 'Custom Mode', 146, 147, 0, 1], [101, 'Clr/BW', 186, 147, 0, 1], [98, 'Hue', 224, 147], [99, 'Sat', 224, 176], [100, 'Lum', 224, 205],
+    [80, 'P1', 268, 142, 1], [81, 'P2', 304, 142, 1], [82, 'P3', 340, 142, 1], [83, 'P4', 376, 142, 1], [84, 'P5', 411, 142, 1], [85, 'P6', 447, 142, 1], [86, 'P7', 483, 142, 1], [87, 'P8', 519, 142, 1],
+    [116, 'C3', 376, 246, 1, 1], [117, 'C4', 411, 246, 1, 1],
+    [94, 'Before After', 582, 147], [97, 'Screen Mode', 621, 147], [88, 'Export', 659, 147],
+    [118, 'C5', 582, 309, 1, 1], [76, '▲', 621, 309], [119, 'C6', 659, 309, 1, 1], [78, '◀', 582, 338], [77, '▼', 621, 338], [79, '▶', 659, 338],
+]
+const PLUS_BUTTONS = PLUS_BUTTON_LIST.map(([note, name, x, y, small, unverified]) => ({
+    id: `n${note}`, kind: small ? 'round' : 'square', label: name, short: name, triggers: PRESS, midi: { note }, at: [x, y], unverified: Boolean(unverified),
+}))
+export const PLUS_CONTROLS = [...PLUS_FADERS, ...PLUS_DIALS, ...PLUS_BUTTONS]
 
 export const CONTROL_BY_ID = Object.fromEntries([...CONTROLS, ...PLUS_CONTROLS].map(c => [c.id, c]))
 

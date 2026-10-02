@@ -30,27 +30,19 @@ function sdLayout(model, m) {
     return { height: Math.round(34 + m.rows * cell + 30), screen: null, scale: 1, pos, strips: {} }
 }
 
-// Loupedeck+: rows of controls, roughly as on the panel: colour wheels and
-// their mode buttons, two rows of adjustment dials, then the button groups
+// Loupedeck+: laid out like the product photo (each control's `at` is its
+// centre there), scaled up to a 920px-wide picture
 function plusLayout() {
+    const k = 1.35, X = x => (x - 40) * k + 20, Y = y => (y - 125) * k + 20
     const pos = {}
-    const row = (ids, y, w, h, gap = 8) => {
-        const total = ids.length * w + (ids.length - 1) * gap
-        ids.forEach((id, i) => { pos[id] = { x: 320 - total / 2 + i * (w + gap), y, w, h } })
+    for (const c of controlsFor('plus')) {
+        const [cx, cy] = c.at
+        const [w, h] = c.fader ? [20, 72] : c.kind === 'knob' ? (c.big ? [78, 78] : [36, 36]) : c.kind === 'round' ? [22, 22] : [44, 28]
+        pos[c.id] = { x: X(cx) - w / 2, y: Y(cy) - h / 2, w, h }
     }
-    row(Array.from({ length: 8 }, (_, i) => `wheel${i}`), 34, 52, 52, 20)
-    row(['n98', 'n99', 'n100', 'n65', 'n48', 'n47', 'n101', 'n102'], 112, 64, 34)
-    row([33, 34, 35, 36, 37, 38, 39, 40].map(n => `dial${n}`), 170, 48, 48, 24)
-    row([41, 42, 43, 44, 45, 46, 47, 48].map(n => `dial${n}`), 246, 48, 48, 24)
-    row(['n80', 'n81', 'n82', 'n83', 'n84', 'n85', 'n86', 'n87'], 322, 64, 34)
-    row(['n66', 'n67', 'n68', 'n69', 'n70', 'n110', 'n91', 'n88'], 366, 64, 34)
-    row(['n95', 'n96', 'n92', 'n93', 'n94', 'n89', 'n90', 'n97'], 410, 64, 34)
-    row(['n78', 'n76', 'n77', 'n79'], 454, 64, 34)
-    return { height: 520, screen: null, scale: 1, pos, strips: {} }
+    return { width: 920, height: 360, screen: null, scale: 1, pos, strips: {} }
 }
 
-// { height, screen: { x, y, w, h }, scale, pos: { controlId: { x, y, w, h } },
-//   strips: { knobId: { x, y, w, h } } }
 export function layoutFor(model) {
     if (cache[model]) return cache[model]
     const m = modelInfo(model)

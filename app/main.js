@@ -108,7 +108,7 @@ async function discover() {
 async function openVirtual(controller) {
     const { entry } = controller
     const w = new BrowserWindow({
-        width: 700, height: layoutFor(entry.model).height + 90, title: entry.name, backgroundColor: '#0d1014', autoHideMenuBar: true,
+        width: (layoutFor(entry.model).width ?? 640) + 60, height: layoutFor(entry.model).height + 90, title: entry.name, backgroundColor: '#0d1014', autoHideMenuBar: true,
         webPreferences: { preload: path.join(here, 'preload-virtual.cjs') },
     })
     const device = new VirtualDevice({ model: entry.model, name: entry.name, send: (ch, d) => { if (!w.isDestroyed()) w.webContents.send(ch, d) } })
