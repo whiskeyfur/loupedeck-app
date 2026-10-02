@@ -1,11 +1,12 @@
 {
   "name": "loupedeck-app",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "app/main.js",
   "scripts": {
     "test": "node --check src/device.js && node --check src/demo.js && node --check src/events.js",
     "start": "node src/demo.js",
-    "events": "node src/events.js"
+    "events": "node src/events.js",
+    "app": "electron app/main.js"
   },
   "keywords": [],
   "author": "",
@@ -15,5 +16,8 @@
   "dependencies": {
     "loupedeck": "^7.0.3",
     "serialport": "^13.0.0"
+  },
+  "devDependencies": {
+    "electron": "^44.5.1"
   }
 }

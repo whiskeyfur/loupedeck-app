@@ -16,7 +16,35 @@ websocket-style framing.
 2. `npm install`
 3. Quit the official Loupedeck software if it's running; only one program can hold the port.
 
-## Run
+## Desktop app
+
+```bash
+npm run app
+```
+
+(Also in the Cinnamon menu as "Loupedeck CT".) The window shows the CT layout;
+controls light up as you use them on the device, and pressing one opens its
+settings (untick "Select control when pressed" to stop that).
+
+For each control you can:
+
+- **States**: add alternate looks. Touch keys and the big dial get text, colors and
+  an image; knobs get a label on the side strip next to them; round buttons get an
+  LED color. "● live" marks the state currently on the device.
+- **Actions** per state and per trigger (press, release, turn right, turn left):
+  - *Send keys*: a combo such as `ctrl+shift+g` (or click Record and press it).
+    Sent through a virtual uinput keyboard, so games under Proton see real key
+    presses. "Tap" presses and releases; "Key down"/"Key up" let you hold a key
+    for as long as the control is held.
+  - *Change state*: next, previous or a specific state, on this or another control.
+  - *Run command*: any shell command.
+  - *Wait*: pause between actions.
+
+Settings save automatically to `~/.config/loupedeck-app/profile.json`.
+Only one program can use the device at a time, so close the app before running
+the scripts below.
+
+## Scripts
 
 - `npm run events` prints every button, knob and touch event.
 - `npm start` runs the interactive demo:
