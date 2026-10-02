@@ -4,18 +4,8 @@
 //  - every Player Journal event
 import { CONTEXTS } from './elite-status.js'
 
-export const FLAGS = [
-    'Docked', 'Landed', 'Landing gear down', 'Shields up', 'Supercruise', 'Flight assist off', 'Hardpoints deployed', 'In wing',
-    'Lights on', 'Cargo scoop deployed', 'Silent running', 'Scooping fuel', 'SRV handbrake', 'SRV turret view', 'SRV turret retracted', 'SRV drive assist',
-    'FSD mass locked', 'FSD charging', 'FSD cooldown', 'Low fuel', 'Overheating', 'Has lat/long', 'In danger', 'Being interdicted',
-    'In main ship', 'In fighter', 'In SRV', 'HUD analysis mode', 'Night vision', 'Altitude from average radius', 'FSD jump', 'SRV high beam',
-]
-
-export const FLAGS2 = [
-    'On foot', 'In taxi', 'In multicrew', 'On foot in station', 'On foot on planet', 'Aiming down sight', 'Low oxygen', 'Low health',
-    'Cold', 'Hot', 'Very cold', 'Very hot', 'Glide mode', 'On foot in hangar', 'On foot in social space', 'On foot exterior',
-    'Breathable atmosphere', 'Telepresence multicrew', 'Physical multicrew', 'FSD hyperdrive charging',
-]
+import { FLAGS, FLAGS2 } from './elite-bindings.js'
+export { FLAGS, FLAGS2 }
 
 export const GUI_FOCUS = [
     'No panel', 'Right panel (internal)', 'Left panel (external)', 'Comms panel', 'Role panel', 'Station services',

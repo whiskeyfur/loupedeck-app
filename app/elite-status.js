@@ -86,6 +86,7 @@ export class EliteStatus extends EventEmitter {
         this.mtime = mtimeMs
         const prev = this.status
         this.status = status
+        this.emit('status', status)
         const contexts = contextsFor(status)
         const ids = statusTriggers(prev, status)
         for (const ctx of contexts) if (!this.contexts.includes(ctx)) ids.push(`ctx.${ctx}`)

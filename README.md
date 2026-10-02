@@ -34,6 +34,14 @@ For each control you can:
 - **Pages**: tabs above the device picture. Each page has its own 12 touch
   keys; knobs, the dial and the buttons are shared by all pages. Double-click a
   tab to rename it; "Duplicate" copies the current page.
+- **Elite state** (per control): bind a key, knob, dial or round button to a
+  game state, e.g. Gear. Its states become the game's (Up / Down), the label
+  defaults to "Gear", the clear state is dark and the set state lit in the
+  state's color (round buttons light their LED), a press sends the game's
+  toggle, and the state follows Status.json live and at startup. 53 states:
+  gear, lights, cargo scoop, hardpoints, flight assist, silent running, HUD
+  mode, supercruise, shields, mass lock, FSD, fuel, heat, danger, SRV
+  handbrake/drive assist/turret, on-foot oxygen/health… plus every other flag.
 - **Parent pages**: a page can name a parent ("+ Child page", or the Parent
   page picker). Keys the page doesn't set show its parent's key, shadowed in
   the editor, through any number of levels; pages with no parent fall back to

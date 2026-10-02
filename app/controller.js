@@ -11,6 +11,7 @@ import { renderState } from './render.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
 import { EliteStatus, CONTEXTS } from './elite-status.js'
+import { bindingState } from './elite-bindings.js'
 
 const RETRY_MS = 3000
 
@@ -37,6 +38,7 @@ export class Controller extends EventEmitter {
         this.touchKeys = new Map() // touch id -> key control id
         this.elite = new EliteStatus()
         this.elite.on('triggers', t => this.runRules(t))
+        this.elite.on('status', status => this.syncBindings(status))
         this.elite.on('contexts', contexts => {
             this.emit('elite', { contexts })
             this.autoPage(contexts)
@@ -98,7 +100,10 @@ export class Controller extends EventEmitter {
         if (!c) return
         c.states = data.states.length ? data.states : [defaultState(CONTROL_BY_ID[id])]
         c.current = Math.min(Math.max(0, data.current ?? c.current), c.states.length - 1)
+        if (data.binding) c.binding = data.binding
+        else delete c.binding
         this.saveProfile()
+        if (c.binding) this.syncBindings(this.elite.status)
         if (isPaged(id) && page !== this.profile.page) return
         return this.refresh(id)
     }
@@ -207,6 +212,32 @@ export class Controller extends EventEmitter {
                 return this.setPage(index)
             }
             return
+        }
+    }
+
+    // ---- controls bound to a game state ----
+
+    // Put every control bound to a game state (gear, lights…) into the state
+    // the game reports, on all pages, and redraw the ones showing
+    syncBindings(status) {
+        if (!status) return
+        const changed = new Set()
+        const apply = c => {
+            if (!c?.binding) return
+            const s = bindingState(c.binding, status)
+            if (s === null || s >= c.states.length || c.current === s) return
+            c.current = s
+            changed.add(c)
+        }
+        for (const c of Object.values(this.profile.controls)) apply(c)
+        for (const p of this.profile.pages) for (const k of Object.values(p.keys ?? {})) apply(k)
+        if (!changed.size) return
+        this.saveProfile()
+        for (const c of CONTROLS) {
+            const d = this.data(c.id)
+            if (!changed.has(d)) continue
+            this.emit('current', { id: c.id, current: d.current, page: this.profile.page })
+            this.refresh(c.id)
         }
     }
 

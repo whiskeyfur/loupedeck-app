@@ -1,5 +1,6 @@
 // Editor UI: draws the CT, and edits each control's states and actions.
-import { resolveKey, parentChoices } from '../controls.js'
+import { resolveKey, parentChoices, defaultState } from '../controls.js'
+import { ELITE_BINDINGS, BINDING_BY_ID } from '../elite-bindings.js'
 
 const api = window.api
 
@@ -245,6 +246,20 @@ function renderInspector() {
     const kindText = { key: 'Touch key · 90×90 image', knob: 'Knob · label shown on the side strip', dial: 'Big dial · round 240×240 screen', round: 'Round button · color LED', square: 'Square button' }[c.kind]
     box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, kindText))
 
+    // Elite game state this control follows
+    box.append(h('h3', {}, 'Elite state'))
+    const eb = ctl.binding && BINDING_BY_ID[ctl.binding]
+    const bindSel = h('select', { class: 'elite', onchange: e => bindElite(c, ctl, e.target.value, bindSel) },
+        h('option', { value: '', selected: !eb }, 'None: states change only by actions'),
+        Object.entries(Object.groupBy(ELITE_BINDINGS, b => b.group)).map(([g, list]) => h('optgroup', { label: g },
+            list.map(b => h('option', { value: b.id, selected: ctl.binding === b.id }, `${b.label}: ${b.states.join(' / ')}`)))))
+    box.append(h('div', { class: 'row' }, bindSel))
+    if (eb) {
+        const act = eb.action && elite.actions[eb.action]
+        box.append(h('p', { class: 'hint' }, `Follows the game: switches between ${eb.states[0]} and ${eb.states[1]} as ${eb.label.toLowerCase()} changes in Elite. `,
+            eb.action ? `Press sends ${act?.name ?? eb.action}${act?.label ? ` [${act.label}]` : ''}.` : 'Display only; add an action to make it do something.'))
+    }
+
     // States
     box.append(h('h3', {}, 'States', h('span', { class: 'spacer' }),
         h('button', { onclick: () => { ctl.states.push(structuredClone({ ...st, name: `State ${ctl.states.length + 1}` })); editing = ctl.states.length - 1; save(true) } }, '+ Add'),
@@ -256,7 +271,7 @@ function renderInspector() {
         s.name || `State ${i + 1}`,
         i === ctl.current && h('span', { class: 'live', title: 'Currently on the device' }, '● live'),
     ))))
-    if (ctl.states.length > 1) box.append(h('p', { class: 'hint' }, 'Each state has its own look and actions. Use a "Change state" action to switch between them.'))
+    if (ctl.states.length > 1 && !ctl.binding) box.append(h('p', { class: 'hint' }, 'Each state has its own look and actions. Use a "Change state" action to switch between them.'))
 
     // State look
     const field = (label, input) => h('div', { class: 'row' }, h('label', {}, label), input)
@@ -458,6 +473,39 @@ function onceControls(st, trig) {
         h('label', { class: 'inline' }, box, 'Once per twist'),
         once.on && h('input', { type: 'number', min: 50, max: 3000, step: 50, value: once.gap ?? 300, title: 'How long the knob must rest before the next twist counts', oninput: e => { st.once[trig] = { ...once, on: true, gap: Number(e.target.value) || 300 }; save() } }),
         once.on && h('span', { class: 'hint' }, 'ms rest'))
+}
+
+// Mix a color into black, for a dark tinted background
+function tint(hex, amount) {
+    const n = parseInt(hex.slice(1), 16)
+    return '#' + [16, 8, 0].map(sh => Math.round(((n >> sh) & 255) * amount).toString(16).padStart(2, '0')).join('')
+}
+
+// Bind a control to a game state: two states named after it ("Up"/"Down"),
+// labelled with it ("Gear"), dark when clear and lit in its color when set,
+// and a press that sends the game's toggle
+function bindElite(c, ctl, id, select) {
+    const b = BINDING_BY_ID[id]
+    if (!b) { delete ctl.binding; save(true); return }
+    const custom = ctl.states.length > 1 || ctl.states.some(st => Object.values(st.actions ?? {}).some(l => l.length))
+    if (custom && !confirm(`Replace this control's states, look and actions with ${b.label}: ${b.states.join(' / ')}?`)) {
+        select.value = ctl.binding ?? ''
+        return
+    }
+    const fontSize = c.kind === 'dial' ? 34 : c.kind === 'knob' ? 12 : b.label.length > 9 ? 14 : 17
+    const label = c.kind === 'knob' || b.label.length > 9 ? b.label.replace(' ', '\n') : b.label
+    const actions = () => ({ press: b.action ? [{ type: 'elite', action: b.action, mode: 'tap', hold: 60 }] : [], release: [] })
+    const barSize = c.display ? Math.round(Math.min(c.display.w, c.display.h) / 9) : undefined
+    const off = { ...defaultState(c), name: b.states[0], text: `${label}\n${b.states[0]}`, fontSize, bg: '#14181d', fg: '#8f9aa6',
+        barPos: 'bottom', barColor: '#39424b', barSize, actions: actions() }
+    const on = { ...defaultState(c), name: b.states[1], text: `${label}\n${b.states[1]}`, fontSize, bg: tint(b.color, 0.3), fg: '#ffffff',
+        barPos: 'bottom', barColor: b.color, barSize, borderWidth: 3, borderColor: b.color, radius: 6, actions: actions() }
+    if (c.led) { off.led = '#000000'; on.led = b.color }
+    ctl.binding = b.id
+    ctl.states = [off, on]
+    ctl.current = 0
+    editing = 0
+    save(true)
 }
 
 function newAction(type) {
