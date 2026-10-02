@@ -113,6 +113,23 @@ function flash(id, trigger) {
     }
 }
 
+// In-page yes/no dialog. The browser's confirm() opens a native modal that,
+// on Linux/X11, can grab the mouse for every app until it's dismissed.
+function ask(message, yes = 'OK') {
+    return new Promise(resolve => {
+        const close = ok => { overlay.remove(); window.removeEventListener('keydown', onKey, true); resolve(ok) }
+        const onKey = e => { if (e.key === 'Escape') close(false); if (e.key === 'Enter') close(true) }
+        const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close(false) } },
+            h('div', { class: 'dialog' }, h('p', {}, message),
+                h('div', { class: 'row', style: 'justify-content:flex-end' },
+                    h('button', { onclick: () => close(false) }, 'Cancel'),
+                    h('button', { class: 'primary', onclick: () => close(true) }, yes))))
+        window.addEventListener('keydown', onKey, true)
+        document.body.append(overlay)
+        overlay.querySelector('.primary').focus()
+    })
+}
+
 // ---------- pages ----------
 
 function renderTabs() {
@@ -124,7 +141,8 @@ function renderTabs() {
         tab.addEventListener('contextmenu', e => {
             e.preventDefault()
             if (profile.pages.length < 2) return log("Can't delete the only page")
-            if (confirm(`Delete "${pg.name || `Page ${i + 1}`}" and its key settings?`)) api.deletePage(i)
+            // Defer past the right-click so no native menu or grab is still active
+            setTimeout(async () => { if (await ask(`Delete "${pg.name || `Page ${i + 1}`}" and its key settings?`, 'Delete')) api.deletePage(i) }, 0)
         })
         tab.addEventListener('dblclick', () => {
             const input = h('input', { type: 'text', value: pg.name || '', class: 'tab-edit' })
@@ -142,7 +160,8 @@ function renderTabs() {
         h('button', { class: 'tab-btn', title: 'Add a page that inherits this page\'s keys until you change them', onclick: () => api.addPage('child') }, '+ Child page'),
         h('button', { class: 'tab-btn', title: 'Add a copy of this page', onclick: () => api.addPage('copy') }, 'Duplicate'),
         profile.pages.length > 1 && h('button', { class: 'tab-btn danger', title: 'Delete this page', onclick: () => {
-            if (confirm(`Delete "${profile.pages[profile.page].name}" and its key settings?`)) api.deletePage(profile.page)
+            const index = profile.page
+            ask(`Delete "${profile.pages[index].name}" and its key settings?`, 'Delete').then(ok => ok && api.deletePage(index))
         } }, 'Delete page'),
         h('span', { class: 'hint' }, 'Pages hold the 12 touch keys; knobs, dial and buttons are shared. Use a "Switch page" action to change pages from the device.'),
     ].filter(Boolean))
@@ -484,11 +503,11 @@ function tint(hex, amount) {
 // Bind a control to a game state: two states named after it ("Up"/"Down"),
 // labelled with it ("Gear"), dark when clear and lit in its color when set,
 // and a press that sends the game's toggle
-function bindElite(c, ctl, id, select) {
+async function bindElite(c, ctl, id, select) {
     const b = BINDING_BY_ID[id]
     if (!b) { delete ctl.binding; save(true); return }
     const custom = ctl.states.length > 1 || ctl.states.some(st => Object.values(st.actions ?? {}).some(l => l.length))
-    if (custom && !confirm(`Replace this control's states, look and actions with ${b.label}: ${b.states.join(' / ')}?`)) {
+    if (custom && !await ask(`Replace this control's states, look and actions with ${b.label}: ${b.states.join(' / ')}?`, 'Replace')) {
         select.value = ctl.binding ?? ''
         return
     }
