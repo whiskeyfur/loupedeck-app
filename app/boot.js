@@ -491,11 +491,12 @@ export async function playBoot(controller, { theme = THEMES.core, info, modes = 
 
 // Desktop (no game): the device itself starting up
 export function coreBoot(controller) {
+    // Desktop's colour (themes.js), picked in Games
     const p = controller.profile
     const deck = controller.name.toUpperCase()
     const pages = p.pages.length
     return playBoot(controller, {
-        theme: THEMES.core,
+        theme: controller.theme?.() ?? THEMES.core,
         info: {
             title: `${deck} STARTING`, emblem: 'READY', sub: deck,
             lines: [['DEVICE', 'CONNECTED'], ['PROFILE', 'LOADED'], ['PAGES', String(pages)], ['KEYS', 'MAPPED'], ['KEYBOARD', 'READY']],

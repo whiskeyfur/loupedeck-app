@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('api', {
     modulesInfo: () => ipcRenderer.invoke('modules:info'),
     setModule: (id, on) => ipcRenderer.invoke('modules:set', id, on),
     setGame: choice => ipcRenderer.invoke('game:set', choice),
+    setDesktopColor: color => ipcRenderer.invoke('theme:desktop', color),
     eveSetup: () => ipcRenderer.invoke('eve:setup'),
     eveConf: patch => ipcRenderer.invoke('eve:conf', patch),
     eveLogin: () => ipcRenderer.invoke('eve:login'),

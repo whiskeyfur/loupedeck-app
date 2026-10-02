@@ -649,6 +649,14 @@ function showAppFrames() {
 async function renderModules(box) {
     box.append(h('h2', {}, 'Games'),
         h('div', { class: 'sub' }, 'Each game\'s integration is a module you can switch off. Pages belong to a game: devices show the pages of the game picked at the top (Auto follows whichever game is running, and falls back to Desktop when none is).'))
+    // Desktop's colour: what apps, button apps, alerts and the boot use with no game
+    const st0 = await api.getSettings()
+    if (selected !== MODULES) return
+    const color = h('input', { type: 'color', value: st0.desktopColor || '#3ad7b0' })
+    color.addEventListener('change', () => api.setDesktopColor(color.value))
+    box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Desktop colour', color),
+        h('button', { class: 'tab-btn', onclick: async () => { await api.setDesktopColor(null); renderInspector() } }, 'Default'),
+        h('span', { class: 'hint' }, 'Apps and button apps use each game\'s colours: Elite orange, EVE blue; this one is for Desktop.')))
     for (const m of mods.modules) {
         const on = h('input', { type: 'checkbox' })
         on.checked = m.enabled

@@ -33,7 +33,7 @@ export class PowerApp {
         const col = i % 4, row = Math.floor(i / 4), rows = this.record.rows
         const c = COLS[col], pips = this.pips()
         const base = { bg: '#0b0f13', fg: '#e8eef3', font: 'narrow', bold: true, align: 'center', valign: 'middle', radius: 6 }
-        if (col === 3) return row === rows - 1 ? { ...base, text: 'RST', fontSize: 24, fg: c.color, bg: '#1a2026' } : { ...base, text: row === 0 && pips ? pips.map(v => v / 2).join(' ') : '', fontSize: 16, fg: '#8f9aa6' }
+        if (col === 3) return row === rows - 1 ? { ...base, text: 'RST', fontSize: 24, fg: c.color, bg: '#1a2026', borderWidth: 2, borderColor: '#ff7700' } : { ...base, text: row === 0 && pips ? pips.map(v => v / 2).join(' ') : '', fontSize: 16, fg: '#8f9aa6' }
         // This row's share of the 0-8 half-pip bar (bottom row = lowest part)
         const v = pips ? pips[col] : 0
         const lo = (rows - 1 - row) * 8 / rows, hi = (rows - row) * 8 / rows

@@ -13,6 +13,7 @@ import { VirtualKeyboard } from './keyboard.js'
 import { coreBoot } from './boot.js'
 import { focusMatches } from './focus.js'
 import { createButtonApp, buttonAppDef } from './button-apps.js'
+import { themeFor } from './themes.js'
 
 const RETRY_MS = 3000
 
@@ -412,7 +413,7 @@ export class Controller extends EventEmitter {
             if (!def?.live || def.module !== module) continue
             for (const k of record.keys) {
                 const ba = this.buttonAppKey(k)
-                const look = JSON.stringify(ba?.app.state(ba.index))
+                const look = JSON.stringify(ba?.app.state(ba.index, this.theme()))
                 this.buttonAppLooks ??= {}
                 if (this.buttonAppLooks[k] === look) continue
                 this.buttonAppLooks[k] = look
@@ -422,9 +423,20 @@ export class Controller extends EventEmitter {
         }
     }
 
+    // The colours of the game showing (themes.js)
+    theme() { return themeFor(this.game, this.settings) }
+
+    // The colours changed (Desktop's colour was picked): redraw what uses them
+    async themeChanged() {
+        this.buttonAppLooks = {}
+        for (const record of this.profile?.pages[this.profile.page]?.buttonApps ?? []) for (const k of record.keys) this.pushToDevice(k)
+        await this.runApps()
+        await this.pagesChanged()
+    }
+
     // The app key's look, its text sized to the key
     buttonAppState(ba, control) {
-        const st = ba.app.state(ba.index)
+        const st = ba.app.state(ba.index, this.theme())
         return { ...st, fontSize: Math.round((st.fontSize ?? 24) * (control.display?.w ?? 90) / 90) }
     }
 
@@ -782,7 +794,7 @@ export class Controller extends EventEmitter {
             const t = this.toasts.shift()
             const s = this.surfaces().find(x => x.id === surface)
             if (!s || !this.device || this.booting || this.calibrating) continue
-            const canvas = renderToast(t, s.w, s.h)
+            const canvas = renderToast(t, s.w, s.h, this.theme())
             this.emit('appframe', { surface, image: canvas.toDataURL(), toast: true })
             await this.drawQueue.catch(() => {})
             await this.device.drawScreen(surface, ctx => ctx.drawImage(canvas, 0, 0)).catch(() => {})
@@ -823,7 +835,7 @@ export class Controller extends EventEmitter {
     async drawApp(surface) {
         const app = this.apps[surface], s = this.surfaces().find(x => x.id === surface)
         if (!app || !s || (this.toasting && this.profile.alerts === surface)) return
-        const canvas = renderApp(app, s.w, s.h)
+        const canvas = renderApp(app, s.w, s.h, this.theme())
         this.emit('appframe', { surface, image: canvas.toDataURL() })
         if (!this.device || this.booting || this.calibrating) return
         this.drawQueue = this.drawQueue.then(() => this.device?.drawScreen(surface, ctx => ctx.drawImage(canvas, 0, 0))).catch(err => this.log(`Draw failed for ${surface} app: ${err.message}`))

@@ -6,7 +6,9 @@
 // rotated card on a 60px strip. Tapping the surface shows the next view.
 import { createCanvas } from 'canvas'
 
-const ORANGE = '#ff7700', DIM = '#5a2a00', HOT = '#ffd9a8', BG = '#050302', BLUE = '#5fc8ff'
+// Colours of the game being drawn for (themes.js); set per render
+let ORANGE = '#ff7700', DIM = '#5a2a00', HOT = '#ffd9a8', BG = '#050302', BLUE = '#5fc8ff'
+function usePalette(t) { if (t) ({ main: ORANGE, dim: DIM, hot: HOT, bg: BG, accent: BLUE } = t) }
 const HUD = '"Nimbus Sans Narrow"', MONO = '"JetBrains Mono"'
 
 const fmt = n => n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 10000 ? `${(n / 1000).toFixed(1)}K` : n.toLocaleString('en-US')
@@ -63,7 +65,8 @@ class ClockApp {
 }
 registerApps('core', { clock: ClockApp })
 // A short pop-up over a surface: { text, sub, level: 'alert' | 'good' | 'info' }
-export function renderToast(toast, w, h) {
+export function renderToast(toast, w, h, theme) {
+    usePalette(theme)
     const c = createCanvas(w, h), ctx = c.getContext('2d')
     const color = toast.level === 'alert' ? '#ff3030' : toast.level === 'good' ? '#30d060' : ORANGE
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h)
@@ -80,7 +83,8 @@ export function renderToast(toast, w, h) {
 }
 
 // Draw an app's current view on a surface of w x h
-export function renderApp(app, w, h) {
+export function renderApp(app, w, h, theme) {
+    usePalette(theme)
     const view = app.views[app.index] ?? app.views[0]
     const count = app.views.length > 1 ? `${app.index + 1}/${app.views.length}` : ''
     return w < 120 ? renderStrip(view, w, h, count) : renderPanel(view, w, h, count)

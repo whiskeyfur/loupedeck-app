@@ -353,6 +353,11 @@ handle('init', async controller => ({
 const modulesInfo = () => ({ ...modules.info(), current: Object.fromEntries(modules.enabledModules().map(m => [m.id, m.contexts])) })
 ipcMain.handle('modules:info', () => modulesInfo())
 ipcMain.handle('modules:set', (_e, id, on) => modules.setEnabled(id, on))
+// Desktop's colour scheme (themes.js): saved, then everything redrawn in it
+ipcMain.handle('theme:desktop', async (_e, color) => {
+    await settings.set('desktopColor', /^#[0-9a-f]{6}$/i.test(color) ? color : null)
+    for (const c of Object.values(devices)) await c.themeChanged()
+})
 ipcMain.handle('game:set', (_e, choice) => modules.setChoice(choice))
 ipcMain.handle('eve:setup', () => eve().setupInfo())
 ipcMain.handle('eve:conf', async (_e, patch) => {

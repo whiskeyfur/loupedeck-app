@@ -246,6 +246,10 @@ game pages, the game's situations. When focus moves on to an app no page
 wants, the page from before comes back. Focus is read with `xprop`, so it
 works on X11 (not Wayland). "Auto pages" in the header turns all of this off.
 
+**Colours follow the game** (`app/themes.js`): screen apps, alerts, button
+apps and the boot animation use Elite's HUD orange on Elite pages, EVE's blue
+on EVE pages, and on Desktop a colour you pick at the top of the Games view.
+
 **Boot animations follow the game**: Elite's cockpit (HUD orange, one
 sequence per vehicle), EVE's capsule coming online (white and blue, hexagon
 emblem, "Welcome, capsuleer"), and a plain teal device start-up for Desktop.

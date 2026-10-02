@@ -83,16 +83,17 @@ export class KeyboardApp {
         return ch ? { ch: this.shift && /[a-z]/.test(ch) ? ch.toUpperCase() : ch } : {}
     }
 
-    // How slot i looks, as a key state for the renderer
-    state(i) {
+    // How slot i looks, as a key state for the renderer, in the game's
+    // colours (themes.js): bordered in its main colour
+    state(i, t = { main: '#3ad7b0', dim: '#103c31', hot: '#e8fff8', bg: '#030606' }) {
         const s = this.slot(i)
-        const base = { bg: '#14181d', fg: '#e8eef3', font: 'sans', bold: true, align: 'center', valign: 'middle', radius: 6 }
+        const base = { bg: '#14181d', fg: '#e8eef3', font: 'sans', bold: true, align: 'center', valign: 'middle', radius: 6, borderWidth: 2, borderColor: t.dim }
         if (s.control) {
             const next = this.layers[(this.layer + 1) % this.layers.length].name
             const on = s.control === 'shift' && this.shift
-            return { ...base, text: s.control === 'layer' ? next : LABELS[s.control], fontSize: s.control === 'space' ? 16 : 22, bg: on ? '#7a3a00' : '#232c35', fg: on ? '#ffffff' : '#ffb066' }
+            return { ...base, text: s.control === 'layer' ? next : LABELS[s.control], fontSize: s.control === 'space' ? 16 : 22, bg: on ? t.dim : '#1c232a', fg: on ? '#ffffff' : t.main, borderColor: t.main }
         }
-        return { ...base, text: s.ch ?? '', fontSize: 30 }
+        return { ...base, text: s.ch ?? '', fontSize: 30, fg: t.hot }
     }
 
     // A press: { send: combo | null, redraw: true when the keys' looks change }
