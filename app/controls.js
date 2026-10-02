@@ -42,7 +42,7 @@ export const MODEL_INFO = {
 }
 
 // A virtual "button grid" of any size: model id "grid:<cols>x<rows>"
-export const GRID_MAX = { cols: 40, rows: 40 }
+export const GRID_MAX = { cols: 100, rows: 100 }
 export function gridModel(cols, rows) {
     return `grid:${Math.min(GRID_MAX.cols, Math.max(1, cols | 0))}x${Math.min(GRID_MAX.rows, Math.max(1, rows | 0))}`
 }
@@ -52,7 +52,7 @@ export function modelInfo(model) {
     if (!g) return MODEL_INFO[model] ?? MODEL_INFO.ct
     const cols = Number(g[1]), rows = Number(g[2])
     // Smaller keys for big grids so the whole thing stays a sensible size
-    const keySize = Math.max(32, Math.min(90, Math.floor(1600 / cols), Math.floor(1200 / rows)))
+    const keySize = Math.max(16, Math.min(90, Math.floor(1600 / cols), Math.floor(1200 / rows)))
     return { name: `Button Grid ${cols}×${rows}`, keys: cols * rows, cols, rows, keySize, screen: [cols * keySize, rows * keySize], keyX: 0, strips: false, knobs: [], round: 0, grid: true }
 }
 

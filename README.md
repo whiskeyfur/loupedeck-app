@@ -15,7 +15,7 @@ round buttons, dial and square buttons the model has).
 of any of those models in their own windows, for testing without hardware:
 click keys and buttons; click a knob or the dial to press it, drag it left or
 right to turn it (scrolling works too). "Virtual button grid…" makes a
-keys-only device of any size up to 40 × 40, asking for the size first.
+keys-only device of any size up to 100 × 100, asking for the size first.
 They behave like real units (own profile, pages, triggers, LEDs). Closing the
 window disconnects one; right-click its tab to reopen or forget it. The Razer has the 12 touch keys, 6 knobs and 8 round
 buttons, without the CT's dial and square buttons.
