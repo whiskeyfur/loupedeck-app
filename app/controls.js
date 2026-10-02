@@ -254,6 +254,9 @@ export function upgradeProfile(saved, model = 'ct') {
         page.module ??= 'none'
     }
     for (const c of controlsFor(model)) if (!isPaged(c.id) && !saved.controls[c.id]?.states?.length) saved.controls[c.id] = fresh.controls[c.id]
+    // Apps are chosen per game; before modules they were all Elite's
+    if (saved.apps && !saved.gameApps) saved.gameApps = { elite: saved.apps }
+    delete saved.apps
     saved.page = Math.min(Math.max(0, saved.page ?? 0), saved.pages.length - 1)
     saved.version = 4
     return saved

@@ -192,7 +192,12 @@ game. Profiles from before modules have all their pages tagged Elite.
 **Boot animations follow the game**: Elite's cockpit (HUD orange, one
 sequence per vehicle), EVE's capsule coming online (white and blue, hexagon
 emblem, "Welcome, capsuleer"), and a plain teal device start-up for no game.
-Switching games plays the new game's boot. The engine is `app/boot.js`; each
+Switching games plays the new game's boot.
+
+**Apps follow the game** too: each game remembers which app each screen
+shows, and the Apps view only offers that game's apps (plus Clock). Apps
+chosen before modules became Elite's. Elite's data sharing settings (EDDN,
+EDSM, Inara) are in the Games view. The engine is `app/boot.js`; each
 module's `boot.js` supplies its theme and boot log.
 
 **Elite Dangerous** (`app/modules/elite/`): everything below that mentions

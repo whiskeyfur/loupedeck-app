@@ -197,7 +197,6 @@ handle('init', async controller => ({
 }))
 // What the editor needs from the game modules, with where each game says the player is
 const modulesInfo = () => ({ ...modules.info(), current: Object.fromEntries(modules.enabledModules().map(m => [m.id, m.contexts])) })
-const appsFor = () => appList(modules.enabledModules().map(m => m.id))
 ipcMain.handle('modules:info', () => modulesInfo())
 ipcMain.handle('modules:set', (_e, id, on) => modules.setEnabled(id, on))
 ipcMain.handle('game:set', (_e, choice) => modules.setChoice(choice))
@@ -233,7 +232,7 @@ handle('boot:set', (c, on) => c.setBootAnimation(on))
 handle('calibrate:start', c => c.startCalibration().then(() => null, err => err.message))
 handle('calibrate:finish', (c, save) => c.finishCalibration(save))
 handle('calibrate:reset', c => c.resetCalibration())
-handle('apps:info', c => ({ surfaces: c.surfaces(), apps: appsFor(), assigned: c.profile.apps ?? {}, alerts: c.profile.alerts ?? null }))
+handle('apps:info', c => ({ game: c.game, surfaces: c.surfaces(), apps: c.appChoices(), assigned: c.gameApps(), alerts: c.profile.alerts ?? null }))
 handle('apps:set', (c, surface, appId) => c.setApp(surface, appId))
 handle('apps:refresh', c => c.runApps())
 handle('alerts:set', (c, surface) => c.setAlerts(surface))
@@ -260,7 +259,7 @@ handle('profile:export', async c => {
     return res.filePath
 })
 // Page names of every device, for "Switch page … on <device>"
-ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })), surfaces: c.surfaces(), apps: appsFor() }])))
+ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })), surfaces: c.surfaces(), apps: c.appChoices() }])))
 ipcMain.handle('devices', () => deviceList())
 ipcMain.handle('elite:bindings', () => elite().keybinds())
 ipcMain.handle('image:pick', async () => {

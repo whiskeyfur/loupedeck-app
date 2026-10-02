@@ -102,6 +102,7 @@ export class Controller extends EventEmitter {
         this.log(`Loaded a new profile for ${this.name} (previous one saved as ${path.basename(backup)})`)
         this.emit('reload', {})
         await this.setGame(this.modules.active, true)
+        this.startApps()
         if (this.device) await this.syncAll()
         this.syncBindings()
     }
@@ -240,6 +241,9 @@ export class Controller extends EventEmitter {
         this.log(`${this.name}: ${this.modules.get(game)?.name ?? 'No game'} pages`)
         if (quiet && !this.device) { this.profile.page = index; return this.saveProfile() }
         await this.setPage(index)
+        // Each game has its own apps on the screens
+        this.startApps()
+        for (const s of this.surfaces()) if (!this.apps[s.id]) this.emit('appframe', { surface: s.id, image: null })
         // Switching games plays the new game's boot animation
         if (this.device && this.profile.bootAnimation !== false) { await this.playBoot(); await this.syncAll() }
         const contexts = this.modules.get(game)?.contexts
@@ -605,10 +609,21 @@ export class Controller extends EventEmitter {
         return out
     }
 
+    // Which app each screen shows, for the game showing (each game has its own)
+    gameApps(create = false) {
+        const all = create ? (this.profile.gameApps ??= {}) : (this.profile.gameApps ?? {})
+        return create ? (all[this.game] ??= {}) : (all[this.game] ?? {})
+    }
+
+    // Apps that can be picked for the game showing: its own and the core ones
+    appChoices() {
+        return appList(this.modules.enabled(this.game) ? [this.game] : [])
+    }
+
     startApps() {
         this.apps = {}
         for (const s of this.surfaces()) {
-            const id = this.profile.apps?.[s.id]
+            const id = this.gameApps()[s.id]
             const module = appModule(id)
             if (!id || (module !== 'core' && !this.modules.enabled(module))) continue
             this.apps[s.id] = createApp(id, this.modules.get(module)?.shared ?? { settings: this.settings })
@@ -616,7 +631,7 @@ export class Controller extends EventEmitter {
     }
 
     async setApp(surface, appId) {
-        (this.profile.apps ??= {})[surface] = appId || null
+        this.gameApps(true)[surface] = appId || null
         this.saveProfile()
         this.startApps()
         if (!appId) this.emit('appframe', { surface, image: null })
@@ -897,7 +912,7 @@ export class Controller extends EventEmitter {
             if (!surface) throw new Error(`${target.name} has no screen for apps`)
             let app = a.app || null
             if (app === 'next') {
-                const ids = appList(this.modules.enabledModules().map(m => m.id)).map(x => x.id), cur = target.profile.apps?.[surface]
+                const ids = target.appChoices().map(x => x.id), cur = target.gameApps()[surface]
                 app = ids[(ids.indexOf(cur) + 1) % ids.length]
             }
             await target.setApp(surface, app)

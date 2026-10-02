@@ -458,7 +458,7 @@ function renderInspector() {
 
 async function renderApps(box) {
     const info = await api.appsInfo()
-    box.append(h('h2', {}, 'Apps'), h('div', { class: 'sub' }, 'Small live apps for the screens that aren\'t keys: the side strips (they replace the knob labels there) or a deck\'s own screen. They follow the game; tap the screen on the device to flip through what an app shows.'))
+    box.append(h('h2', {}, `Apps · ${moduleName(info.game)}`), h('div', { class: 'sub' }, `Small live apps for the screens that aren't keys: the side strips (they replace the knob labels there) or a deck's own screen. Each game has its own choice: these are for ${moduleName(info.game)}, and change when the game does. Tap the screen on the device to flip through what an app shows.`))
     if (!info.surfaces.length) return box.append(h('p', { class: 'hint' }, `${deviceNames[currentDevice]} has no spare screen for apps.`))
     for (const s of info.surfaces) {
         const sel = h('select', { onchange: e => api.setApp(s.id, e.target.value || null) },
@@ -472,9 +472,10 @@ async function renderApps(box) {
     box.append(h('h3', {}, 'Alerts'), h('p', { class: 'hint' }, 'Flash game events (interdiction, fuel low, mission complete, valuable scans…) on one of these screens for a few seconds.'),
         h('div', { class: 'row' }, h('select', { onchange: e => api.setAlerts(e.target.value || null) },
             h('option', { value: '' }, 'Off'), info.surfaces.map(s => h('option', { value: s.id, selected: info.alerts === s.id }, s.label)))))
+    if (info.game !== 'elite') return
     box.append(h('p', { class: 'hint' }, 'Market prices come from Ardent Insight (EDDN, the same data Inara uses) and the game\'s own Cargo.json / Market.json.'))
 
-    // App-wide settings: material targets and data sharing
+    // Material targets for the Materials app
     const st = await api.getSettings()
     const targets = { ...(st.materialTargets ?? {}) }
     const saveTargets = () => api.setSetting('materialTargets', Object.fromEntries(Object.entries(targets).filter(([, v]) => v > 0)))
@@ -484,22 +485,6 @@ async function renderApps(box) {
         h('input', { type: 'number', min: 0, value: targets[m.name] ?? '', oninput: e => { targets[m.name] = Number(e.target.value) || 0; saveTargets() } })))
     box.append(st.materials.length ? grid : h('p', { class: 'hint' }, 'No materials known yet; they appear once the game has run.'))
 
-    box.append(h('h3', {}, 'Data sharing'), h('p', { class: 'hint' }, 'Off until you switch them on. These send your game data to outside services, as EDDI does.'))
-    const service = (key, title, about, fields) => {
-        const conf = { ...(st[key] ?? {}) }
-        const put = () => api.setSetting(key, conf)
-        const on = h('input', { type: 'checkbox' })
-        on.checked = Boolean(conf.enabled)
-        on.addEventListener('change', () => { conf.enabled = on.checked; put() })
-        box.append(h('div', { class: 'trigger' },
-            h('div', { class: 'head' }, h('label', { class: 'inline' }, on, title)),
-            h('p', { class: 'hint' }, about),
-            fields.map(([f, label, type]) => h('div', { class: 'row' }, h('label', {}, label), h('input', { type, value: conf[f] ?? '', placeholder: f === 'commander' ? 'defaults to your commander name' : '', oninput: e => { conf[f] = e.target.value.trim(); put() } }))),
-            st.uploadStatus?.[key] && h('p', { class: 'hint' }, `Last: ${st.uploadStatus[key]}`)))
-    }
-    service('eddn', 'EDDN (Elite Dangerous Data Network)', 'Shares system, body and market data you see. No account; feeds Inara, EDSM, Spansh and Ardent (which the Market app uses).', [])
-    service('edsm', 'EDSM flight log', 'Uploads your journal to edsm.net. API key from EDSM → Settings → API key.', [['commander', 'Commander', 'text'], ['apiKey', 'API key', 'password']])
-    service('inara', 'Inara commander profile', 'Sends travel, ship and credits to inara.cz once a minute. Personal API key from Inara → Settings → Inara API.', [['commander', 'Commander', 'text'], ['apiKey', 'API key', 'password']])
 }
 
 // Show running apps on the device picture
@@ -528,6 +513,26 @@ async function renderModules(box) {
         on.addEventListener('change', () => api.setModule(m.id, on.checked))
         box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
             h('span', { class: `hint ${m.running ? 'ok' : ''}` }, !m.enabled ? 'off: no lamps, triggers, apps or actions from it' : m.running ? 'running now' : 'not running')))
+    }
+    if (mods.modules.find(m => m.id === 'elite')?.enabled) {
+        const st = await api.getSettings()
+        if (selected !== MODULES) return
+        box.append(h('h3', {}, 'Elite Dangerous: data sharing'), h('p', { class: 'hint' }, 'Off until you switch them on. These send your game data to outside services, as EDDI does.'))
+        const service = (key, title, about, fields) => {
+            const conf = { ...(st[key] ?? {}) }
+            const put = () => api.setSetting(key, conf)
+            const on = h('input', { type: 'checkbox' })
+            on.checked = Boolean(conf.enabled)
+            on.addEventListener('change', () => { conf.enabled = on.checked; put() })
+            box.append(h('div', { class: 'trigger' },
+                h('div', { class: 'head' }, h('label', { class: 'inline' }, on, title)),
+                h('p', { class: 'hint' }, about),
+                fields.map(([f, label, type]) => h('div', { class: 'row' }, h('label', {}, label), h('input', { type, value: conf[f] ?? '', placeholder: f === 'commander' ? 'defaults to your commander name' : '', oninput: e => { conf[f] = e.target.value.trim(); put() } }))),
+                st.uploadStatus?.[key] && h('p', { class: 'hint' }, `Last: ${st.uploadStatus[key]}`)))
+        }
+        service('eddn', 'EDDN (Elite Dangerous Data Network)', 'Shares system, body and market data you see. No account; feeds Inara, EDSM, Spansh and Ardent (which the Market app uses).', [])
+        service('edsm', 'EDSM flight log', 'Uploads your journal to edsm.net. API key from EDSM → Settings → API key.', [['commander', 'Commander', 'text'], ['apiKey', 'API key', 'password']])
+        service('inara', 'Inara commander profile', 'Sends travel, ship and credits to inara.cz once a minute. Personal API key from Inara → Settings → Inara API.', [['commander', 'Commander', 'text'], ['apiKey', 'API key', 'password']])
     }
     if (!mods.modules.find(m => m.id === 'eve')?.enabled) return
     const eve = await api.eveSetup()
