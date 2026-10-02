@@ -10,6 +10,7 @@ import { CONTROLS, CONTROL_BY_ID, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaul
 import { renderState } from './render.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
+import { EliteStatus, CONTEXTS } from './elite-status.js'
 
 const RETRY_MS = 3000
 const sleep = ms => new Promise(res => setTimeout(res, ms))
@@ -26,18 +27,25 @@ export class Controller extends EventEmitter {
             if (s !== 'ready') this.log(`Virtual keyboard ${s}`)
         })
         this.touchKeys = new Map() // touch id -> key control id
+        this.elite = new EliteStatus()
+        this.elite.on('contexts', contexts => {
+            this.emit('elite', { contexts })
+            this.autoPage(contexts)
+        })
         this.drawQueue = Promise.resolve()
     }
 
     async start() {
         this.profile = await this.loadProfile()
         this.keyboard.start()
+        this.elite.start()
         this.connectLoop()
     }
 
     async stop() {
         this.stopping = true
         this.keyboard.stop()
+        this.elite.stop()
         await this.drawQueue.catch(() => {})
         await this.device?.close()
     }
@@ -136,6 +144,38 @@ export class Controller extends EventEmitter {
         // Stay on the same page when an earlier one is removed
         const page = index < this.profile.page ? this.profile.page - 1 : this.profile.page
         return this.setPage(Math.min(page, this.profile.pages.length - 1))
+    }
+
+    // Show the page set for the most specific situation the game reports.
+    // Only runs when the situation changes, so a page picked by hand stays
+    // until the next change.
+    autoPage(contexts) {
+        if (this.profile.autoPages === false) return
+        for (const ctx of contexts) {
+            const index = this.profile.pages.findIndex(p => p.auto?.includes(ctx))
+            if (index < 0) continue
+            if (index !== this.profile.page) {
+                const label = CONTEXTS.find(c => c.id === ctx)?.label ?? ctx
+                this.log(`Elite: ${label} → ${this.profile.pages[index].name}`)
+                return this.setPage(index)
+            }
+            return
+        }
+    }
+
+    setPageAuto(index, contexts) {
+        if (!this.profile.pages[index]) return
+        this.profile.pages[index].auto = contexts
+        this.saveProfile()
+        this.pagesChanged()
+        // Apply right away if this page now matches where the player is
+        return this.autoPage(this.elite.contexts)
+    }
+
+    setAutoPages(on) {
+        this.profile.autoPages = Boolean(on)
+        this.saveProfile()
+        if (on) return this.autoPage(this.elite.contexts)
     }
 
     // Tell the editor about pages, with previews for the keys now showing

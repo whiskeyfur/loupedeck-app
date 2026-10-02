@@ -86,3 +86,7 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 .sym { padding: 2px 6px; font-size: 14px; min-width: 26px; }
 .once { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-weight: normal; }
 .once input[type=number] { width: 64px; }
+#page-auto { width: 640px; font-size: 12px; color: var(--muted); }
+.auto-summary { display: flex; align-items: center; gap: 10px; }
+.auto-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.auto-grid label.now { color: var(--ok); }

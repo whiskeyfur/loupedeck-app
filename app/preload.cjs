@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('api', {
     addPage: copy => ipcRenderer.invoke('page:add', copy),
     renamePage: (i, name) => ipcRenderer.invoke('page:rename', i, name),
     deletePage: i => ipcRenderer.invoke('page:delete', i),
+    setPageAuto: (i, contexts) => ipcRenderer.invoke('page:auto', i, contexts),
+    setAutoPages: on => ipcRenderer.invoke('autopages', on),
     setCurrent: (id, index) => ipcRenderer.invoke('control:current', id, index),
     test: (id, trigger) => ipcRenderer.invoke('control:test', id, trigger),
     setBrightness: v => ipcRenderer.invoke('brightness', v),

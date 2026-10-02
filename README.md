@@ -34,6 +34,12 @@ For each control you can:
 - **Pages**: tabs above the device picture. Each page has its own 12 touch
   keys; knobs, the dial and the buttons are shared by all pages. Double-click a
   tab to rename it; "Duplicate" copies the current page.
+- **Auto pages**: under the tabs, "Edit…" picks the Elite situations that
+  show the current page (ship docked / landed / supercruise / normal space,
+  SRV, fighter, taxi, on foot in a station or on a planet, galaxy/system map,
+  FSS, DSS, station services, main menu). The app watches the game's
+  `Status.json` and switches page when your situation changes; the most
+  specific match wins. Untick "Auto pages" in the header to turn it off.
 - **Look** per state: text with a symbol palette, font, bold, outline, text
   position, background with optional fade, border and rounded corners, an
   indicator strip (e.g. a lit bar when a toggle is on), and an image with size

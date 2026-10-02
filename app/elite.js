@@ -10,8 +10,8 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-const STEAM_ROOTS = ['.steam/debian-installation', '.steam/steam', '.local/share/Steam'].map(p => path.join(os.homedir(), p))
-const PREFIX_USER = 'steamapps/compatdata/359320/pfx/drive_c/users/steamuser'
+export const STEAM_ROOTS = ['.steam/debian-installation', '.steam/steam', '.local/share/Steam'].map(p => path.join(os.homedir(), p))
+export const PREFIX_USER = 'steamapps/compatdata/359320/pfx/drive_c/users/steamuser'
 const USER_BINDINGS = 'AppData/Local/Frontier Developments/Elite Dangerous/Options/Bindings'
 const GAME_SCHEMES = 'steamapps/common/Elite Dangerous/Products/elite-dangerous-odyssey-64/ControlSchemes'
 const DEFAULT_PRESET = 'KeyboardMouseOnly'

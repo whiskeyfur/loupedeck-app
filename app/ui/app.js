@@ -25,6 +25,7 @@ const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', page: 'Switch
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
 let elite = { source: '', actions: {} }
+let eliteContexts = [], currentContexts = [], autoOpen = false
 const knobRotation = {}
 
 // Touch keys live on pages; everything else is shared
@@ -129,6 +130,41 @@ function renderTabs() {
         } }, 'Delete page'),
         h('span', { class: 'hint' }, 'Pages hold the 12 touch keys; knobs, dial and buttons are shared. Use a "Switch page" action to change pages from the device.'),
     )
+    renderAuto()
+}
+
+// "Show this page automatically when…" for the current page
+function renderAuto() {
+    const box = document.getElementById('page-auto')
+    box.innerHTML = ''
+    const pg = profile.pages[profile.page]
+    const mine = pg.auto ?? []
+    const label = id => eliteContexts.find(c => c.id === id)?.label ?? id
+    box.append(h('div', { class: 'auto-summary' },
+        h('span', {}, mine.length ? `Shows automatically in Elite when: ${mine.map(label).join(', ')}` : 'Not shown automatically'),
+        h('button', { class: 'tab-btn', onclick: () => { autoOpen = !autoOpen; renderAuto() } }, autoOpen ? 'Done' : 'Edit…')))
+    if (!autoOpen) return
+    const grid = h('div', { class: 'auto-grid' })
+    for (const ctx of eliteContexts) {
+        const owner = profile.pages.findIndex((p, i) => i !== profile.page && p.auto?.includes(ctx.id))
+        const box2 = h('input', { type: 'checkbox' })
+        box2.checked = mine.includes(ctx.id)
+        box2.addEventListener('change', () => {
+            const next = eliteContexts.map(c => c.id).filter(id => id === ctx.id ? box2.checked : mine.includes(id))
+            pg.auto = next
+            api.setPageAuto(profile.page, next)
+        })
+        grid.append(h('label', { class: `inline${currentContexts.includes(ctx.id) ? ' now' : ''}` }, box2, ctx.label,
+            owner >= 0 && h('span', { class: 'hint' }, `(also ${profile.pages[owner].name})`)))
+    }
+    box.append(grid, h('p', { class: 'hint' }, 'When several match, the most specific wins (the list runs from most to least specific). Highlighted = where you are now. Pages only switch when your situation changes, so you can still flip pages by hand.'))
+}
+
+function showElite() {
+    const pill = document.getElementById('elite-status')
+    const first = eliteContexts.find(c => c.id === currentContexts[0])
+    pill.textContent = `Elite: ${first ? first.label : 'no status yet'}`
+    pill.title = currentContexts.map(id => eliteContexts.find(c => c.id === id)?.label ?? id).join(' · ')
 }
 
 // ---------- inspector ----------
@@ -441,17 +477,25 @@ controls = init.controls
 byId = Object.fromEntries(controls.map(c => [c.id, c]))
 profile = init.profile
 previews = init.previews
+eliteContexts = init.eliteContexts
+currentContexts = init.currentContexts
 buildDevice()
 renderTabs()
+showElite()
+const autoBox = document.getElementById('autopages')
+autoBox.checked = profile.autoPages !== false
+autoBox.addEventListener('change', () => { profile.autoPages = autoBox.checked; api.setAutoPages(autoBox.checked) })
+api.on('elite', ({ contexts }) => { currentContexts = contexts; showElite(); if (autoOpen) renderAuto() })
 
 // Shrink the device picture to fit the window
 function fitDevice() {
     const stage = document.getElementById('stage'), ct = document.getElementById('ct')
-    const tabs = document.getElementById('pages').offsetHeight
-    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 48) / 650, (stage.clientWidth - 32) / 640)
+    const tabs = document.getElementById('pages').offsetHeight + document.getElementById('page-auto').offsetHeight
+    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / 650, (stage.clientWidth - 32) / 640)
 }
 new ResizeObserver(fitDevice).observe(document.getElementById('stage'))
 new ResizeObserver(fitDevice).observe(document.getElementById('pages'))
+new ResizeObserver(fitDevice).observe(document.getElementById('page-auto'))
 showStatus(init.status)
 await refreshElite()
 window.addEventListener('focus', async () => { await refreshElite(); if (selected) renderInspector() })
