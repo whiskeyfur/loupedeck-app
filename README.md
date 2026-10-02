@@ -183,16 +183,16 @@ button switches on or off; a module that's off contributes no lamps,
 triggers, apps or actions. `app/modules/index.js` starts the enabled ones and
 spots which game is running (from the process list, Proton included).
 
-**Pages belong to a game**: "No game", Elite Dangerous or EVE Online. The
+**Pages belong to a game**: Desktop (no game), Elite Dangerous or EVE Online. The
 picker at the top chooses which game's pages the devices show; **Auto**
-follows the running game and falls back to No game. Each device goes back to
+follows the running game and falls back to Desktop. Each device goes back to
 the page it last showed for that game, and a game with no pages yet gets a
 first page. Page tabs, "Next page" actions and auto pages stay within the
 game. Profiles from before modules have all their pages tagged Elite.
 
 **Boot animations follow the game**: Elite's cockpit (HUD orange, one
 sequence per vehicle), EVE's capsule coming online (white and blue, hexagon
-emblem, "Welcome, capsuleer"), and a plain teal device start-up for no game.
+emblem, "Welcome, capsuleer"), and a plain teal device start-up for Desktop.
 Switching games plays the new game's boot.
 
 **Apps follow the game** too: each game remembers which app each screen

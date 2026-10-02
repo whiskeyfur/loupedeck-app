@@ -34,7 +34,8 @@ let triggers = [], triggerById = {}, recentEvents = []
 let mods = { active: 'none', choice: 'auto', modules: [], contexts: {}, current: {}, triggers: [], bindings: [], values: [], actionTypes: {} }
 let BINDINGS = [], BINDING_BY_ID = {}, ACTION_TYPES = { ...CORE_ACTIONS }
 const RULES = '__rules', APPS = '__apps', MODULES = '__modules'
-const moduleName = id => id === 'none' ? 'No game' : (mods.modules.find(m => m.id === id)?.name ?? id)
+// 'none' (no game) is shown as Desktop
+const moduleName = id => id === 'none' ? 'Desktop' : (mods.modules.find(m => m.id === id)?.name ?? id)
 // The game of the page showing: its tabs, auto-page situations
 const pageGame = () => pageModule(profile.pages[profile.page])
 const gameContexts = game => mods.contexts[game] ?? []
@@ -333,7 +334,7 @@ function showGame() {
     const running = mods.modules.filter(m => m.running).map(m => m.name)
     pick.replaceChildren(
         h('option', { value: 'auto', selected: mods.choice === 'auto' }, `Auto${mods.choice === 'auto' ? ` (${moduleName(mods.active)})` : ''}`),
-        h('option', { value: 'none', selected: mods.choice === 'none' }, 'No game'),
+        h('option', { value: 'none', selected: mods.choice === 'none' }, 'Desktop'),
         ...mods.modules.filter(m => m.enabled).map(m => h('option', { value: m.id, selected: mods.choice === m.id }, m.name)))
     const pill = document.getElementById('game-status')
     const game = mods.active, contexts = gameContexts(game), current = nowContexts(game)
@@ -570,7 +571,7 @@ function showAppFrames() {
 
 async function renderModules(box) {
     box.append(h('h2', {}, 'Games'),
-        h('div', { class: 'sub' }, 'Each game\'s integration is a module you can switch off. Pages belong to a game: devices show the pages of the game picked at the top (Auto follows whichever game is running, and falls back to "No game").'))
+        h('div', { class: 'sub' }, 'Each game\'s integration is a module you can switch off. Pages belong to a game: devices show the pages of the game picked at the top (Auto follows whichever game is running, and falls back to Desktop when none is).'))
     for (const m of mods.modules) {
         const on = h('input', { type: 'checkbox' })
         on.checked = m.enabled
@@ -700,7 +701,7 @@ function renderRules(box) {
     const about = { elite: ' Covers every Status.json flag, screen and legal state, the auto-page situations and every Player Journal event.', eve: ' Covers system changes and security, combat, mining, notifications, docking, ship and character changes.' }[game] ?? ''
     box.append(h('h2', {}, `Game triggers · ${moduleName(game)}`),
         game !== 'none' && h('div', { class: 'sub' }, `When something happens in ${moduleName(game)}, run actions: switch page, change a key's state, send keys…${about} Each game has its own triggers; pick the game at the top.`))
-    if (game === 'none') return box.append(h('p', { class: 'hint' }, 'No game is active, so there\'s nothing to trigger on. Pick Elite Dangerous or EVE Online at the top to see and edit their triggers.'))
+    if (game === 'none') return box.append(h('p', { class: 'hint' }, 'Desktop pages have no game to trigger on. Pick Elite Dangerous or EVE Online at the top to see and edit their triggers.'))
     if (!mods.modules.find(m => m.id === game)?.enabled) return box.append(h('p', { class: 'hint' }, `The ${moduleName(game)} module is off (Games).`))
     box.append(h('h3', {}, 'Recent game events', h('span', { class: 'spacer' }), h('span', { class: 'hint', style: 'text-transform:none;letter-spacing:0' }, 'click one to make a trigger')))
     box.append(h('div', { class: 'feed', id: 'event-feed' }))

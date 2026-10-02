@@ -240,7 +240,7 @@ export class Controller extends EventEmitter {
             pages.push({ ...fullPage('Page 1', this.model), module: game })
             index = pages.length - 1
         }
-        this.log(`${this.name}: ${this.modules.get(game)?.name ?? 'No game'} pages`)
+        this.log(`${this.name}: ${this.modules.get(game)?.name ?? 'Desktop'} pages`)
         if (quiet && !this.device) { this.profile.page = index; return this.saveProfile() }
         await this.setPage(index)
         // Each game has its own apps on the screens

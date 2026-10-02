@@ -489,7 +489,7 @@ export async function playBoot(controller, { theme = THEMES.core, info, modes = 
     }
 }
 
-// No game: the device itself starting up
+// Desktop (no game): the device itself starting up
 export function coreBoot(controller) {
     const p = controller.profile
     const deck = controller.name.toUpperCase()
