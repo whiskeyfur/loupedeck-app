@@ -8,11 +8,11 @@ import { UNICODE_SYMBOLS } from './unicode-symbols.js'
 const api = window.api
 
 // Symbols for key text: Unicode characters, drawn by the system fonts. The row
-// under Text shows the 20 used most recently (kept in settings); "Search…"
+// under Text shows the 26 used most recently (kept in settings); "Search…"
 // finds any of ~4,700 by Unicode name ("warning sign", "arrow", "fuel").
-const DEFAULT_SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕']
+const DEFAULT_SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕', '◆', '✦', '⚑', '⛔', '☰', '⌖']
 const SYMBOL_NAMES = Object.fromEntries(UNICODE_SYMBOLS.map(([ch, name]) => [ch, name]))
-const RECENT_MAX = 20
+const RECENT_MAX = 26
 let recentSymbols = [...DEFAULT_SYMBOLS]
 const codePoint = ch => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`
 const symbolTitle = ch => `${SYMBOL_NAMES[ch] ?? 'Symbol'} (${codePoint(ch)})`
@@ -464,10 +464,11 @@ function renderInspector() {
             textArea.focus()
             textArea.selectionStart = textArea.selectionEnd = pos + sym.length
         }
-        const row = h('div', { class: 'row symbols' }, h('label', {}, ''))
-        const fillRow = () => row.replaceChildren(h('label', {}, ''),
-            ...recentSymbols.map(sym => h('button', { class: 'sym', title: symbolTitle(sym), onclick: () => { insert(sym); fillRow() } }, sym)),
-            h('button', { class: 'sym-search', title: 'Find any symbol by name', onclick: () => searchSymbols(sym => { insert(sym); fillRow() }) }, 'Search…'))
+        // The search button sits in the label column; the recent symbols fill two rows beside it
+        const row = h('div', { class: 'row symbols' })
+        const fillRow = () => row.replaceChildren(
+            h('label', {}, h('button', { class: 'sym-search', title: 'Find any symbol by name', onclick: () => searchSymbols(sym => { insert(sym); fillRow() }) }, 'Symbols…')),
+            h('div', { class: 'sym-grid' }, ...recentSymbols.map(sym => h('button', { class: 'sym', title: symbolTitle(sym), onclick: () => { insert(sym); fillRow() } }, sym))))
         fillRow()
         box.append(row)
         box.append(h('div', { class: 'row' }, h('label', {}, 'Font'),
@@ -1318,6 +1319,6 @@ api.on('input', d => {
 })
 
 await refreshElite()
-try { const saved = (await api.getSettings()).recentSymbols; if (Array.isArray(saved) && saved.length) recentSymbols = saved.slice(0, RECENT_MAX) } catch {}
+try { const saved = (await api.getSettings()).recentSymbols; if (Array.isArray(saved) && saved.length) recentSymbols = [...new Set([...saved, ...DEFAULT_SYMBOLS])].slice(0, RECENT_MAX) } catch {}
 setDeviceList(await api.devices())
 await loadDevice(deviceList[0]?.id)
