@@ -12,6 +12,8 @@ import { normalizeImage } from './render.js'
 import { getEliteBindings } from './elite.js'
 import { CONTEXTS, EliteStatus } from './elite-status.js'
 import { triggerCatalogue } from './elite-events.js'
+import { MarketData } from './market.js'
+import { appList } from './microapps.js'
 
 app.setName('loupedeck-app')
 // Only one copy may own the device and profile; a second launch just
@@ -35,6 +37,7 @@ const userData = app.getPath('userData')
 // plugged-in units are added automatically as "<Model> #N".
 const keyboard = new VirtualKeyboard()
 const elite = new EliteStatus()
+const market = new MarketData(elite)
 const registryPath = path.join(userData, 'devices.json')
 let registry = []
 const devices = {}
@@ -76,12 +79,12 @@ function nextName(model, virtual) {
 
 async function addController(entry) {
     const controller = new Controller({
-        model: entry.model, entry, keyboard, elite, openVirtual,
+        model: entry.model, entry, keyboard, elite, openVirtual, market,
         profilePath: path.join(userData, entry.profile),
     })
     controller.peers = devices // lets "Switch page" reach other devices
     devices[entry.id] = controller
-    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent', 'reload', 'calibration']) controller.on(ch, d => send(ch, { ...d, device: entry.id }))
+    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent', 'reload', 'calibration', 'appframe']) controller.on(ch, d => send(ch, { ...d, device: entry.id }))
     controller.on('status', broadcastDevices)
     controller.on('entry', saveRegistry) // learned its serial number
     await controller.start()
@@ -207,6 +210,9 @@ handle('boot:set', (c, on) => c.setBootAnimation(on))
 handle('calibrate:start', c => c.startCalibration().then(() => null, err => err.message))
 handle('calibrate:finish', (c, save) => c.finishCalibration(save))
 handle('calibrate:reset', c => c.resetCalibration())
+handle('apps:info', c => ({ surfaces: c.surfaces(), apps: appList(), assigned: c.profile.apps ?? {} }))
+handle('apps:set', (c, surface, appId) => c.setApp(surface, appId))
+handle('apps:refresh', c => c.runApps())
 // Profiles from a file: the file's own "model" decides which device it's for,
 // falling back to the device showing in the editor. Returns that device's id.
 handle('profile:load', async (c, text) => {
@@ -240,6 +246,8 @@ ipcMain.handle('image:pick', async () => {
 app.whenReady().then(async () => {
     keyboard.start()
     elite.start()
+    market.start()
+    market.on('error', msg => send('log', { device: '*', message: msg }))
     await loadRegistry()
     for (const entry of registry) await addController(entry)
     setInterval(() => discover(), 3000)

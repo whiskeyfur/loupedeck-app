@@ -15,7 +15,8 @@ let selected = null, editing = 0
 let elite = { source: '', actions: {} }
 let eliteContexts = [], currentContexts = [], autoOpen = false
 let triggers = [], triggerById = {}, recentEvents = []
-const RULES = '__rules'
+const RULES = '__rules', APPS = '__apps'
+let appFrames = {} // surface -> data URL of the app running there
 const knobRotation = {}
 
 // Touch keys live on pages; everything else is shared
@@ -99,6 +100,7 @@ function dragToTurn(el, id, vertical = false) {
 }
 
 function updateDevice() {
+    queueMicrotask(showAppFrames)
     for (const c of controls) {
         const ctl = data(c.id)
         for (const el of document.querySelectorAll(`#ct [data-id="${c.id}"]`)) {
@@ -260,7 +262,7 @@ async function refreshElite() {
 async function select(id) {
     await refreshElite()
     selected = id
-    if (id === RULES) { renderInspector(); updateDevice(); return }
+    if (id === RULES || id === APPS) { renderInspector(); updateDevice(); return }
     editing = data(id).current
     renderInspector()
     updateDevice()
@@ -288,6 +290,7 @@ function renderInspector() {
     box.innerHTML = ''
     if (!selected) return
     if (selected === RULES) return renderRules(box)
+    if (selected === APPS) return renderApps(box)
     const c = byId[selected], ctl = data(selected)
     if (inherited(selected)) {
         const owner = ownerOf(selected)
@@ -414,6 +417,38 @@ function renderInspector() {
         ))
     }
     if (c.triggers.includes('release')) box.append(h('p', { class: 'hint' }, 'To hold a game key while the control is held: set Press to "Key down" and Release to "Key up" (Send keys or Elite Dangerous).'))
+}
+
+// ---------- microapps ----------
+
+async function renderApps(box) {
+    const info = await api.appsInfo()
+    box.append(h('h2', {}, 'Apps'), h('div', { class: 'sub' }, 'Small live apps for the screens that aren\'t keys: the side strips (they replace the knob labels there) or a deck\'s own screen. They follow the game; tap the screen on the device to flip through what an app shows.'))
+    if (!info.surfaces.length) return box.append(h('p', { class: 'hint' }, `${deviceNames[currentDevice]} has no spare screen for apps.`))
+    for (const s of info.surfaces) {
+        const sel = h('select', { onchange: e => api.setApp(s.id, e.target.value || null) },
+            h('option', { value: '' }, 'None'), info.apps.map(a => h('option', { value: a.id, selected: info.assigned[s.id] === a.id }, a.title)))
+        const chosen = info.apps.find(a => a.id === info.assigned[s.id])
+        box.append(h('h3', {}, `${s.label} · ${s.w}×${s.h}`), h('div', { class: 'row' }, sel),
+            chosen && h('p', { class: 'hint' }, chosen.description),
+            appFrames[s.id] && h('div', { class: 'preview-big' }, h('img', { src: appFrames[s.id], 'data-app': s.id, style: s.w < 120 ? 'width:auto;height:200px' : 'width:100%' })))
+    }
+    box.append(h('p', { class: 'hint' }, 'Market prices come from Ardent Insight (EDDN, the same data Inara uses) and the game\'s own Cargo.json / Market.json.'))
+}
+
+// Show running apps on the device picture
+function showAppFrames() {
+    document.querySelectorAll('#ct .appstrip').forEach(e => e.remove())
+    const l = lay()
+    for (const side of ['left', 'right']) {
+        if (!appFrames[side]) continue
+        const parts = Object.entries(l.strips).filter(([id]) => (side === 'left' ? /L$/ : /R$/).test(id)).map(([, r]) => r)
+        if (!parts.length) continue
+        const x = parts[0].x, y = Math.min(...parts.map(p => p.y)), w = parts[0].w, hh = Math.max(...parts.map(p => p.y + p.h)) - y
+        document.getElementById('ct').append(h('div', { class: 'appstrip', title: 'Microapp', style: `left:${x}px;top:${y}px;width:${w}px;height:${hh}px`, onclick: () => select(APPS) }, h('img', { src: appFrames[side] })))
+    }
+    const lcdImg = document.querySelector('#ct [data-id="lcd"] img')
+    if (lcdImg && appFrames.lcd) lcdImg.src = appFrames.lcd
 }
 
 // ---------- game triggers ----------
@@ -830,6 +865,8 @@ async function loadDevice(dev, selectId) {
     currentModel = init.model
     await refreshAllPages()
     recentEvents = []
+    appFrames = {}
+    api.refreshApps()
     selected = null
     editing = 0
     autoOpen = false
@@ -860,6 +897,15 @@ new ResizeObserver(fitDevice).observe(document.getElementById('pages'))
 new ResizeObserver(fitDevice).observe(document.getElementById('page-auto'))
 
 document.getElementById('rules-btn').addEventListener('click', () => select(RULES))
+document.getElementById('apps-btn').addEventListener('click', () => select(APPS))
+api.on('appframe', d => {
+    if (!mine(d)) return
+    if (d.image) appFrames[d.surface] = d.image
+    else delete appFrames[d.surface]
+    showAppFrames()
+    const img = document.querySelector(`#inspector img[data-app="${d.surface}"]`)
+    if (img && d.image) img.src = d.image
+})
 
 // ---------- profile files ----------
 

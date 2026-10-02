@@ -109,7 +109,13 @@ screen.addEventListener('mousedown', e => {
     const r = screen.getBoundingClientRect()
     const x = (e.clientX - r.left) / r.width * info.screen[0], y = (e.clientY - r.top) / r.height * info.screen[1]
     const col = Math.floor((x - info.keyX) / info.keySize), row = Math.floor(y / info.keySize)
-    if (col < 0 || col >= info.cols || row < 0 || row >= (info.rows ?? 3)) return // side strips / margins aren't keys
+    // Side strips: a tap goes to whatever microapp is there
+    if (info.strips && (x < 60 || x >= 420)) {
+        send({ kind: 'touchstart', screen: x < 60 ? 'left' : 'right' })
+        window.addEventListener('mouseup', () => send({ kind: 'touchend' }), { once: true })
+        return
+    }
+    if (col < 0 || col >= info.cols || row < 0 || row >= (info.rows ?? 3)) return // margins aren't keys
     send({ kind: 'touchstart', key: row * info.cols + col })
     window.addEventListener('mouseup', () => send({ kind: 'touchend' }), { once: true })
 })

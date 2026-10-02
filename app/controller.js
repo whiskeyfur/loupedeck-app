@@ -9,6 +9,7 @@ import { openDevice, listDevices, MODELS } from '../src/device.js'
 import { CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
 import { playBoot } from './boot.js'
+import { createApp, renderApp } from './microapps.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
 import { EliteStatus, CONTEXTS } from './elite-status.js'
@@ -36,7 +37,7 @@ export class Controller extends EventEmitter {
     // entry: this unit's registry record { id, name, serial, virtual }; with no
     // serial yet it takes the first unclaimed device of its model and learns it.
     // openVirtual(controller) opens an on-screen device for virtual entries.
-    constructor({ profilePath, model = 'ct', keyboard, elite, entry, openVirtual }) {
+    constructor({ profilePath, model = 'ct', keyboard, elite, entry, openVirtual, market }) {
         super()
         this.profilePath = profilePath
         this.model = model
@@ -54,10 +55,14 @@ export class Controller extends EventEmitter {
         this.keyboard.on('status', () => this.emit('status', this.status()))
         this.touchKeys = new Map() // touch id -> key control id
         this.elite = elite ?? new EliteStatus()
+        this.apps = {} // surface -> running microapp
+        this.market = market
+        market?.on('update', () => this.scheduleApps())
         this.elite.on('triggers', t => this.runRules(t))
         this.elite.on('status', status => this.syncBindings(status))
         this.elite.on('contexts', contexts => {
             this.emit('elite', { contexts })
+            this.scheduleApps()
             this.autoPage(contexts)
             this.boardingCheck(contexts)
         })
@@ -79,6 +84,7 @@ export class Controller extends EventEmitter {
 
     async start() {
         this.profile = await this.loadProfile()
+        this.startApps()
         if (this.ownsShared) {
             this.keyboard.start()
             this.elite.start()
@@ -365,9 +371,10 @@ export class Controller extends EventEmitter {
             const paint = ctx => ctx.drawImage(canvas, 0, 0)
             if (control.kind === 'key') await device.drawKey(Number(id.slice(3)), paint)
             else if (control.kind === 'dial') await device.drawScreen('knob', paint)
-            else if (control.kind === 'lcd') await device.drawScreen('lcd', paint)
+            else if (control.kind === 'lcd') { if (!this.apps.lcd) await device.drawScreen('lcd', paint) }
             else if (control.kind === 'knob') {
                 const [screen, row] = STRIP_SLOTS[id]
+                if (this.apps[screen]) return // a microapp has this strip
                 await device.drawCanvas({ id: screen, width: 60, height: 90, y: row * 90 }, paint)
             }
         }
@@ -510,6 +517,74 @@ export class Controller extends EventEmitter {
     async syncAll() {
         await this.device?.setBrightness(this.profile.brightness ?? 0.8)
         for (const c of this.controls) await this.pushToDevice(c.id)
+        await this.runApps()
+    }
+
+    // ---- microapps ----
+
+    // Screens a microapp can use: the side strips of Loupedeck-style devices
+    // (instead of knob labels) and a Stream Deck's own screen
+    surfaces() {
+        const out = []
+        if (this.info.strips) {
+            const h = this.info.screen?.[1] ?? 270
+            out.push({ id: 'left', label: 'Left strip', w: 60, h }, { id: 'right', label: 'Right strip', w: 60, h })
+        }
+        const lcd = this.controls.find(c => c.kind === 'lcd')
+        if (lcd) out.push({ id: 'lcd', label: 'Screen', w: lcd.display.w, h: lcd.display.h })
+        return out
+    }
+
+    startApps() {
+        this.apps = {}
+        for (const s of this.surfaces()) {
+            const id = this.profile.apps?.[s.id]
+            if (id) this.apps[s.id] = createApp(id, { market: this.market })
+        }
+    }
+
+    async setApp(surface, appId) {
+        (this.profile.apps ??= {})[surface] = appId || null
+        this.saveProfile()
+        this.startApps()
+        if (!appId) this.emit('appframe', { surface, image: null })
+        await this.syncAll()
+    }
+
+    scheduleApps() {
+        clearTimeout(this.appTimer)
+        this.appTimer = setTimeout(() => this.runApps(), 300)
+    }
+
+    async runApps() {
+        for (const [surface, app] of Object.entries(this.apps)) {
+            if (!app) continue
+            try {
+                await app.update()
+            } catch (err) {
+                this.log(`${surface} app: ${err.message}`)
+            }
+            await this.drawApp(surface)
+        }
+    }
+
+    async drawApp(surface) {
+        const app = this.apps[surface], s = this.surfaces().find(x => x.id === surface)
+        if (!app || !s) return
+        const canvas = renderApp(app, s.w, s.h)
+        this.emit('appframe', { surface, image: canvas.toDataURL() })
+        if (!this.device || this.booting || this.calibrating) return
+        this.drawQueue = this.drawQueue.then(() => this.device?.drawScreen(surface, ctx => ctx.drawImage(canvas, 0, 0))).catch(err => this.log(`Draw failed for ${surface} app: ${err.message}`))
+        return this.drawQueue
+    }
+
+    // A tap on a surface with an app shows its next view
+    tapApp(surface) {
+        const app = this.apps[surface]
+        if (!app) return false
+        app.tap()
+        this.drawApp(surface)
+        return true
     }
 
     // ---- device ----
@@ -573,6 +648,7 @@ export class Controller extends EventEmitter {
         })
         device.on('touchstart', ({ changedTouches }) => {
             for (const t of changedTouches) {
+                if ((t.target.screen === 'left' || t.target.screen === 'right') && !this.booting) { this.tapApp(t.target.screen); continue }
                 // The Razer X reports its key presses as touches without a screen
                 if ((t.target.screen && t.target.screen !== 'center') || t.target.key === undefined) continue
                 const id = `key${t.target.key}`
@@ -614,6 +690,8 @@ export class Controller extends EventEmitter {
         // Any input during the boot animation skips it, and does nothing else
         if (this.booting) { this.bootSkip = true; return }
         if (this.calibrating) return this.calibrationInput(id, trig)
+        // A press on a screen running a microapp goes to the app
+        if (id === 'lcd' && trig === 'press' && this.tapApp('lcd')) return
         const state = this.currentState(id)
         const ignored = this.suppressTurn(id, trig, state)
         this.emit('input', { id, trigger: trig, ignored })

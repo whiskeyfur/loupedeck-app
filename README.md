@@ -63,6 +63,16 @@ For each control you can:
 - **Pages**: tabs above the device picture. Each page has its own 12 touch
   keys; knobs, the dial and the buttons are shared by all pages. Double-click a
   tab to rename it; "Duplicate" copies the current page.
+- **Apps** (header button): microapps for the screens that aren't keys: the
+  side strips of Loupedeck-style devices (replacing the knob labels there) or a
+  Stream Deck's own screen (the Galleon's). They follow the game; tap the screen
+  on the device to flip through views. **Market**: trade ideas from the station
+  you're docked at (the best discounted goods here and where within 40 ly pays
+  most for them, profit per ton), and where to sell each commodity you carry
+  (here vs the best nearby, with pad size and demand). Data from the game's
+  Cargo.json / Market.json and [Ardent Insight](https://ardent-insight.com)
+  (EDDN market data). Inara's API only takes commander data in, so it isn't
+  used for prices. New apps go in `app/microapps.js`.
 - **Screen alignment** (decks with a screen above the keys, like the Galleon):
   click the screen in the picture → "Calibrate on the device…". The screen
   shows two lines and the outer key columns show a line down their middle;
