@@ -8,8 +8,13 @@ New units are added automatically as "Loupedeck CT #2" and so on; double-click
 a tab to rename it, right-click it to forget a unit that's unplugged.
 
 Supported models: Loupedeck CT, Loupedeck Live, Loupedeck Live S, Razer Stream
-Controller and Razer Stream Controller X (12 or 15 keys, with whichever knobs,
+Controller, Razer Stream Controller X, and the older Loupedeck+ (12 or 15 keys, with whichever knobs,
 round buttons, dial and square buttons the model has).
+
+The **Loupedeck+** has no screens or LEDs; it's a USB MIDI device, read
+directly from ALSA (`/dev/snd/midiC*D0`). Loupedeck never published its MIDI
+map, so the one in `app/controls.js` comes from darktable's Loupedeck
+shortcuts; anything it sends that isn't mapped is reported in the log.
 
 **Virtual devices** ("+ Virtual" next to the device tabs) are on-screen copies
 of any of those models in their own windows, for testing without hardware:

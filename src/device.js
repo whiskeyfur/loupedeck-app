@@ -17,6 +17,7 @@ import { SerialPort } from 'serialport'
 import { LoupedeckDevice, LoupedeckCT, LoupedeckLive, LoupedeckLiveS, RazerStreamController, RazerStreamControllerX } from 'loupedeck'
 import LoupedeckSerialConnection from 'loupedeck/connections/serial.js'
 import { MagicByteLengthParser } from 'loupedeck/parser.js'
+import { listPlus, LoupedeckPlus } from './plus-midi.js'
 
 const CT_PRODUCT_IDS = [0x0003, 0x0007]
 const WS_CLOSE_FRAME = Buffer.from([0x88, 0x80, 0x00, 0x00, 0x00, 0x00])
@@ -116,6 +117,8 @@ export const MODELS = {
     lives: { name: 'Loupedeck Live S', match: is(0x2ec2, 0x0006), Class: robust(LoupedeckLiveS) },
     rsc: { name: 'Razer Stream Controller', match: is(0x1532, 0x0d06), Class: RSC },
     rscx: { name: 'Razer Stream Controller X', match: is(0x1532, 0x0d09), Class: robust(RazerStreamControllerX) },
+    // MIDI, not serial: found through ALSA instead (see listDevices)
+    plus: { name: 'Loupedeck+', match: () => false, Class: LoupedeckPlus },
 }
 
 // Every attached device we support: [{ model, serial, path, productId }]
@@ -125,6 +128,8 @@ export async function listDevices() {
         const model = Object.keys(MODELS).find(m => MODELS[m].match(d))
         if (model) out.push({ model, serial: d.serialNumber ?? null, path: d.path, productId: d.productId })
     }
+    // Loupedeck+ units are MIDI devices; their ALSA card id stands in for a serial
+    for (const p of await listPlus()) out.push({ model: 'plus', serial: `alsa:${p.id}`, path: p.path })
     return out
 }
 
@@ -137,6 +142,11 @@ export async function findDevice(model, serial) {
 }
 
 export async function openDevice(model, { path, productId, serial, reconnectInterval = 3000 } = {}) {
+    if (model === 'plus') {
+        const device = new LoupedeckPlus({ path })
+        await device.connect()
+        return device
+    }
     if (!path) ({ path, productId } = await findDevice(model, serial))
     try {
         await access(path, constants.R_OK | constants.W_OK)

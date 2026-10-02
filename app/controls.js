@@ -26,7 +26,32 @@ const square = [
 ].map(([id, label]) => ({ id, kind: 'square', label, triggers: PRESS }))
 
 export const CONTROLS = [...keys, ...knobs, ...dial, ...round, ...square]
-export const CONTROL_BY_ID = Object.fromEntries(CONTROLS.map(c => [c.id, c]))
+
+// Loupedeck+: no screens or LEDs; a USB MIDI device. Buttons send notes and
+// dials send relative CCs. Loupedeck never published the map; this one is
+// pieced together from darktable's Loupedeck shortcuts (note names there
+// count C-1 as 0), so a few labels are best guesses.
+//   midi: { note } for buttons/presses, { cc } for turns (cc list for the
+//   colour wheels, which switch CC with the Hue/Sat/Lum mode)
+const PLUS_WHEELS = ['Red', 'Orange', 'Yellow', 'Green', 'Aqua', 'Blue', 'Purple', 'Magenta'].map((name, i) => ({
+    id: `wheel${i}`, kind: 'knob', label: `${name} wheel`, short: name, color: ['#e04040', '#f08a30', '#e8d040', '#50c060', '#40c0c0', '#4070e0', '#9050d0', '#d050a0'][i],
+    triggers: TURN, display: null, midi: { note: 9 + i, cc: [1 + i, 9 + i, 17 + i] },
+}))
+const PLUS_DIAL_NAMES = { 33: 'Exposure', 34: 'Blacks', 35: 'Whites', 36: 'Saturation', 37: 'Brightness', 38: 'Temp', 39: 'Tint', 40: 'Highlights', 41: 'Dial 41', 42: 'Dial 42', 43: 'Dial 43', 44: 'Shadows', 45: 'Dehaze', 46: 'Contrast', 47: 'Dial 47', 48: 'Rotate' }
+const PLUS_DIALS = Object.entries(PLUS_DIAL_NAMES).map(([cc, name]) => ({
+    id: `dial${cc}`, kind: 'knob', label: `${name} dial`, short: name, triggers: TURN, display: null, midi: { cc: [Number(cc)] },
+}))
+const PLUS_BUTTON_LIST = [
+    [98, 'Hue'], [99, 'Sat'], [100, 'Lum'], [65, 'Mask'], [48, 'Crop'], [47, 'Reset'], [101, 'Custom'], [102, 'Snapshot'],
+    [80, 'P1'], [81, 'P2'], [82, 'P3'], [83, 'P4'], [84, 'P5'], [85, 'P6'], [86, 'P7'], [87, 'P8'],
+    [66, '★1'], [67, '★2'], [68, '★3'], [69, '★4'], [70, '★5'], [110, 'Label'], [91, 'Delete'], [88, 'Export'],
+    [95, 'Undo'], [96, 'Redo'], [92, 'Copy'], [93, 'Paste'], [94, 'Before/After'], [89, 'Zoom −'], [90, 'Zoom +'], [97, 'Fullscreen'],
+    [78, '◀'], [76, '▲'], [77, '▼'], [79, '▶'],
+]
+const PLUS_BUTTONS = PLUS_BUTTON_LIST.map(([note, name]) => ({ id: `n${note}`, kind: 'square', label: name, short: name, triggers: PRESS, midi: { note } }))
+export const PLUS_CONTROLS = [...PLUS_WHEELS, ...PLUS_DIALS, ...PLUS_BUTTONS]
+
+export const CONTROL_BY_ID = Object.fromEntries([...CONTROLS, ...PLUS_CONTROLS].map(c => [c.id, c]))
 
 // The devices: their key grid on the touch screen (keyX = where the first
 // column starts, in screen pixels), knobs, round LED buttons, and whether they
@@ -39,6 +64,7 @@ export const MODEL_INFO = {
     lives: { name: 'Loupedeck Live S', keys: 15, cols: 5, keySize: 90, screen: [480, 270], keyX: 15, strips: false, knobs: ['knobTL', 'knobCL'], round: 4 },
     rsc: { name: 'Razer Stream Controller', keys: 12, cols: 4, keySize: 90, screen: [480, 270], keyX: 60, strips: true, knobs: SIX_KNOBS, round: 8 },
     rscx: { name: 'Razer Stream Controller X', keys: 15, cols: 5, keySize: 96, screen: [480, 288], keyX: 0, strips: false, knobs: [], round: 0 },
+    plus: { name: 'Loupedeck+', keys: 0, cols: 0, keySize: 0, screen: null, keyX: 0, strips: false, knobs: [], round: 0, plus: true },
 }
 
 // A virtual "button grid" of any size: model id "grid:<cols>x<rows>"
@@ -66,6 +92,7 @@ export function controlById(id) {
 const modelControls = {}
 export function controlsFor(model) {
     const m = modelInfo(model)
+    if (m.plus) return PLUS_CONTROLS
     const keyCount = Math.max(m.keys, 15)
     const all = [...Array.from({ length: keyCount }, (_, i) => controlById(`key${i}`)), ...CONTROLS.filter(c => c.kind !== 'key')]
     return (modelControls[model] ??= all.flatMap(c => {

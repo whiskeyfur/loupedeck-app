@@ -424,6 +424,7 @@ export class Controller extends EventEmitter {
 
     attach(device) {
         this.device = device
+        device.on('unmapped', what => this.log(`${this.name} sent ${what}, which isn't mapped to a control yet`))
         device.on('down', ({ id }) => this.trigger(this.mapButton(id), 'press'))
         device.on('up', ({ id }) => this.trigger(this.mapButton(id), 'release'))
         device.on('rotate', ({ id, delta }) => {

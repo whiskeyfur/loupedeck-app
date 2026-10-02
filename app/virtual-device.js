@@ -12,6 +12,7 @@ import { modelInfo } from './controls.js'
 // with side strips address the screen as left/center/right like the library
 // does; the others have one full-width center display.
 function displays(m) {
+    if (!m.screen) return {}
     const [w, h] = m.screen
     if (m.strips) return { left: { at: [0, 0], size: [60, h] }, center: { at: [60, 0], size: [360, h] }, right: { at: [420, 0], size: [60, h] } }
     return { center: { at: [0, 0], size: [w, h] } }
@@ -26,8 +27,9 @@ export class VirtualDevice extends EventEmitter {
         this.send = send
         this.info = modelInfo(model)
         this.displays = displays(this.info)
-        this.screen = createCanvas(...this.info.screen)
-        this.screen.getContext('2d').fillRect(0, 0, ...this.info.screen)
+        // The Loupedeck+ has no screen at all
+        this.screen = this.info.screen ? createCanvas(...this.info.screen) : null
+        this.screen?.getContext('2d').fillRect(0, 0, ...this.info.screen)
         this.knob = this.info.ct ? createCanvas(240, 240) : null
         this.leds = {}
         this.brightness = 1
@@ -80,7 +82,7 @@ export class VirtualDevice extends EventEmitter {
         this.pending = setTimeout(() => {
             this.pending = null
             this.send('vdev:frame', {
-                screen: this.screen.toDataURL(),
+                screen: this.screen?.toDataURL() ?? null,
                 knob: this.knob?.toDataURL() ?? null,
                 leds: this.leds,
                 brightness: this.brightness,

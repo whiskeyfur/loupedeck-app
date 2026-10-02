@@ -2,7 +2,7 @@
 // mouse input into device input: click keys and buttons; click a knob or the
 // dial to press it, drag left/right to turn it (scrolling turns it too).
 import { layoutFor, ROUND_LABELS } from './layout.js'
-import { modelInfo } from '../controls.js'
+import { modelInfo, controlsFor } from '../controls.js'
 
 const params = new URLSearchParams(location.search)
 const model = params.get('model') ?? 'ct'
@@ -15,6 +15,7 @@ const DRAG_STEP = 18 // pixels of horizontal drag per knob tick
 
 const ct = document.getElementById('ct')
 ct.style.height = `${layout.height}px`
+ct.dataset.model = info.plus ? "plus" : model
 const send = ev => window.vdev.input(ev)
 
 const el = (tag, cls, style, text) => {
@@ -77,9 +78,23 @@ function knob(node, id) {
 }
 
 // Touch screen: one image of the whole screen; touches map to keys
-const screen = el('div', 'vscreen', at(layout.screen))
+// (the Loupedeck+ has none: just dials and buttons)
+const screen = layout.screen ? el('div', 'vscreen', at(layout.screen)) : document.createElement('div')
 const screenImg = document.createElement('img')
 screen.append(screenImg)
+if (info.plus) {
+    for (const c of controlsFor(model)) {
+        if (c.kind === 'knob') {
+            const k = el('div', 'vbtn knob', at(layout.pos[c.id]))
+            const cap = document.createElement('span')
+            cap.className = 'cap'
+            cap.textContent = c.short
+            k.append(cap)
+            if (c.color) k.style.boxShadow = `0 0 0 3px ${c.color}, 0 2px 6px #000c`
+            knob(k, c.id)
+        } else pressable(el('div', 'vbtn square', at(layout.pos[c.id]), c.label), c.id)
+    }
+}
 screen.addEventListener('mousedown', e => {
     if (e.button !== 0) return
     const r = screen.getBoundingClientRect()
@@ -110,7 +125,7 @@ if (info.ct) {
 }
 
 window.vdev.onFrame(frame => {
-    screenImg.src = frame.screen
+    if (frame.screen) screenImg.src = frame.screen
     if (dialImg && frame.knob) dialImg.src = frame.knob
     screen.style.filter = `brightness(${0.25 + 0.75 * frame.brightness})`
     leds.forEach((b, n) => {

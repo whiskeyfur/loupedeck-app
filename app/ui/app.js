@@ -45,7 +45,7 @@ function buildDevice() {
     const ct = document.getElementById('ct')
     ct.innerHTML = ''
     const sc = layoutFor(currentModel).screen
-    ct.append(h('div', { class: 'screen', style: `left:${sc.x}px;top:${sc.y}px;width:${sc.w}px;height:${sc.h}px` }))
+    if (sc) ct.append(h('div', { class: 'screen', style: `left:${sc.x}px;top:${sc.y}px;width:${sc.w}px;height:${sc.h}px` }))
     for (const c of controls) {
         const p = layoutFor(currentModel).pos[c.id]
         const el = h('div', { class: `ctl ${c.kind === 'knob' ? 'knob' : c.kind}`, 'data-id': c.id, title: c.label, style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`, onclick: () => select(c.id) })
@@ -53,6 +53,9 @@ function buildDevice() {
         if (c.kind === 'dial') el.append(h('div', { class: 'dialscreen' }, h('img')))
         if (c.kind === 'round') el.append(ROUND_LABELS[Number(c.id.slice(3))])
         if (c.kind === 'square') el.append(c.label)
+        // Loupedeck+ dials and wheels are labelled underneath; wheels show their colour
+        if (c.kind === 'knob' && c.short) el.append(h('span', { class: 'cap' }, c.short))
+        if (c.color) el.style.boxShadow = `0 0 0 3px ${c.color}, 0 2px 6px #000c`
         if (c.kind === 'knob' || c.kind === 'dial') dragToTurn(el, c.id)
         ct.append(el)
         if (c.kind === 'knob') {
