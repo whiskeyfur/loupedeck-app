@@ -209,9 +209,18 @@ ipcMain.handle('eve:conf', async (_e, patch) => {
 })
 ipcMain.handle('eve:login', async () => {
     try {
-        const { url, done } = eve().esi.login()
+        const { url, done, paste } = eve().esi.login()
         shell.openExternal(url)
+        // Another callback address: the editor asks for the address the browser lands on
+        if (paste) return { ok: true, paste: true }
         const who = await done
+        eve().refreshPilots(true)
+        return { ok: true, character: who }
+    } catch (err) { return { ok: false, error: err.message } }
+})
+ipcMain.handle('eve:finish', async (_e, address) => {
+    try {
+        const who = await eve().esi.finish(address)
         eve().refreshPilots(true)
         return { ok: true, character: who }
     } catch (err) { return { ok: false, error: err.message } }

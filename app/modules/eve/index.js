@@ -8,7 +8,7 @@
 // like the Elite module (see modules/elite/index.js for the interface).
 import { EventEmitter } from 'node:events'
 import { EveLogs, LOG_DIRS } from './logs.js'
-import { Esi } from './esi.js'
+import { Esi, CALLBACK } from './esi.js'
 import { EVE_APPS } from './apps.js'
 import { registerApps } from '../../microapps.js'
 import { playBoot } from './boot.js'
@@ -322,6 +322,6 @@ export class EveModule extends EventEmitter {
             const p = this.pilots.get(name), login = logged.find(c => c.name === name)
             return { name, id: login?.id ?? p?.id ?? null, loggedIn: Boolean(login), system: p?.system ?? null, online: p?.online ?? null, active: p?.active ?? 0, followed: p === this.pilot }
         })
-        return { logDir: await this.logs.findDir(), searched: LOG_DIRS, clientId: conf.clientId ?? '', follow: this.choice(), characters, watch: conf.watch ?? ['Tritanium', 'Skill Extractor', 'Large Skill Injector'] }
+        return { logDir: await this.logs.findDir(), searched: LOG_DIRS, clientId: conf.clientId ?? '', hasSecret: Boolean(conf.clientSecret), callback: conf.callback ?? '', defaultCallback: CALLBACK, follow: this.choice(), characters, watch: conf.watch ?? ['Tritanium', 'Skill Extractor', 'Large Skill Injector'] }
     }
 }

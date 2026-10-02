@@ -3,7 +3,10 @@
 //
 // SSO uses the PKCE flow for desktop apps: you register a free app at
 // developers.eveonline.com (callback http://localhost:7482/callback) and give
-// the app its Client ID; no secret is needed or stored. Any number of
+// the app its Client ID; no secret is needed. If the app was registered with
+// another callback address, the browser lands there after login and you paste
+// that address back into the app; if it has a secret, it's sent with token
+// requests (both live only in local settings). Any number of
 // characters can be logged in (an account has several); their tokens are kept
 // in the app's local settings (eve.characters), never in the repo.
 import http from 'node:http'
@@ -97,34 +100,63 @@ export class Esi {
 
     // Start a login: returns the URL to open in the browser. Resolves `done`
     // when EVE redirects back to the local callback.
+    // The callback registered for the EVE app (default: the local one)
+    callback() { return this.conf().callback || CALLBACK }
+    localCallback() {
+        const u = new URL(this.callback())
+        return ['localhost', '127.0.0.1'].includes(u.hostname) ? u : null
+    }
+
+    // Start a login: returns the URL to open in the browser. With the local
+    // callback, `done` resolves when EVE redirects back. With another
+    // callback, `paste` is true: call finish(addressTheBrowserLandedOn).
     login() {
         const { clientId } = this.conf()
         if (!clientId) throw new Error('Set your EVE app Client ID first')
         const verifier = b64url(crypto.randomBytes(32))
         const challenge = b64url(crypto.createHash('sha256').update(verifier).digest())
         const state = b64url(crypto.randomBytes(12))
-        const url = `${SSO}/authorize?response_type=code&redirect_uri=${encodeURIComponent(CALLBACK)}&client_id=${clientId}&scope=${encodeURIComponent(SCOPES.join(' '))}&code_challenge=${challenge}&code_challenge_method=S256&state=${state}`
+        const callback = this.callback()
+        const url = `${SSO}/authorize?response_type=code&redirect_uri=${encodeURIComponent(callback)}&client_id=${clientId}&scope=${encodeURIComponent(SCOPES.join(' '))}&code_challenge=${challenge}&code_challenge_method=S256&state=${state}`
+        this.pending = { state, verifier, clientId }
+        const local = this.localCallback()
+        if (!local) return { url, paste: true }
         const done = new Promise((resolve, reject) => {
             const server = http.createServer(async (req, res) => {
-                const u = new URL(req.url, CALLBACK)
-                if (u.pathname !== '/callback') { res.writeHead(404).end(); return }
+                const u = new URL(req.url, callback)
+                if (u.pathname !== local.pathname) { res.writeHead(404).end(); return }
                 const ok = u.searchParams.get('state') === state && u.searchParams.get('code')
                 res.writeHead(200, { 'Content-Type': 'text/html' }).end(ok ? '<h2>Logged in. You can close this tab.</h2>' : '<h2>Login failed.</h2>')
                 server.close()
                 if (!ok) return reject(new Error('EVE login was cancelled or didn\'t match'))
-                try {
-                    resolve(await this.tokenRequest({ grant_type: 'authorization_code', code: u.searchParams.get('code'), client_id: clientId, code_verifier: verifier }))
-                } catch (err) { reject(err) }
+                try { resolve(await this.finish(u.href)) } catch (err) { reject(err) }
             })
             server.on('error', reject)
-            server.listen(CALLBACK_PORT, '127.0.0.1')
+            server.listen(Number(local.port) || 80, '127.0.0.1')
             setTimeout(() => { server.close(); reject(new Error('EVE login timed out')) }, 5 * 60000)
         })
         return { url, done }
     }
 
+    // Finish a login from the address EVE sent the browser to (?code=…&state=…)
+    async finish(address) {
+        const p = this.pending
+        if (!p) throw new Error('start the EVE login first')
+        let u
+        try { u = new URL(address.trim()) } catch { throw new Error("that isn't a web address") }
+        const code = u.searchParams.get('code')
+        if (!code) throw new Error('that address has no login code in it (it should contain ?code=)')
+        if (u.searchParams.get('state') !== p.state) throw new Error("that address is from a different login attempt; start again")
+        this.pending = null
+        return this.tokenRequest({ grant_type: 'authorization_code', code, client_id: p.clientId, code_verifier: p.verifier })
+    }
+
     async tokenRequest(params) {
-        const res = await fetch(`${SSO}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Host: 'login.eveonline.com' }, body: new URLSearchParams(params), signal: AbortSignal.timeout(15000) })
+        const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Host: 'login.eveonline.com' }
+        // Apps registered with a secret authenticate with it
+        const { clientId, clientSecret } = this.conf()
+        if (clientSecret) headers.Authorization = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`
+        const res = await fetch(`${SSO}/token`, { method: 'POST', headers, body: new URLSearchParams(params), signal: AbortSignal.timeout(15000) })
         if (!res.ok) throw new Error(`EVE SSO: HTTP ${res.status} ${(await res.text()).slice(0, 100)}`)
         const t = await res.json()
         // The access token is a JWT naming the character

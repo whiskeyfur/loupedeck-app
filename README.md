@@ -216,7 +216,10 @@ boot animations, EDDN/EDSM/Inara.
   skill queue. One-time setup: at developers.eveonline.com create an
   application with "Authentication & API Access", callback URL
   `http://localhost:7482/callback` and the location, ship, wallet and skill
-  queue scopes, then paste its Client ID in Games. The login token stays in
+  queue scopes, then paste its Client ID in Games. An app registered with
+  another callback address works too: set it in Games, and after logging in
+  paste the address the browser landed on. A client secret, if the app has
+  one, is sent with token requests. Tokens and the secret stay in
   `settings.json`.
 - **Several characters**: each character (from the logs, or logged in) has
   its own state. The devices follow one: picked in Games, or with Auto the

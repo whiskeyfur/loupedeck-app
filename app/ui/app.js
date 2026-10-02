@@ -558,19 +558,46 @@ async function renderModules(box) {
             h('span', { class: 'hint' }, [c.system, c.online === true ? 'online' : c.online === false ? 'offline' : '', c.loggedIn ? 'logged in' : 'logs only'].filter(Boolean).join(' · ')),
             c.loggedIn && h('button', { onclick: async () => { await api.eveLogout(c.id); renderInspector() } }, 'Log out')))
     }
-    const clientId = h('input', { type: 'text', value: eve.clientId, placeholder: 'Client ID of your EVE application', style: 'flex:1' })
+    // Your EVE application: Client ID, optional secret, the callback it was registered with
+    box.append(h('h3', {}, 'EVE application'))
+    const field = (label, input) => h('div', { class: 'row' }, h('label', { style: 'width:90px' }, label), input)
+    const clientId = h('input', { type: 'text', value: eve.clientId, placeholder: 'Client ID' })
     clientId.addEventListener('change', () => api.eveConf({ clientId: clientId.value.trim() }))
+    const secret = h('input', { type: 'password', value: '', placeholder: eve.hasSecret ? 'saved (type to replace)' : 'only if your app has one' })
+    secret.addEventListener('change', () => api.eveConf({ clientSecret: secret.value.trim() || null }))
+    const callback = h('input', { type: 'text', value: eve.callback, placeholder: eve.defaultCallback })
+    callback.addEventListener('change', async () => { await api.eveConf({ callback: callback.value.trim() || null }); renderInspector() })
+    box.append(field('Client ID', clientId), field('Secret', secret), field('Callback', callback))
+    const local = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(eve.callback || eve.defaultCallback)
+    const pasteRow = h('div', { class: 'row', style: 'display:none' })
     const login = h('button', { class: 'primary', onclick: async () => {
         await api.eveConf({ clientId: clientId.value.trim() })
         login.disabled = true
-        login.textContent = 'Waiting for the browser…'
+        login.textContent = local ? 'Waiting for the browser…' : 'Log in in the browser, then paste below'
         const res = await api.eveLogin()
-        if (!res.ok) log(`EVE login: ${res.error}`)
-        else log(`EVE: logged in ${res.character}`)
+        if (!res.ok) { log(`EVE login: ${res.error}`); return renderInspector() }
+        if (res.paste) {
+            // The browser lands on the registered callback page; its address carries the login code
+            const address = h('input', { type: 'text', placeholder: 'Paste the address from the browser after logging in' })
+            const finish = async () => {
+                const r = await api.eveFinish(address.value)
+                if (!r.ok) return log(`EVE login: ${r.error}`)
+                log(`EVE: logged in ${r.character}`)
+                renderInspector()
+            }
+            address.addEventListener('keydown', e => { if (e.key === 'Enter') finish() })
+            pasteRow.replaceChildren(address, h('button', { class: 'primary', onclick: finish }, 'Finish login'))
+            pasteRow.style.display = ''
+            address.focus()
+            return
+        }
+        log(`EVE: logged in ${res.character}`)
         renderInspector()
     } }, eve.characters.some(c => c.loggedIn) ? 'Log in another character' : 'Log in with EVE')
-    box.append(h('div', { class: 'row' }, clientId, login),
-        h('p', { class: 'hint' }, 'Log in each character you want ship, wallet and skills for: EVE\'s login page lets you pick the character, so log in once per character. One-time setup: at developers.eveonline.com create an application with "Authentication & API Access", callback URL http://localhost:7482/callback, and the location, ship, wallet and skill queue scopes. Paste its Client ID here (no secret is needed).'))
+    box.append(h('div', { class: 'row' }, login), pasteRow,
+        h('p', { class: 'hint' }, local
+            ? 'Log in each character you want ship, wallet and skills for (EVE\'s login page lets you pick the character). The browser comes back to the app by itself.'
+            : 'Your app\'s callback isn\'t on this computer, so after logging in the browser lands on that page (it may say "not found"; that\'s fine): copy the whole address from the address bar and paste it here. To skip pasting, change the callback at developers.eveonline.com to http://localhost:7482/callback and clear the Callback field.'))
     const watch = h('input', { type: 'text', value: eve.watch.join(', '), style: 'width:100%' })
     watch.addEventListener('change', () => api.eveConf({ watch: watch.value.split(',').map(x => x.trim()).filter(Boolean) }))
     box.append(h('h3', {}, 'Jita prices app'), h('div', { class: 'row' }, watch), h('p', { class: 'hint' }, 'Item names to show, separated by commas (exact names as in game).'))

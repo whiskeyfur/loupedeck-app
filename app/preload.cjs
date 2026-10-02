@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('api', {
     eveSetup: () => ipcRenderer.invoke('eve:setup'),
     eveConf: patch => ipcRenderer.invoke('eve:conf', patch),
     eveLogin: () => ipcRenderer.invoke('eve:login'),
+    eveFinish: address => ipcRenderer.invoke('eve:finish', address),
     eveLogout: id => ipcRenderer.invoke('eve:logout', id),
     pickImage: () => ipcRenderer.invoke('image:pick'),
     on: (channel, fn) => ipcRenderer.on(channel, (_e, data) => fn(data)),
