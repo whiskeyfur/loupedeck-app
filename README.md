@@ -149,7 +149,15 @@ For each control you can:
   (Elite, 4 columns × 1 to 4 rows) shows the SYS / ENG / WEP pips from
   Status.json as bars (taller blocks give taller bars); pressing a column
   diverts power there and RST balances it. The list shows the keyboard plus
-  the apps of the page's game. Code: `app/button-apps.js`, and each game's
+  the apps of the page's game. **Display apps** draw one picture across their
+  whole block (each key shows its slice) and update as the game changes:
+  Elite has **Power triangle** (SYS / ENG / WEP as a triangle with the dot
+  where the pips put it, shields as a ring), **Route map** (jumps ahead,
+  star classes, scoopable stars ringed green, destination), **Fuel tank**
+  (main tank, reservoir, low fuel, scooping), **Status lights** (gear,
+  hardpoints, scoop, lights, silent running, FA off, mass lock, FSD charge
+  and cooldown, overheating, danger, interdiction) and **Hull & shields**.
+  Each drops at a sensible size and can be resized. Code: `app/button-apps.js`, and each game's
   `modules/<game>/button-apps.js`.
 - **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, or all of them. (The Galleon keyboard's backlight brightness was deliberately left out: it worked, but the device's response times suffered while it was in use. The code is still in `src/galleon-backlight.js`, switched off by `BACKLIGHT_ENABLED` in `app/main.js`.)
 - **Game triggers** (header button): "when this happens in Elite → run
