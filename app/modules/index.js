@@ -106,10 +106,11 @@ export class Modules extends EventEmitter {
             choice: this.choice(),
             modules: this.list().map(m => ({ id: m.id, name: m.name, enabled: this.enabled(m.id), running: this.running.has(m.id) })),
             contexts: Object.fromEntries(on.map(m => [m.id, m.contextList])),
-            triggers: on.flatMap(m => m.triggerCatalogue()),
+            triggers: on.flatMap(m => m.triggerCatalogue().map(t => ({ ...t, module: m.id }))),
             bindings: on.flatMap(m => m.bindings.map(b => ({ ...b, module: m.id }))),
             values: on.flatMap(m => m.values.map(v => ({ ...v, module: m.id, group: m.name }))),
             actionTypes: Object.assign({}, ...on.map(m => m.actionTypes)),
+            actionModules: Object.fromEntries(on.flatMap(m => Object.keys(m.actionTypes).map(t => [t, m.id]))),
         }
     }
 }

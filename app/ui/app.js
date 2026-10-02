@@ -25,6 +25,18 @@ const moduleName = id => id === 'none' ? 'No game' : (mods.modules.find(m => m.i
 const pageGame = () => pageModule(profile.pages[profile.page])
 const gameContexts = game => mods.contexts[game] ?? []
 const nowContexts = game => mods.current[game] ?? []
+// What the game of the page showing offers: its triggers, lamps, values and
+// actions (the editor only lists those, so EVE pages don't offer Elite's)
+const forGame = list => list.filter(x => x.module === pageGame())
+const gameActions = () => Object.fromEntries(Object.entries(ACTION_TYPES).filter(([t]) => {
+    const m = mods.actionModules?.[t]
+    if (m) return m === pageGame()
+    if (t === 'if') return forGame(BINDINGS).length > 0
+    if (t === 'ifvalue') return forGame(mods.values).length > 0
+    return true
+}))
+// Triggers made before they were tagged with a game: tell by the trigger
+const ruleGame = rule => rule.module ?? triggerById[rule.trigger]?.module ?? (rule.trigger?.startsWith('eve.') ? 'eve' : 'elite')
 
 function setModules(info) {
     mods = { ...mods, ...info }
@@ -360,9 +372,9 @@ function renderInspector() {
     const eb = ctl.binding && BINDING_BY_ID[ctl.binding]
     const bindSel = h('select', { class: 'elite', onchange: e => bindElite(c, ctl, e.target.value, bindSel) },
         h('option', { value: '', selected: !eb }, 'None: states change only by actions'),
-        Object.entries(Object.groupBy(BINDINGS, b => b.group)).map(([g, list]) => h('optgroup', { label: g },
+        Object.entries(Object.groupBy(forGame(BINDINGS), b => b.group)).map(([g, list]) => h('optgroup', { label: g },
             list.map(b => h('option', { value: b.id, selected: ctl.binding === b.id }, `${b.label}: ${b.states.join(' / ')}`)))),
-        ctl.binding && !BINDING_BY_ID[ctl.binding] && h('option', { value: ctl.binding, selected: true }, `${ctl.binding} (its game module is off)`))
+        ctl.binding && BINDING_BY_ID[ctl.binding]?.module !== pageGame() && h('option', { value: ctl.binding, selected: true }, BINDING_BY_ID[ctl.binding] ? `${BINDING_BY_ID[ctl.binding].label} (${moduleName(BINDING_BY_ID[ctl.binding].module)})` : `${ctl.binding} (its game module is off)`))
     box.append(h('div', { class: 'row' }, bindSel))
     if (eb) {
         const act = eb.action && elite.actions[eb.action]
@@ -446,7 +458,7 @@ function renderInspector() {
         box.append(h('div', { class: 'trigger' },
             h('div', { class: 'head' }, TRIGGER_NAMES[trig], (trig === 'cw' || trig === 'ccw') && onceControls(st, trig), h('span', { class: 'spacer' }),
                 h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); save(true) } } },
-                    h('option', { value: '' }, '+ Add action'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n))),
+                    h('option', { value: '' }, '+ Add action'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n))),
                 h('button', { title: 'Run these actions now', onclick: () => api.test(selected, trig) }, 'Test')),
             list.length ? list.map((a, i) => actionRow(a, list, i)) : h('div', { class: 'empty' }, 'Nothing happens'),
         ))
@@ -607,7 +619,7 @@ async function renderModules(box) {
 
 function matchTriggers(query) {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-    return triggers.filter(t => {
+    return forGame(triggers).filter(t => {
         const hay = `${t.label} ${t.id} ${t.group}`.toLowerCase().split(/[^a-z0-9]+/)
         return words.every(w => hay.some(x => x.startsWith(w)))
     })
@@ -626,20 +638,25 @@ function fillTriggerOptions(select, query, current) {
 const triggerLabel = id => triggerById[id] ? `${triggerById[id].group.replace(/^Journal: /, 'Journal · ')} · ${triggerById[id].label}` : id
 
 function addRule(trigger = '') {
-    (profile.rules ??= []).push({ trigger, enabled: true, filter: { field: '', value: '' }, actions: [] })
+    (profile.rules ??= []).push({ trigger, module: pageGame(), enabled: true, filter: { field: '', value: '' }, actions: [] })
     save(true)
 }
 
 function renderRules(box) {
     profile.rules ??= []
-    box.append(h('h2', {}, 'Game triggers'),
-        h('div', { class: 'sub' }, `When something happens in a game, run actions: switch page, change a key's state, send keys…${mods.modules.some(m => m.id === 'elite' && m.enabled) ? ' Elite: every Status.json flag, screen and legal state, the auto-page situations and every Player Journal event.' : ''}${mods.modules.some(m => m.id === 'eve' && m.enabled) ? ' EVE: system changes and security, combat, mining, notifications, docking and ship changes.' : ''}`))
+    const game = pageGame()
+    const about = { elite: ' Covers every Status.json flag, screen and legal state, the auto-page situations and every Player Journal event.', eve: ' Covers system changes and security, combat, mining, notifications, docking, ship and character changes.' }[game] ?? ''
+    box.append(h('h2', {}, `Game triggers · ${moduleName(game)}`),
+        game !== 'none' && h('div', { class: 'sub' }, `When something happens in ${moduleName(game)}, run actions: switch page, change a key's state, send keys…${about} Each game has its own triggers; pick the game at the top.`))
+    if (game === 'none') return box.append(h('p', { class: 'hint' }, 'No game is active, so there\'s nothing to trigger on. Pick Elite Dangerous or EVE Online at the top to see and edit their triggers.'))
+    if (!mods.modules.find(m => m.id === game)?.enabled) return box.append(h('p', { class: 'hint' }, `The ${moduleName(game)} module is off (Games).`))
     box.append(h('h3', {}, 'Recent game events', h('span', { class: 'spacer' }), h('span', { class: 'hint', style: 'text-transform:none;letter-spacing:0' }, 'click one to make a trigger')))
     box.append(h('div', { class: 'feed', id: 'event-feed' }))
     renderFeed()
-    box.append(h('h3', {}, `Triggers (${profile.rules.length})`, h('span', { class: 'spacer' }), h('button', { onclick: () => addRule() }, '+ Add trigger')))
-    if (!profile.rules.length) box.append(h('p', { class: 'hint' }, 'None yet. Example: "Landing gear down: on" → Change state "Set to Down" on the gear key, so the key follows the game.'))
-    profile.rules.forEach((rule, i) => {
+    const mine = profile.rules.map((rule, i) => [rule, i]).filter(([rule]) => ruleGame(rule) === game)
+    box.append(h('h3', {}, `Triggers (${mine.length})`, h('span', { class: 'spacer' }), h('button', { onclick: () => addRule() }, '+ Add trigger')))
+    if (!mine.length) box.append(h('p', { class: 'hint' }, game === 'eve' ? 'None yet. Example: "Entered low-sec" → Switch page to a combat page.' : 'None yet. Example: "Landing gear down: on" → Change state "Set to Down" on the gear key, so the key follows the game.'))
+    mine.forEach(([rule, i]) => {
         const select = h('select', { class: 'elite', onchange: e => { rule.trigger = e.target.value; save(true) } })
         const search = h('input', { type: 'text', class: 'elite-search', placeholder: 'Search events…', oninput: () => fillTriggerOptions(select, search.value, rule.trigger),
             onkeydown: e => { if (e.key === 'Enter') { const first = matchTriggers(search.value)[0]; if (first) { rule.trigger = first.id; save(true) } } } })
@@ -658,7 +675,7 @@ function renderRules(box) {
             rule.trigger.startsWith('journal.') && filterRow(rule),
             h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'Do'),
                 h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); save(true) } } },
-                    h('option', { value: '' }, '+ Add action'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n)))),
+                    h('option', { value: '' }, '+ Add action'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))),
             list.length ? list.map((a, k) => actionRow(a, list, k)) : h('div', { class: 'empty' }, 'No actions yet'),
         ))
     })
@@ -688,7 +705,8 @@ function filterRow(rule) {
 function renderFeed() {
     const feed = document.getElementById('event-feed')
     if (!feed) return
-    feed.replaceChildren(...(recentEvents.length ? recentEvents.map(ev => h('button', { class: 'ev', title: ev.id, onclick: () => addRule(ev.id) },
+    const events = recentEvents.filter(ev => (triggerById[ev.id]?.module ?? 'elite') === pageGame())
+    feed.replaceChildren(...(events.length ? events.map(ev => h('button', { class: 'ev', title: ev.id, onclick: () => addRule(ev.id) },
         h('span', { class: 'hint' }, new Date(ev.time).toLocaleTimeString()), ' ', triggerLabel(ev.id))) : [h('span', { class: 'hint' }, 'Nothing yet. Events appear here while the game runs.')]))
 }
 
@@ -789,9 +807,9 @@ function newAction(type) {
     if (type === 'elite') return { type, action: '', mode: 'tap', hold: 60 }
     if (type === 'key') return { type, keys: '', mode: 'tap', hold: 60 }
     if (type === 'command') return { type, command: '' }
-    if (type === 'if') return { type, state: BINDINGS[0]?.id ?? '', value: 1, actions: [] }
+    if (type === 'if') return { type, state: forGame(BINDINGS)[0]?.id ?? '', value: 1, actions: [] }
     if (type === 'app') return { type, surface: '', app: 'next', device: '' }
-    if (type === 'ifvalue') return { type, what: mods.values.find(v => !v.text)?.id ?? '', op: '<', value: 25, actions: [] }
+    if (type === 'ifvalue') return { type, what: forGame(mods.values).find(v => !v.text)?.id ?? '', op: '<', value: 25, actions: [] }
     if (type === 'stop') return { type }
     if (type === 'delay') return { type, ms: 1000 }
     if (type === 'page') return { type, op: 'next', index: 0 }
@@ -854,20 +872,20 @@ function actionRow(a, list, i) {
         const nested = (a.actions ??= [])
         return h('div', { class: 'action if-block' }, h('strong', { style: 'font-size:12px;width:92px' }, 'If'),
             h('select', { onchange: e => { a.what = e.target.value; if (mods.values.find(v => v.id === a.what)?.text) { a.op = '='; a.value = '' } save(true) } },
-                Object.entries(Object.groupBy(mods.values, v => v.group)).map(([g, list]) => h('optgroup', { label: g }, list.map(v => h('option', { value: v.id, selected: a.what === v.id }, v.label)))),
-                !mods.values.some(v => v.id === a.what) && h('option', { value: a.what, selected: true }, `${a.what} (its game module is off)`)),
+                Object.entries(Object.groupBy(forGame(mods.values), v => v.group)).map(([g, list]) => h('optgroup', { label: g }, list.map(v => h('option', { value: v.id, selected: a.what === v.id }, v.label)))),
+                !forGame(mods.values).some(v => v.id === a.what) && h('option', { value: a.what, selected: true }, mods.values.find(v => v.id === a.what)?.label ?? `${a.what} (its game module is off)`)),
             h('select', { onchange: set('op') }, ops.map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
             h('input', { type: textual ? 'text' : 'number', value: a.value ?? '', style: textual ? '' : 'width:90px', placeholder: textual ? (a.what === 'legal' ? 'Clean, Wanted…' : 'name') : '', oninput: e => { a.value = textual ? e.target.value : Number(e.target.value); save() } }),
             remove,
             h('div', { class: 'nested' },
                 nested.length ? nested.map((x, k) => actionRow(x, nested, k)) : h('div', { class: 'empty' }, 'then do nothing'),
                 h('select', { onchange: e => { if (e.target.value) { nested.push(newAction(e.target.value)); save(true) } } },
-                    h('option', { value: '' }, '+ Then…'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n)))))
+                    h('option', { value: '' }, '+ Then…'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))))
     }
     if (a.type === 'if') {
         const b = BINDING_BY_ID[a.state]
         const stateSel = h('select', { onchange: e => { a.state = e.target.value; a.value = Math.min(Number(a.value) || 0, 1); save(true) } },
-            Object.entries(Object.groupBy(BINDINGS, x => x.group)).map(([g, list]) => h('optgroup', { label: g },
+            Object.entries(Object.groupBy(forGame(BINDINGS), x => x.group)).map(([g, list]) => h('optgroup', { label: g },
                 list.map(x => h('option', { value: x.id, selected: a.state === x.id }, x.label)))))
         const valueSel = h('select', { onchange: set('value', Number) }, (b?.states ?? ['Off', 'On']).map((n, k) => h('option', { value: k, selected: Number(a.value) === k }, n)))
         const nested = (a.actions ??= [])
@@ -875,7 +893,7 @@ function actionRow(a, list, i) {
             h('div', { class: 'nested' },
                 nested.length ? nested.map((x, k) => actionRow(x, nested, k)) : h('div', { class: 'empty' }, 'then do nothing'),
                 h('select', { onchange: e => { if (e.target.value) { nested.push(newAction(e.target.value)); save(true) } } },
-                    h('option', { value: '' }, '+ Then…'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n)))))
+                    h('option', { value: '' }, '+ Then…'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))))
     }
     if (a.type === 'page') {
         // Which device's pages: this one (default) or another connected device
