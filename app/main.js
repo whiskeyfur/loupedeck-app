@@ -225,7 +225,7 @@ const webServer = new WebServer({
         if (!entry || !c) return socket.close()
         if (hello.screen) { entry.screen = hello.screen; saveRegistry() }
         const orientation = Controller.orientationOf(entry.screen)
-        const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {}, buttons: entry.buttons ?? {}, screenRect: entry.screenRect ?? null, flipMode: entry.flipMode ?? 'turn' })
+        const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {}, buttons: entry.buttons ?? {}, screenRect: entry.screenRect ?? null, flipMode: flipModeOf(entry) })
         socket.on('input', m => {
             // Turned, or the browser bars came or went: the editor's picture follows
             if (m.t === 'screen') {
@@ -307,8 +307,13 @@ ipcMain.handle('web:calibrate', async (_e, id, cmd) => {
     return true
 })
 // What upside down means for a device: 'turn' (turned round) or 'tilt' (tilted
-// to switch pages; the picture is turned back to read right)
+// to switch pages; the picture is turned back to read right). Tilt is set
+// aside for now (iPadOS made it unreliable): with TILT_SELECT off, every
+// device is treated as turned round. The code stays for later.
+const TILT_SELECT = false
+const flipModeOf = entry => TILT_SELECT && entry.flipMode === 'tilt' ? 'tilt' : 'turn'
 ipcMain.handle('web:flip', async (_e, id, mode) => {
+    if (!TILT_SELECT) return
     const entry = registry.find(e => e.id === id && e.web)
     if (!entry) return
     entry.flipMode = mode === 'tilt' ? 'tilt' : 'turn'
@@ -319,7 +324,7 @@ ipcMain.handle('web:flip', async (_e, id, mode) => {
 })
 ipcMain.handle('web:info', (_e, id) => {
     const entry = registry.find(e => e.id === id && e.web)
-    return entry ? { screen: entry.screen ?? null, buttons: entry.buttons ?? {}, flipMode: entry.flipMode ?? 'turn', dead: Object.keys(entry.dead ?? {}), ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
+    return entry ? { screen: entry.screen ?? null, buttons: entry.buttons ?? {}, flipMode: flipModeOf(entry), tiltSelect: TILT_SELECT, dead: Object.keys(entry.dead ?? {}), ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
 })
 
 // Delete a virtual unit: like forgetting it, and its profile file is set

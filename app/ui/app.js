@@ -1207,7 +1207,8 @@ function renderDeviceTabs() {
                     if (size) { await api.webGrid(d.id, ...size); if (d.id === currentDevice) loadDevice(d.id) }
                 }],
                 d.web && connected && ['Set up buttons…', () => calibrateWeb(d)],
-                d.web && ['Upside down means…', async () => {
+                // (set aside for now: shown only when TILT_SELECT is on in main.js)
+                d.web && webTilt[d.id] && ['Upside down means…', async () => {
                     const info = await api.webInfo(d.id)
                     const pick = async mode => { await api.webFlip(d.id, mode); log(`${d.name}: upside down now means ${mode === 'tilt' ? 'tilted to switch (picture turned back to read right)' : 'turned round'}`) }
                     popup({ x: e.clientX, y: e.clientY }, [
@@ -1271,6 +1272,8 @@ async function pairPhone() {
     pairedHook = id => { if (!closed) { close(); loadDevice(id) } }
 }
 let pairedHook = null
+// Devices offering the (set-aside) tilt select option, by id
+const webTilt = {}
 
 // Find a tablet's dead screen areas: its screen fills with cells to rub; the
 // ones never touched are avoided by the keys (per orientation)
@@ -1315,6 +1318,7 @@ async function loadDevice(dev, selectId) {
     setDeviceList(init.devices)
     currentModel = init.model
     webConf = currentModel.startsWith('web:') ? await api.webInfo(dev) : null
+    if (webConf) webTilt[dev] = Boolean(webConf.tiltSelect)
     await refreshAllPages()
     recentEvents = []
     appFrames = {}
