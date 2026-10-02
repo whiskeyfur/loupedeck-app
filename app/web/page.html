@@ -21,8 +21,13 @@
   .key.hidden { display: none; }
   #cal { position: fixed; inset: 0; display: none; z-index: 5; }
   #cal.show { display: block; }
-  #cal div { position: absolute; background: #5a1010; outline: 1px solid #000; }
-  #cal div.ok { background: #145a22; }
+  #cal { background: #05080a; }
+  #cal .cell { position: absolute; border: 1px dashed #39424b; border-radius: 10%; display: grid; place-items: center; font-weight: 700; color: #fff; font-size: 20px; }
+  #cal .cell.ok { background: #7a3a00; border: 2px solid #ff7700; }
+  #fill .filler { position: absolute; border-radius: 6%; background:
+      linear-gradient(135deg, transparent 46%, rgba(255,119,0,.07) 47%, rgba(255,119,0,.07) 53%, transparent 54%) 0 0 / 14px 14px,
+      linear-gradient(#0b0f13, #0b0f13); box-shadow: inset 0 0 0 1px #1c242c; }
+  #appimg { position: absolute; display: none; object-fit: fill; border-radius: 6px; background: #000; }
   #cal p { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 10px 14px; background: rgba(0,0,0,.75); border-radius: 8px; text-align: center; pointer-events: none; }
   .key img { width: 100%; height: 100%; display: block; pointer-events: none; }
   .key.down { transform: scale(0.94); filter: brightness(1.4); }
@@ -41,13 +46,13 @@
 </style>
 </head>
 <body>
-<div id="deck"><div id="grid"></div></div>
+<div id="deck"><div id="fill"></div><img id="appimg" alt=""><div id="grid"></div></div>
 <div id="dim"></div>
 <!-- Always there (the keys fit above it), except while calibrating -->
-<div id="menu" class="bar"><button id="fs">Full screen</button><button id="calbtn">Calibrate dead areas</button></div>
+<div id="menu" class="bar"><button id="fs">Full screen</button><button id="calbtn">Set up buttons</button></div>
 <!-- During calibration, at top and bottom in case one of them sits on a dead area -->
-<div class="bar calbar top"><button data-cal="save">Save</button><button data-cal="clear">Clear saved</button><button data-cal="cancel">Cancel</button></div>
-<div class="bar calbar bottom"><button data-cal="save">Save</button><button data-cal="clear">Clear saved</button><button data-cal="cancel">Cancel</button></div>
+<div class="bar calbar top"><button data-cal="save">Save</button><button data-cal="clear">Reset</button><button data-cal="cancel">Cancel</button></div>
+<div class="bar calbar bottom"><button data-cal="save">Save</button><button data-cal="clear">Reset</button><button data-cal="cancel">Cancel</button></div>
 <div id="panel"></div>
 <div id="cal"></div>
 <script>
@@ -143,6 +148,34 @@ function arrange() {
   }
   return best ? best.ok.slice(0, n) : usable(first)
 }
+// The cell grid for this orientation: the app's columns × rows (swapped in
+// landscape), square cells as big as fit, centred
+function cellGrid() {
+  const n = layout.cols * layout.rows, box = safeBox()
+  const landscape = box.w > box.h
+  const c = landscape ? Math.max(layout.cols, layout.rows) : Math.min(layout.cols, layout.rows)
+  const r = n / c
+  const s = Math.min(box.w / c, box.h / r)
+  return { c, r, s, cells: slots(box, c, r, s) }
+}
+// The biggest rectangle of screen (non-button) cells, for the app picture
+function biggestRect(c, r, isScreen) {
+  let best = null
+  const hts = new Array(c).fill(0)
+  for (let y = 0; y < r; y++) {
+    for (let x = 0; x < c; x++) hts[x] = isScreen(y * c + x) ? hts[x] + 1 : 0
+    for (let x = 0; x < c; x++) {
+      let h = Infinity
+      for (let x2 = x; x2 < c && hts[x2]; x2++) {
+        h = Math.min(h, hts[x2])
+        const area = h * (x2 - x + 1)
+        if (!best || area > best.area) best = { area, x, y: y - h + 1, w: x2 - x + 1, h }
+      }
+    }
+  }
+  return best
+}
+let lastRect = ''
 function build() {
   const n = layout.cols * layout.rows
   grid.replaceChildren(...Array.from({ length: n }, (_, i) => {
@@ -154,9 +187,33 @@ function build() {
   }))
   fit()
 }
+// Lay out: with a set-up for this screen size, keys go on the cells chosen
+// as buttons, the biggest block of the rest shows the app, and the other
+// cells get filler panels. Without one, keys fill the screen (avoiding dead
+// areas found by the old calibration).
 function fit() {
   if (!layout) return
-  const placed = arrange()
+  const conf = layout.buttons?.[sizeKey()]
+  const fill = document.getElementById('fill'), app = document.getElementById('appimg')
+  let placed, rect = null
+  fill.replaceChildren()
+  const hasApp = Boolean(app.getAttribute('src'))
+  if (conf) {
+    const g = cellGrid()
+    const chosen = conf.cells.filter(i => i < g.cells.length).sort((a, b) => a - b)
+    placed = chosen.map(i => g.cells[i])
+    const isScreen = i => !chosen.includes(i)
+    const big = biggestRect(g.c, g.r, isScreen)
+    if (big) rect = { x: g.cells[big.y * g.c + big.x].x, y: g.cells[big.y * g.c + big.x].y, w: big.w * g.s, h: big.h * g.s }
+    g.cells.forEach((sl, i) => {
+      if (!isScreen(i)) return
+      if (rect && hasApp && i % g.c >= big.x && i % g.c < big.x + big.w && Math.floor(i / g.c) >= big.y && Math.floor(i / g.c) < big.y + big.h) return
+      const d = document.createElement('div')
+      d.className = 'filler'
+      Object.assign(d.style, { left: `${sl.x + 2}px`, top: `${sl.y + 2}px`, width: `${sl.w - 4}px`, height: `${sl.h - 4}px` })
+      fill.append(d)
+    })
+  } else placed = arrange()
   ;[...grid.children].forEach((el, i) => {
     const sl = placed[i]
     el.classList.toggle('hidden', !sl)
@@ -164,46 +221,47 @@ function fit() {
     const gap = sl.w * 0.06
     Object.assign(el.style, { left: `${sl.x + gap / 2}px`, top: `${sl.y + gap / 2}px`, width: `${sl.w - gap}px`, height: `${sl.h - gap}px` })
   })
+  // The app picture fills its block; tell the app its size in real pixels
+  app.style.display = rect && hasApp ? 'block' : 'none'
+  if (rect) Object.assign(app.style, { left: `${rect.x + 3}px`, top: `${rect.y + 3}px`, width: `${rect.w - 6}px`, height: `${rect.h - 6}px` })
+  const dpr = devicePixelRatio || 1
+  const k = rect ? Math.min(1, 1600 / Math.max(rect.w * dpr, rect.h * dpr)) : 0
+  const now = rect ? `${Math.round((rect.w - 6) * dpr * k)}x${Math.round((rect.h - 6) * dpr * k)}` : '0x0'
+  if (now !== lastRect && ws?.readyState === 1) { lastRect = now; const [w, h] = now.split('x').map(Number); ws.send(JSON.stringify({ t: 'screenrect', w, h })) }
 }
 
-// Calibration (started from the app): the screen fills with small cells; rub
-// a finger over all of it. Cells that never feel a touch are dead areas,
-// kept for this screen size (so do it once per orientation).
+// Set up (from the menu here, or from the app): the screen shows the cell
+// grid; tap the cells that should be buttons (tap again to undo). Everything
+// else, including any dead area you can't tap, is screen space. Kept per
+// screen size, so set up each orientation.
 let cal = null
 function calStart() {
+  if (!layout) return
   const el = document.getElementById('cal')
-  const long = 24, landscape = innerWidth > innerHeight
-  const cols = landscape ? long : Math.round(long * innerWidth / innerHeight), rows = landscape ? Math.round(long * innerHeight / innerWidth) : long
-  cal = { cols, rows, hit: new Set() }
-  const cw = innerWidth / cols, ch = innerHeight / rows
-  el.replaceChildren(...Array.from({ length: cols * rows }, (_, i) => {
+  const g = cellGrid()
+  const conf = layout.buttons?.[sizeKey()]
+  cal = { c: g.c, r: g.r, on: new Set(conf ? conf.cells : []) }
+  const draw = () => [...el.querySelectorAll('.cell')].forEach((d, i) => { d.classList.toggle('ok', cal.on.has(i)); d.textContent = cal.on.has(i) ? String([...cal.on].sort((a, b) => a - b).indexOf(i) + 1) : '' })
+  el.replaceChildren(...g.cells.map((sl, i) => {
     const d = document.createElement('div')
-    Object.assign(d.style, { left: `${(i % cols) * cw}px`, top: `${Math.floor(i / cols) * ch}px`, width: `${cw}px`, height: `${ch}px` })
+    d.className = 'cell'
+    Object.assign(d.style, { left: `${sl.x + 2}px`, top: `${sl.y + 2}px`, width: `${sl.w - 4}px`, height: `${sl.h - 4}px` })
+    d.onpointerdown = e => { e.stopPropagation(); cal.on.has(i) ? cal.on.delete(i) : cal.on.add(i); draw() }
     return d
-  }), Object.assign(document.createElement('p'), { textContent: 'Rub a finger over the whole screen. Green works; whatever stays red is a dead area. Then tap Save.' }))
+  }), Object.assign(document.createElement('p'), { textContent: 'Tap where you want buttons. The rest is screen space for an app. Then tap Save.' }))
+  draw()
   el.classList.add('show')
   for (const b of document.querySelectorAll('.calbar')) b.classList.add('show')
 }
-function calTouch(e) {
-  if (!cal) return
-  const cw = innerWidth / cal.cols, ch = innerHeight / cal.rows
-  const i = Math.min(cal.rows - 1, Math.floor(e.clientY / ch)) * cal.cols + Math.min(cal.cols - 1, Math.floor(e.clientX / cw))
-  if (cal.hit.has(i)) return
-  cal.hit.add(i)
-  document.getElementById('cal').children[i]?.classList.add('ok')
-}
 function calEnd(save) {
   const el = document.getElementById('cal')
-  if (cal && save && ws?.readyState === 1) {
-    const cells = []
-    for (let i = 0; i < cal.cols * cal.rows; i++) if (!cal.hit.has(i)) cells.push(i)
-    ws.send(JSON.stringify({ t: 'dead', size: sizeKey(), cols: cal.cols, rows: cal.rows, cells }))
-  }
+  if (cal && save && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'buttons', size: sizeKey(), cols: cal.c, rows: cal.r, cells: [...cal.on].sort((a, b) => a - b) }))
   cal = null
   el.classList.remove('show')
   for (const b of document.querySelectorAll('.calbar')) b.classList.remove('show')
 }
-addEventListener('pointermove', calTouch)
+function calTouch() {}
+document.getElementById('appimg').addEventListener('pointerdown', e => { e.stopPropagation(); if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'screentap' })) })
 
 // Touches: each finger presses the key it lands on until it lifts
 const held = new Map() // pointerId -> key index
@@ -236,8 +294,14 @@ function connect() {
     const m = JSON.parse(ev.data)
     if (m.t === 'paired') remember(m.key)
     else if (m.t === 'denied') { ws.onclose = null; askCode(m.why) }
-    else if (m.t === 'layout') { show(''); layout = m; build() }
+    else if (m.t === 'layout') { show(''); layout = m; lastRect = ''; build() }
     else if (m.t === 'dead') { if (layout) { layout.dead = m.dead; fit() } }
+    else if (m.t === 'buttons') { if (layout) { layout.buttons = m.buttons; lastRect = ''; fit() } }
+    else if (m.t === 'screen') {
+      const app = document.getElementById('appimg'), had = Boolean(app.getAttribute('src'))
+      if (m.img) app.src = m.img; else app.removeAttribute('src')
+      if (had !== Boolean(m.img)) fit()
+    }
     else if (m.t === 'calibrate') { if (m.cmd === 'start') calStart(); else calEnd(m.cmd === 'done'); showMenu() }
     else if (m.t === 'key') { const img = grid.children[m.i]?.firstChild; if (img) img.src = m.img }
     else if (m.t === 'brightness') document.getElementById('dim').style.opacity = String(Math.max(0, Math.min(0.92, 1 - m.v)))
@@ -269,7 +333,7 @@ document.addEventListener('webkitfullscreenchange', showMenu)
 document.getElementById('calbtn').onclick = () => { calStart(); showMenu() }
 for (const b of document.querySelectorAll('[data-cal]')) b.onclick = () => {
   const what = b.dataset.cal
-  if (what === 'clear' && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'dead-clear' }))
+  if (what === 'clear' && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'buttons', size: sizeKey(), clear: true }))
   calEnd(what === 'save')
   showMenu()
 }

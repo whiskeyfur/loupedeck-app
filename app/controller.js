@@ -654,6 +654,8 @@ export class Controller extends EventEmitter {
         }
         const lcd = this.controls.find(c => c.kind === 'lcd')
         if (lcd) out.push({ id: 'lcd', label: 'Screen', w: lcd.display.w, h: lcd.display.h })
+        // A phone or tablet: the cells that aren't buttons (sized by the page)
+        if (this.entry.web) out.push({ id: 'lcd', label: 'Screen space', w: this.entry.screenRect?.w || 600, h: this.entry.screenRect?.h || 300 })
         return out
     }
 
@@ -682,7 +684,7 @@ export class Controller extends EventEmitter {
         this.gameApps(true)[surface] = appId || null
         this.saveProfile()
         this.startApps()
-        if (!appId) this.emit('appframe', { surface, image: null })
+        if (!appId) { this.emit('appframe', { surface, image: null }); this.device?.clearScreen?.() }
         await this.syncAll()
     }
 

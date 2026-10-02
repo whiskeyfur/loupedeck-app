@@ -7,7 +7,8 @@ import { modelInfo } from '../controls.js'
 
 export class WebDevice extends EventEmitter {
     // dead: the screen's dead areas from calibration, by viewport size
-    constructor({ model, name, socket, dead = {} }) {
+    // buttons: which cells are buttons, by viewport size (the rest is screen space)
+    constructor({ model, name, socket, dead = {}, buttons = {}, screenRect = null }) {
         super()
         this.model = model
         this.info = modelInfo(model)
@@ -15,6 +16,8 @@ export class WebDevice extends EventEmitter {
         this.socket = socket
         this.images = {}
         this.dead = dead
+        this.buttons = buttons
+        this.screenRect = screenRect
         socket.on('close', () => this.emit('disconnect'))
         socket.on('input', msg => this.input(msg))
     }
@@ -26,7 +29,8 @@ export class WebDevice extends EventEmitter {
     // The page's layout, and every key it should show
     hello() {
         const { cols, rows, keySize } = this.info
-        this.send({ t: 'layout', cols, rows, keySize, dead: this.dead })
+        this.send({ t: 'layout', cols, rows, keySize, dead: this.dead, buttons: this.buttons })
+        if (this.screenImg) this.send({ t: 'screen', img: this.screenImg })
         for (const [i, img] of Object.entries(this.images)) this.send({ t: 'key', i: Number(i), img })
     }
 
@@ -42,7 +46,20 @@ export class WebDevice extends EventEmitter {
         this.send({ t: 'key', i: index, img })
     }
 
-    async drawScreen() {}
+    clearScreen() {
+        this.screenImg = null
+        this.send({ t: 'screen', img: null })
+    }
+
+    // The screen space (cells that aren't buttons): the app picture
+    async drawScreen(id, cb) {
+        if (id !== 'lcd' || !this.screenRect?.w) return
+        const { w, h } = this.screenRect
+        const canvas = createCanvas(w, h)
+        cb(canvas.getContext('2d'), w, h)
+        this.screenImg = canvas.toDataURL('image/jpeg', 0.85)
+        this.send({ t: 'screen', img: this.screenImg })
+    }
     async drawCanvas() {}
     async setButtonColor() {}
     async vibrate() { this.send({ t: 'vibrate' }) }

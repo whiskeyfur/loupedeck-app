@@ -193,16 +193,16 @@ fit, and "Grid size…" on the device tab's right-click menu changes it. Keys
 are drawn at the screen's real resolution.
 
 Rotating the device lays the same keys out the other way (4×9 in portrait
-becomes 9×4 in landscape). **Dead areas**: if part of the touch screen
-doesn't work, tap "Calibrate dead areas" at the bottom of its screen (the
-buttons stay there, with Full screen where the browser allows it; the keys
-are laid out above them), or right-click its tab in the app → "Calibrate
-dead areas…": the
-screen fills with red cells, you rub a finger over all of it, and whatever
-stays red is avoided (keys move around it, as big as still fits). Dead areas
-are kept per orientation and screen size, so calibrate each way round, the
-way you'll use it (Home Screen or full screen). Save, Clear saved and
-Cancel sit at both the top and the bottom, in case one is on a dead area.
+becomes 9×4 in landscape). **Set up buttons** (at the bottom of its screen,
+or right-click its tab in the app): the screen shows the cell grid; tap the
+cells you want as buttons (they number themselves in order) and Save.
+Everything else is **screen space**, like the CT's touch screen: the biggest
+block of it shows an app (pick one for "Screen space" under Apps; tap it to
+flip views) and the other cells get filler panels. A dead part of the touch
+screen can't be tapped, so it simply stays screen space. Set-ups are kept
+per orientation and screen size, so do each way round, the way you'll use
+it (Home Screen or full screen). Save, Reset and Cancel sit at the top and
+the bottom. Without a set-up, keys fill the screen.
 
 Full screen: iPhone Safari doesn't let pages go full screen, so after pairing
 tap Share → Add to Home Screen and open it from the icon (it opens without

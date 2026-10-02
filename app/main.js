@@ -224,9 +224,29 @@ const webServer = new WebServer({
         const entry = registry.find(e => e.id === id), c = devices[id]
         if (!entry || !c) return socket.close()
         if (hello.screen) { entry.screen = hello.screen; saveRegistry() }
-        const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {} })
+        const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {}, buttons: entry.buttons ?? {}, screenRect: entry.screenRect ?? null })
         socket.on('input', m => {
             if (m.t === 'screen') { entry.screen = m.screen; saveRegistry() }
+            // Which cells are buttons, for a screen size (set up on the device)
+            if (m.t === 'buttons' && /^\d+x\d+$/.test(m.size)) {
+                entry.buttons = { ...entry.buttons }
+                if (m.clear) delete entry.buttons[m.size]
+                else entry.buttons[m.size] = { cols: m.cols | 0, rows: m.rows | 0, cells: (m.cells ?? []).filter(Number.isInteger).slice(0, 2000) }
+                saveRegistry()
+                device.buttons = entry.buttons
+                device.send({ t: 'buttons', buttons: entry.buttons })
+            }
+            // The screen space's size: redraw its app to fit
+            if (m.t === 'screenrect') {
+                const w = Math.max(0, Math.min(2000, m.w | 0)), h = Math.max(0, Math.min(2000, m.h | 0))
+                if (w !== entry.screenRect?.w || h !== entry.screenRect?.h) {
+                    entry.screenRect = { w, h }
+                    device.screenRect = entry.screenRect
+                    saveRegistry()
+                    c.drawApp('lcd')
+                }
+            }
+            if (m.t === 'screentap') c.tapApp('lcd')
             if (m.t === 'dead-clear') {
                 entry.dead = {}
                 saveRegistry()
