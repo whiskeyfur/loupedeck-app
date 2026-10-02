@@ -1423,7 +1423,13 @@ document.getElementById('save-btn').addEventListener('click', async () => {
 // navigate to the dropped file.
 let dragDepth = 0
 // Only files count: dragging a button app onto the picture isn't a profile.
-const fileDrag = e => [...(e.dataTransfer?.types ?? [])].includes('Files')
+// (Some desktops label in-app drags as files too, so a button-app drag is
+// ruled out by name.)
+const fileDrag = e => !draggingApp && ![...(e.dataTransfer?.types ?? [])].includes('application/x-button-app') && [...(e.dataTransfer?.types ?? [])].includes('Files')
+// Whatever the drag was, once it ends the overlay goes
+const dropDone = () => { dragDepth = 0; document.body.classList.remove('dropping') }
+window.addEventListener('dragend', dropDone, true)
+window.addEventListener('drop', dropDone, true)
 window.addEventListener('dragenter', e => { if (!fileDrag(e)) return; e.preventDefault(); if (++dragDepth === 1) document.body.classList.add('dropping') })
 window.addEventListener('dragleave', e => { if (!fileDrag(e)) return; if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping') } })
 window.addEventListener('dragover', e => { if (fileDrag(e)) e.preventDefault() })
