@@ -6,7 +6,7 @@ import { playBoot as play, THEMES } from '../../boot.js'
 export function playBoot(controller, eve) {
     const name = eve.character
     const ship = eve.ship?.type?.toUpperCase()
-    const deck = ['DECK ' + controller.name.toUpperCase(), 'LINKED']
+    const deck = [controller.name.toUpperCase(), 'LINKED']
     return play(controller, {
         theme: THEMES.eve,
         info: {

@@ -83,7 +83,7 @@ function tinted(src, color) {
 // Fit text to a width: the largest size up to `max`
 function fitFont(ctx, text, family, max, width, weight = 'bold') {
     let size = max
-    do { ctx.font = `${weight} ${size}px ${family}`; size -= 2 } while (ctx.measureText(text).width > width && size > 8)
+    do { ctx.font = `${weight} ${size}px ${family}`; size -= 1 } while (ctx.measureText(text).width > width && size > 6)
 }
 
 // The emblem: a wordmark in the theme's frame (Elite's HUD ring and chevrons,

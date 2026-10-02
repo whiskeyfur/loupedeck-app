@@ -36,7 +36,7 @@ async function pilot() {
 
 // The boot log and emblem for what the player just got into
 function bootScript(vehicle, p, deckName) {
-    const deck = ['DECK ' + deckName.toUpperCase(), 'LINKED']
+    const deck = [deckName.toUpperCase(), 'LINKED']
     if (vehicle === 'srv') return {
         title: 'SRV LINK ESTABLISHED', emblem: 'SRV', sub: (p.srv ?? 'SCARAB').toUpperCase(),
         lines: [['DRIVE TRAIN', 'ONLINE'], ['WHEEL ASSEMBLY', 'NOMINAL'], ['TURRET', 'READY'], ['LIFE SUPPORT', 'NOMINAL'], ['SENSORS', 'ACTIVE'], deck],
