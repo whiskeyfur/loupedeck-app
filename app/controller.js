@@ -194,9 +194,10 @@ export class Controller extends EventEmitter {
     }
 
     setBrightness(value) {
-        this.profile.brightness = value
+        this.profile.brightness = Math.min(1, Math.max(0.05, value))
         this.saveProfile()
-        return this.device?.setBrightness(value)
+        this.emit('brightness', { value: this.profile.brightness })
+        return this.device?.setBrightness(this.profile.brightness)
     }
 
     // ---- pages ----
@@ -901,6 +902,18 @@ export class Controller extends EventEmitter {
             const now = this.modules.bindingState(a.state)
             if (now === null) throw new Error(`can't check ${b.label}: no game status`)
             if (now === Number(a.value)) await this.runList(id, a.actions ?? [], `If ${b.label} is ${b.states[a.value]}`)
+            break
+        }
+        case 'brightness': {
+            // Set, raise or lower the brightness of this device, another, or all
+            const targets = a.device === '*' ? Object.values(this.peers ?? { [this.id]: this }) : [a.device && a.device !== this.id ? this.peers?.[a.device] : this]
+            if (!targets[0]) throw new Error(`no device ${a.device}`)
+            const step = (Number(a.value) || 0) / 100
+            for (const t of targets) {
+                if (!t.profile) continue
+                const now = t.profile.brightness ?? 0.8
+                await t.setBrightness(a.op === 'up' ? now + step : a.op === 'down' ? now - step : step)
+            }
             break
         }
         case 'app': {

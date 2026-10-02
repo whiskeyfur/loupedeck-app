@@ -21,7 +21,7 @@ function useSymbol(ch) {
     api.setSetting('recentSymbols', recentSymbols)
 }
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
-const CORE_ACTIONS = { key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', app: 'Switch app', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
+const CORE_ACTIONS = { key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', app: 'Switch app', brightness: 'Brightness', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
 
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
@@ -860,6 +860,7 @@ function newAction(type) {
     if (type === 'command') return { type, command: '' }
     if (type === 'if') return { type, state: forGame(BINDINGS)[0]?.id ?? '', value: 1, actions: [] }
     if (type === 'app') return { type, surface: '', app: 'next', device: '' }
+    if (type === 'brightness') return { type, op: 'up', value: 10, device: '' }
     if (type === 'ifvalue') return { type, what: forGame(mods.values).find(v => !v.text)?.id ?? '', op: '<', value: 25, actions: [] }
     if (type === 'stop') return { type }
     if (type === 'delay') return { type, ms: 1000 }
@@ -903,6 +904,19 @@ function actionRow(a, list, i) {
     if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel,
         h('input', { type: 'number', min: 0, step: 0.1, value: (Number(a.ms) || 0) / 1000, oninput: e => { a.ms = Math.round(Number(e.target.value) * 1000); save() } }), h('span', { class: 'hint' }, 'seconds'), remove)
     if (a.type === 'stop') return h('div', { class: 'action' }, typeLabel, h('span', { class: 'hint' }, 'Skip all the actions after this one'), remove)
+    if (a.type === 'brightness') {
+        // Reads as "Brighter by 10 % on <device>" or "Set to 50 % on all devices"
+        const dev = a.device === '*' ? '*' : a.device && a.device !== currentDevice ? a.device : ''
+        return h('div', { class: 'action' }, typeLabel,
+            h('select', { onchange: set('op', String, true) }, [['up', 'Brighter by'], ['down', 'Dimmer by'], ['set', 'Set to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
+            h('input', { type: 'number', min: a.op === 'set' ? 5 : 1, max: 100, step: 5, value: a.value ?? 10, style: 'width:64px', oninput: set('value', Number) }),
+            h('span', { class: 'hint' }, '% on'),
+            h('select', { onchange: e => { a.device = e.target.value; save(true) } },
+                h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),
+                Object.entries(allPages).filter(([id]) => id !== currentDevice).map(([id, d]) => h('option', { value: id, selected: dev === id }, d.name)),
+                h('option', { value: '*', selected: dev === '*' }, 'all devices')),
+            remove)
+    }
     if (a.type === 'app') {
         // Which device's screens: this one (default) or another
         const dev = a.device && a.device !== currentDevice ? a.device : ''
@@ -1253,6 +1267,7 @@ api.on('status', d => {
     if (mine(d)) showStatus(d)
 })
 api.on('log', d => { if (mine(d)) log(d.message) })
+api.on('brightness', d => { if (!mine(d)) return; profile.brightness = d.value; document.getElementById('brightness').value = d.value })
 api.on('reload', d => { if (mine(d)) loadDevice(currentDevice) })
 // While a device is calibrating, a banner shows the line positions
 api.on('calibration', d => {

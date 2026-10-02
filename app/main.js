@@ -90,7 +90,7 @@ async function addController(entry) {
     })
     controller.peers = devices // lets "Switch page" reach other devices
     devices[entry.id] = controller
-    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'game', 'gameevent', 'reload', 'calibration', 'appframe']) controller.on(ch, d => send(ch, { ...d, device: entry.id }))
+    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'game', 'gameevent', 'reload', 'calibration', 'appframe', 'brightness']) controller.on(ch, d => send(ch, { ...d, device: entry.id }))
     controller.on('status', broadcastDevices)
     controller.on('entry', saveRegistry) // learned its serial number
     await controller.start()
