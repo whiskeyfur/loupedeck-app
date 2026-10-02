@@ -104,7 +104,8 @@ function buildDevice() {
     for (const c of controls) {
         const p = lay().pos[c.id]
         if (!p) continue // a key with no button cell on this set-up
-        const el = h('div', { class: `ctl ${c.kind === 'knob' ? 'knob' : c.kind}`, 'data-id': c.id, title: c.label, style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`, onclick: () => select(c.id) })
+        const el = h('div', { class: `ctl ${c.kind === 'knob' ? 'knob' : c.kind}`, 'data-id': c.id, title: c.label, style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`, onclick: () => !movedApp && select(c.id) })
+        if (c.kind === 'key') el.addEventListener('mousedown', e => dragButtonApp(e, c.id))
         if (c.kind === 'key' || c.kind === 'lcd') el.append(h('img'))
         if (c.kind === 'dial') el.append(h('div', { class: 'dialscreen' }, h('img')))
         if (c.kind === 'round') el.append(c.short ?? ROUND_LABELS[Number(c.id.slice(3))])
@@ -155,8 +156,10 @@ function updateDevice() {
     queueMicrotask(showAppFrames)
     for (const c of controls) {
         const ctl = data(c.id)
+        const inApp = (profile.pages[profile.page].buttonApps ?? []).some(r => r.keys.includes(c.id))
         for (const el of document.querySelectorAll(`#ct [data-id="${c.id}"]`)) {
             el.classList.toggle('selected', selected === c.id && !el.dataset.strip)
+            el.classList.toggle('in-bapp', inApp)
             const img = el.querySelector('img')
             if (img) img.src = previews[c.id]?.[ctl.current] ?? ''
             if (c.led) {
@@ -1319,6 +1322,47 @@ async function loadDevice(dev, selectId) {
 
 let draggingApp = null
 
+// Move a button app by dragging any of its keys in the picture: the block
+// follows the pointer (green where it fits, red where it doesn't) and drops
+// on release
+let movedApp = false
+function dragButtonApp(e, keyId) {
+    const bapp = (profile.pages[profile.page].buttonApps ?? []).find(r => r.keys.includes(keyId))
+    if (!bapp || e.button !== 0) return
+    const grabbed = bapp.keys.indexOf(keyId)
+    const gc = grabbed % bapp.cols, gr = Math.floor(grabbed / bapp.cols)
+    const startX = e.clientX, startY = e.clientY
+    let moving = false, target = null
+    const app = { type: bapp.type, min: [bapp.cols, bapp.rows], max: [bapp.cols, bapp.rows], title: bapp.title ?? bapp.type }
+    const move = ev => {
+        if (!moving && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return
+        moving = true
+        const under = keyUnder(ev)
+        markBlock(null)
+        target = null
+        if (!under) return
+        // The new top-left: from the key under the pointer, back by where it was grabbed
+        const topLeft = keyGrid(under)?.(-gc, -gr)?.id
+        target = topLeft && blockAt(topLeft, app, [bapp.cols, bapp.rows], bapp.keys)
+        if (target) markBlock(target.keys)
+        else markBlock([under], false)
+    }
+    const up = async () => {
+        window.removeEventListener('mousemove', move)
+        window.removeEventListener('mouseup', up)
+        markBlock(null)
+        if (!moving) return
+        movedApp = true // the click that follows isn't a selection
+        setTimeout(() => { movedApp = false }, 0)
+        if (!target || target.keys[0] === bapp.keys[0]) return
+        await api.removeButtonApp(profile.page, bapp.id)
+        const err = await api.addButtonApp(profile.page, bapp.type, target.cols, target.rows, target.keys)
+        if (err) log(err)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+}
+
 // Resize a button app in place (same top-left key), if the buttons are there
 function bappResize(bapp) {
     const cols = h('input', { type: 'number', min: 1, value: bapp.cols, style: 'width:60px' })
@@ -1341,15 +1385,23 @@ function bappResize(bapp) {
 // works for any device, including a tablet set up with its own cells.
 // size: [cols, rows] wanted (default: the app's smallest); ignore: keys that
 // may be reused (the app's own, when resizing it)
-function blockAt(startId, app, size = app.min, ignore = []) {
+// The keys' layout around a key: at(i, j) is the key i columns right and j
+// rows down from it (negative goes left/up), by position in the picture
+function keyGrid(startId) {
     const L = lay(), keys = controls.filter(c => c.kind === 'key' && L.pos[c.id]).map(c => ({ id: c.id, ...L.pos[c.id] }))
     const base = keys.find(k => k.id === startId)
     if (!base) return null
-    const taken = new Set((profile.pages[profile.page].buttonApps ?? []).flatMap(r => r.keys).filter(k => !ignore.includes(k)))
     const right = keys.filter(k => Math.abs(k.y - base.y) < 2 && k.x > base.x + 1).map(k => k.x - base.x)
     const down = keys.filter(k => Math.abs(k.x - base.x) < 2 && k.y > base.y + 1).map(k => k.y - base.y)
-    const sx = right.length ? Math.min(...right) : base.w, sy = down.length ? Math.min(...down) : base.h
-    const at = (i, j) => keys.find(k => Math.abs(k.x - (base.x + i * sx)) < sx / 3 && Math.abs(k.y - (base.y + j * sy)) < sy / 3)
+    const left = keys.filter(k => Math.abs(k.y - base.y) < 2 && k.x < base.x - 1).map(k => base.x - k.x)
+    const up = keys.filter(k => Math.abs(k.x - base.x) < 2 && k.y < base.y - 1).map(k => base.y - k.y)
+    const sx = Math.min(...right, ...left, base.w), sy = Math.min(...down, ...up, base.h)
+    return (i, j) => keys.find(k => Math.abs(k.x - (base.x + i * sx)) < sx / 3 && Math.abs(k.y - (base.y + j * sy)) < sy / 3)
+}
+function blockAt(startId, app, size = app.min, ignore = []) {
+    const at = keyGrid(startId)
+    if (!at) return null
+    const taken = new Set((profile.pages[profile.page].buttonApps ?? []).flatMap(r => r.keys).filter(k => !ignore.includes(k)))
     const fits = (c, r) => { const ids = []; for (let j = 0; j < r; j++) for (let i = 0; i < c; i++) { const k = at(i, j); if (!k || taken.has(k.id)) return null; ids.push(k.id) } return ids }
     const ids = fits(size[0], size[1])
     return ids ? { cols: size[0], rows: size[1], keys: ids } : null

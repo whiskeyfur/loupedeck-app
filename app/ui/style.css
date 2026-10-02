@@ -167,3 +167,4 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 .bapp-tile { cursor: grab; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel2); display: flex; flex-direction: column; gap: 2px; }
 #ct .ctl.key.drop-ok { outline: 3px solid #39d353; outline-offset: -3px; }
 #ct .ctl.key.drop-bad { outline: 3px solid #ff4040; outline-offset: -3px; }
+#ct .ctl.key.in-bapp { cursor: grab; }

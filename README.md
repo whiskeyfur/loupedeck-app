@@ -144,8 +144,8 @@ For each control you can:
   it, on the page showing (as big as fits, up to its maximum). **Keyboard**
   needs at least 8 × 3 buttons: it types into the app in focus, with letters
   (QWERTY rows when 10 or more wide), then numbers and symbols in layers, and
-  Shift, the layer key, Space, Backspace and Enter on the bottom row. Select
-  one of its keys to remove it. Games add their own: **Power distribution**
+  Shift, the layer key, Space, Backspace and Enter on the bottom row. Drag
+  any of its keys to move it; select one of its keys to resize or remove it. Games add their own: **Power distribution**
   (Elite, 4 columns × 1 to 4 rows) shows the SYS / ENG / WEP pips from
   Status.json as bars (taller blocks give taller bars); pressing a column
   diverts power there and RST balances it. The list shows the keyboard plus
