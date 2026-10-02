@@ -8,6 +8,15 @@ import { normalizeImage } from './render.js'
 import { getEliteBindings } from './elite.js'
 
 app.setName('loupedeck-app')
+// Only one copy may own the device and profile; a second launch just
+// brings the existing window forward
+if (!app.requestSingleInstanceLock()) {
+    app.exit(0)
+}
+app.on('second-instance', () => {
+    if (win) { if (win.isMinimized()) win.restore(); win.focus() }
+})
+
 const here = path.dirname(fileURLToPath(import.meta.url))
 const controller = new Controller({ profilePath: path.join(app.getPath('userData'), 'profile.json') })
 let win
@@ -45,6 +54,7 @@ app.whenReady().then(async () => {
     // Dev aids: LOUPEDECK_DEVSCRIPT=/path.js runs a script in the window,
     // LOUPEDECK_SCREENSHOT=/path.png saves a capture of the window
     if (process.env.LOUPEDECK_DEVSCRIPT) {
+        win.webContents.on('console-message', e => console.log('[renderer]', e.message))
         setTimeout(async () => win.webContents.executeJavaScript(await readFile(process.env.LOUPEDECK_DEVSCRIPT, 'utf8')), 1500)
     }
     if (process.env.LOUPEDECK_SCREENSHOT) {
