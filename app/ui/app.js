@@ -104,7 +104,12 @@ function renderTabs() {
     const bar = document.getElementById('pages')
     bar.innerHTML = ''
     profile.pages.forEach((pg, i) => {
-        const tab = h('button', { class: `tab${i === profile.page ? ' active' : ''}`, title: 'Click to show · double-click to rename', onclick: () => i !== profile.page && api.setPage(i) }, pg.name || `Page ${i + 1}`)
+        const tab = h('button', { class: `tab${i === profile.page ? ' active' : ''}`, title: 'Click to show · double-click to rename · right-click to delete', onclick: () => i !== profile.page && api.setPage(i) }, pg.name || `Page ${i + 1}`)
+        tab.addEventListener('contextmenu', e => {
+            e.preventDefault()
+            if (profile.pages.length < 2) return log("Can't delete the only page")
+            if (confirm(`Delete "${pg.name || `Page ${i + 1}`}" and its key settings?`)) api.deletePage(i)
+        })
         tab.addEventListener('dblclick', () => {
             const input = h('input', { type: 'text', value: pg.name || '', class: 'tab-edit' })
             const done = () => api.renamePage(i, input.value)

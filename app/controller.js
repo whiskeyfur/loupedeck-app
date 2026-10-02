@@ -133,7 +133,9 @@ export class Controller extends EventEmitter {
     deletePage(index) {
         if (this.profile.pages.length < 2 || !this.profile.pages[index]) return
         this.profile.pages.splice(index, 1)
-        return this.setPage(Math.min(this.profile.page, this.profile.pages.length - 1))
+        // Stay on the same page when an earlier one is removed
+        const page = index < this.profile.page ? this.profile.page - 1 : this.profile.page
+        return this.setPage(Math.min(page, this.profile.pages.length - 1))
     }
 
     // Tell the editor about pages, with previews for the keys now showing
