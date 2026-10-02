@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { openDevice, listDevices, MODELS } from '../src/device.js'
-import { CONTROL_BY_ID, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
+import { CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
@@ -39,7 +39,7 @@ export class Controller extends EventEmitter {
         super()
         this.profilePath = profilePath
         this.model = model
-        this.entry = entry ?? { id: model, name: MODELS[model].name, serial: null }
+        this.entry = entry ?? { id: model, name: modelInfo(model).name, serial: null }
         this.id = this.entry.id
         this.openVirtual = openVirtual
         this.controls = controlsFor(model)
@@ -134,7 +134,7 @@ export class Controller extends EventEmitter {
     updateControl(id, data, page = this.profile.page) {
         const c = controlData(this.profile, id, page)
         if (!c) return
-        c.states = data.states.length ? data.states : [defaultState(CONTROL_BY_ID[id])]
+        c.states = data.states.length ? data.states : [defaultState(controlById(id))]
         c.current = Math.min(Math.max(0, data.current ?? c.current), c.states.length - 1)
         if (data.binding) c.binding = data.binding
         else delete c.binding
@@ -327,7 +327,7 @@ export class Controller extends EventEmitter {
     // ---- rendering ----
 
     async preview(id) {
-        const control = this.controls.find(c => c.id === id) ?? CONTROL_BY_ID[id]
+        const control = this.controls.find(c => c.id === id) ?? controlById(id)
         const states = this.data(id).states
         if (!control.display) return states.map(() => null)
         return Promise.all(states.map(async s => (await renderState(s, control.display.w, control.display.h)).toDataURL()))
@@ -349,7 +349,7 @@ export class Controller extends EventEmitter {
         const job = async () => {
             const device = this.device
             if (!device) return
-            const control = this.controls.find(c => c.id === id) ?? CONTROL_BY_ID[id]
+            const control = this.controls.find(c => c.id === id) ?? controlById(id)
             const state = this.currentState(id)
             if (control.led) await device.setButtonColor({ id: Number(id.slice(3)), color: state.led || '#000000' })
             if (!control.display) return
@@ -475,7 +475,7 @@ export class Controller extends EventEmitter {
         this.emit('input', { id, trigger: trig, ignored })
         if (ignored) return
         const actions = state.actions?.[trig] ?? []
-        await this.runSequence(id, actions, `${CONTROL_BY_ID[id].label} ${trig}`)
+        await this.runSequence(id, actions, `${controlById(id).label} ${trig}`)
     }
 
     // Run actions in order; a failing action is logged and the rest still

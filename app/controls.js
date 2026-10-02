@@ -41,10 +41,34 @@ export const MODEL_INFO = {
     rscx: { name: 'Razer Stream Controller X', keys: 15, cols: 5, keySize: 96, screen: [480, 288], keyX: 0, strips: false, knobs: [], round: 0 },
 }
 
+// A virtual "button grid" of any size: model id "grid:<cols>x<rows>"
+export const GRID_MAX = { cols: 40, rows: 40 }
+export function gridModel(cols, rows) {
+    return `grid:${Math.min(GRID_MAX.cols, Math.max(1, cols | 0))}x${Math.min(GRID_MAX.rows, Math.max(1, rows | 0))}`
+}
+
+export function modelInfo(model) {
+    const g = /^grid:(\d+)x(\d+)$/.exec(model ?? '')
+    if (!g) return MODEL_INFO[model] ?? MODEL_INFO.ct
+    const cols = Number(g[1]), rows = Number(g[2])
+    // Smaller keys for big grids so the whole thing stays a sensible size
+    const keySize = Math.max(32, Math.min(90, Math.floor(1600 / cols), Math.floor(1200 / rows)))
+    return { name: `Button Grid ${cols}×${rows}`, keys: cols * rows, cols, rows, keySize, screen: [cols * keySize, rows * keySize], keyX: 0, strips: false, knobs: [], round: 0, grid: true }
+}
+
+// A control by id; keys beyond the 15 the hardware has exist on grids
+export function controlById(id) {
+    if (CONTROL_BY_ID[id]) return CONTROL_BY_ID[id]
+    const n = /^key(\d+)$/.exec(id)
+    return n ? { id, kind: 'key', label: `Touch key ${Number(n[1]) + 1}`, triggers: PRESS, display: { w: 90, h: 90 } } : undefined
+}
+
 const modelControls = {}
 export function controlsFor(model) {
-    const m = MODEL_INFO[model] ?? MODEL_INFO.ct
-    return (modelControls[model] ??= CONTROLS.flatMap(c => {
+    const m = modelInfo(model)
+    const keyCount = Math.max(m.keys, 15)
+    const all = [...Array.from({ length: keyCount }, (_, i) => controlById(`key${i}`)), ...CONTROLS.filter(c => c.kind !== 'key')]
+    return (modelControls[model] ??= all.flatMap(c => {
         if (c.kind === 'key') return Number(c.id.slice(3)) < m.keys ? [{ ...c, display: { w: m.keySize, h: m.keySize }, label: m.keySize === 96 ? c.label.replace('Touch key', 'Key') : c.label }] : []
         // Without side strips a knob has nowhere to show a label
         if (c.kind === 'knob') return m.knobs.includes(c.id) ? [m.strips ? c : { ...c, display: null }] : []
@@ -61,7 +85,11 @@ export const STRIP_SLOTS = {
 
 export function defaultState(control, n = 1) {
     const s = { name: n === 1 ? 'Default' : `State ${n}`, bg: '#101418', fg: '#e8eef5', text: '', fontSize: 20, image: null, fit: 'contain', actions: {} }
-    if (control.kind === 'key') s.text = String(Number(control.id.slice(3)) + 1)
+    if (control.kind === 'key') {
+        s.text = String(Number(control.id.slice(3)) + 1)
+        // Small grid keys get text that fits
+        if (control.display?.w < 60) s.fontSize = Math.round(control.display.w * 0.38)
+    }
     if (control.kind === 'knob') { s.text = control.id.slice(4); s.fontSize = 16 }
     if (control.kind === 'dial') { s.text = 'Dial'; s.fontSize = 40 }
     if (control.led) s.led = '#000000'
@@ -80,16 +108,16 @@ export function newPage(name, parent = null) {
     return { id: newId(), name, parent, keys: {} }
 }
 
-// A page with every key defined (numbered), as the first page starts out
-function fullPage(name) {
+// A page with every key of the model defined (numbered), as the first page starts out
+function fullPage(name, model = 'ct') {
     const page = newPage(name)
-    for (const id of PAGED_IDS) page.keys[id] = { current: 0, states: [defaultState(CONTROL_BY_ID[id])] }
+    for (const c of controlsFor(model)) if (isPaged(c.id)) page.keys[c.id] = { current: 0, states: [defaultState(c)] }
     return page
 }
 
 const masterKeys = {}
 function masterKey(id) {
-    return (masterKeys[id] ??= { current: 0, states: [{ ...defaultState(CONTROL_BY_ID[id]), name: 'Blank', text: '' }] })
+    return (masterKeys[id] ??= { current: 0, states: [{ ...defaultState(controlById(id)), name: 'Blank', text: '' }] })
 }
 
 // Where a key on a page comes from: { data, owner } with owner the index of
@@ -130,7 +158,7 @@ export function defaultProfile(model = 'ct') {
         version: 3,
         brightness: 0.8,
         page: 0,
-        pages: [fullPage('Page 1')],
+        pages: [fullPage('Page 1', model)],
         controls: Object.fromEntries(controlsFor(model).filter(c => !isPaged(c.id)).map(c => [c.id, { current: 0, states: [defaultState(c)] }])),
     }
 }
@@ -141,7 +169,7 @@ export function upgradeProfile(saved, model = 'ct') {
     saved.controls ??= {}
     if (!saved.pages?.length) {
         // Version 1 kept the touch keys with the other controls: they become page 1
-        const page = fullPage('Page 1')
+        const page = fullPage('Page 1', model)
         for (const id of PAGED_IDS) if (saved.controls[id]?.states?.length) page.keys[id] = saved.controls[id]
         saved.pages = [page]
     }

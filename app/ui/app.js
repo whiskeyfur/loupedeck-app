@@ -2,7 +2,7 @@
 import { resolveKey, parentChoices, defaultState } from '../controls.js'
 import { ELITE_BINDINGS, BINDING_BY_ID } from '../elite-bindings.js'
 import { layoutFor, ROUND_LABELS } from './layout.js'
-import { MODEL_INFO } from '../controls.js'
+import { MODEL_INFO, GRID_MAX } from '../controls.js'
 
 const api = window.api
 
@@ -142,6 +142,26 @@ function ask(message, yes = 'OK') {
         window.addEventListener('keydown', onKey, true)
         document.body.append(overlay)
         overlay.querySelector('.primary').focus()
+    })
+}
+
+// Ask for a button grid's size: resolves to [cols, rows] or null
+function askGrid() {
+    return new Promise(resolve => {
+        const cols = h('input', { type: 'number', min: 1, max: GRID_MAX.cols, value: 8 })
+        const rows = h('input', { type: 'number', min: 1, max: GRID_MAX.rows, value: 4 })
+        const close = ok => { overlay.remove(); resolve(ok ? [Number(cols.value), Number(rows.value)] : null) }
+        const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close(false) } },
+            h('div', { class: 'dialog' }, h('p', {}, 'How big a grid of buttons?'),
+                h('div', { class: 'row' }, cols, 'across by', rows, 'down'),
+                h('p', { class: 'hint' }, `Up to ${GRID_MAX.cols} × ${GRID_MAX.rows}.`),
+                h('div', { class: 'row', style: 'justify-content:flex-end' },
+                    h('button', { onclick: () => close(false) }, 'Cancel'),
+                    h('button', { class: 'primary', onclick: () => close(true) }, 'Create'))))
+        overlay.addEventListener('keydown', e => { if (e.key === 'Enter') close(true); if (e.key === 'Escape') close(false) })
+        document.body.append(overlay)
+        cols.focus()
+        cols.select()
     })
 }
 
@@ -760,10 +780,18 @@ function renderDeviceTabs() {
         return tab
     })
     const add = h('button', { class: 'devtab add', title: 'Add an on-screen device for testing' }, '+ Virtual')
-    add.addEventListener('click', () => popup(add, Object.entries(MODEL_NAMES).map(([model, name]) => [`Virtual ${name}`, async () => {
-        const id = await api.addVirtual(model)
-        if (id) loadDevice(id)
-    }])))
+    add.addEventListener('click', () => popup(add, [
+        ...Object.entries(MODEL_NAMES).map(([model, name]) => [`Virtual ${name}`, async () => {
+            const id = await api.addVirtual(model)
+            if (id) loadDevice(id)
+        }]),
+        ['Virtual button grid…', async () => {
+            const size = await askGrid()
+            if (!size) return
+            const id = await api.addVirtual({ grid: size })
+            if (id) loadDevice(id)
+        }],
+    ]))
     bar.replaceChildren(...tabs, add)
 }
 

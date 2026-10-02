@@ -7,6 +7,7 @@ import { Controller } from './controller.js'
 import { VirtualDevice } from './virtual-device.js'
 import { listDevices, MODELS } from '../src/device.js'
 import { layoutFor } from './ui/layout.js'
+import { modelInfo, gridModel } from './controls.js'
 import { normalizeImage } from './render.js'
 import { getEliteBindings } from './elite.js'
 import { CONTEXTS, EliteStatus } from './elite-status.js'
@@ -67,7 +68,7 @@ async function loadRegistry() {
 }
 
 function nextName(model, virtual) {
-    const base = `${virtual ? 'Virtual ' : ''}${MODELS[model].name} #`
+    const base = `${virtual ? 'Virtual ' : ''}${modelInfo(model).name} #`
     let n = 1
     while (registry.some(e => e.name === `${base}${n}`)) n++
     return `${base}${n}`
@@ -139,9 +140,11 @@ ipcMain.handle('device:rename', async (_e, id, name) => {
     await saveRegistry()
     broadcastDevices()
 })
+// model: a hardware model id, or { grid: [cols, rows] } for a button grid
 ipcMain.handle('device:addVirtual', async (_e, model) => {
-    if (!MODELS[model]) return null
-    const id = `v${model}-${Date.now().toString(36)}`
+    if (model?.grid) model = gridModel(...model.grid)
+    else if (!MODELS[model]) return null
+    const id = `v${model.replace(/\W/g, '')}-${Date.now().toString(36)}`
     const entry = { id, model, name: nextName(model, true), serial: null, virtual: true, profile: `profile-${id}.json` }
     registry.push(entry)
     await saveRegistry()

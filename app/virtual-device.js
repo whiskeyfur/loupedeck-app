@@ -6,7 +6,7 @@
 // turns and touches come back from the window as input events.
 import { EventEmitter } from 'node:events'
 import { createCanvas } from 'canvas'
-import { MODEL_INFO } from './controls.js'
+import { modelInfo } from './controls.js'
 
 // Where each display's (0, 0) sits on the touch screen, and its size. Models
 // with side strips address the screen as left/center/right like the library
@@ -24,7 +24,7 @@ export class VirtualDevice extends EventEmitter {
         this.model = model
         this.type = `${name} (virtual)`
         this.send = send
-        this.info = MODEL_INFO[model]
+        this.info = modelInfo(model)
         this.displays = displays(this.info)
         this.screen = createCanvas(...this.info.screen)
         this.screen.getContext('2d').fillRect(0, 0, ...this.info.screen)

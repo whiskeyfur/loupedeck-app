@@ -1,7 +1,7 @@
 // Where every control sits on each device picture (640px wide, proportions
 // traced from the real hardware). Shared by the editor and the virtual
 // device windows.
-import { MODEL_INFO } from '../controls.js'
+import { modelInfo } from '../controls.js'
 
 export const ROUND_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8']
 const SQUARES = { home: [0, 0], enter: [1, 0], undo: [0, 1], save: [1, 1], keyboard: [0, 2], fnL: [1, 2], a: [0, 0], b: [1, 0], c: [0, 1], d: [1, 1], fnR: [0, 2], e: [1, 2] }
@@ -14,9 +14,11 @@ const cache = {}
 //   strips: { knobId: { x, y, w, h } } }
 export function layoutFor(model) {
     if (cache[model]) return cache[model]
-    const m = MODEL_INFO[model] ?? MODEL_INFO.ct
-    const scale = SCREEN_W / m.screen[0]
-    const screen = { x: SCREEN_X, y: SCREEN_Y, w: SCREEN_W, h: m.screen[1] * scale }
+    const m = modelInfo(model)
+    // Button grids use most of the picture's width
+    const sx = m.grid ? 20 : SCREEN_X, sw = m.grid ? 600 : SCREEN_W
+    const scale = sw / m.screen[0]
+    const screen = { x: sx, y: SCREEN_Y, w: sw, h: m.screen[1] * scale }
     const pos = {}, strips = {}
     const ks = m.keySize * scale
     for (let i = 0; i < m.keys; i++) pos[`key${i}`] = { x: screen.x + m.keyX * scale + (i % m.cols) * ks, y: screen.y + Math.floor(i / m.cols) * ks, w: ks, h: ks }
