@@ -43,6 +43,13 @@ contextBridge.exposeInMainWorld('api', {
     exportProfile: () => call('profile:export'),
     allPages: () => ipcRenderer.invoke('pages:all'),
     eliteBindings: () => ipcRenderer.invoke('elite:bindings'),
+    modulesInfo: () => ipcRenderer.invoke('modules:info'),
+    setModule: (id, on) => ipcRenderer.invoke('modules:set', id, on),
+    setGame: choice => ipcRenderer.invoke('game:set', choice),
+    eveSetup: () => ipcRenderer.invoke('eve:setup'),
+    eveConf: patch => ipcRenderer.invoke('eve:conf', patch),
+    eveLogin: () => ipcRenderer.invoke('eve:login'),
+    eveLogout: () => ipcRenderer.invoke('eve:logout'),
     pickImage: () => ipcRenderer.invoke('image:pick'),
     on: (channel, fn) => ipcRenderer.on(channel, (_e, data) => fn(data)),
 })

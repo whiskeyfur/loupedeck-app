@@ -1,0 +1,120 @@
+// The Elite Dangerous module: everything that knows about Elite. The core app
+// talks to it only through this interface (see modules/index.js):
+//   events   'triggers' { ids, initial, data }  for game triggers
+//            'contexts' ids                     where the player is (auto pages)
+//            'state'                            game state changed (lamps, apps)
+//            'apps'                             app data changed
+//            'toast' { text, sub, level }       an on-screen alert
+//            'boarding' vehicle                 got into ship / SRV / fighter / on foot
+//   catalogs contextList, triggerCatalogue(), bindings, values, actionTypes
+//   queries  bindingState(id), valueOf(id), runAction(controller, action)
+//   extras   playBoot(controller, vehicle), shared (for its apps), keybinds()
+import { EventEmitter } from 'node:events'
+import { EliteStatus, CONTEXTS } from './elite-status.js'
+import { triggerCatalogue } from './elite-events.js'
+import { ELITE_BINDINGS, BINDING_BY_ID, bindingState } from './elite-bindings.js'
+import { getEliteBindings } from './elite.js'
+import { GameState } from './game-state.js'
+import { MarketData } from './market.js'
+import { Uploaders } from './uploaders.js'
+import { toastFor, FLAG_TOASTS } from './alerts.js'
+import { playBoot } from './boot.js'
+import { ELITE_APPS } from './apps.js'
+import { registerApps } from '../../microapps.js'
+
+registerApps('elite', ELITE_APPS)
+
+const VALUES = [['fuel', 'Fuel %'], ['fuelTons', 'Fuel (t)'], ['hull', 'Hull %'], ['cargo', 'Cargo %'], ['cargoTons', 'Cargo (t)'], ['jumps', 'Jumps left'], ['credits', 'Credits'], ['missions', 'Active missions'], ['system', 'System'], ['station', 'Station'], ['legal', 'Legal state']]
+const TEXT_VALUES = ['system', 'station', 'legal']
+
+export class EliteModule extends EventEmitter {
+    id = 'elite'
+    name = 'Elite Dangerous'
+    process = /EliteDangerous64\.exe/
+    contextList = CONTEXTS.map(({ id, label }) => ({ id, label }))
+    bindings = ELITE_BINDINGS.map(b => ({ ...b, module: 'elite' }))
+    values = VALUES.map(([id, label]) => ({ id, label, text: TEXT_VALUES.includes(id) }))
+    actionTypes = { elite: 'Elite Dangerous' }
+    hasBoot = true
+
+    constructor({ settings, log }) {
+        super()
+        this.settings = settings
+        this.log = log
+        this.status = new EliteStatus()
+        this.game = new GameState(this.status)
+        this.market = new MarketData(this.status)
+        this.shared = { market: this.market, game: this.game, settings }
+        this.status.on('triggers', t => {
+            this.emit('triggers', t)
+            if (!t.initial) for (const id of t.ids) if (FLAG_TOASTS[id]) this.emit('toast', FLAG_TOASTS[id])
+        })
+        this.status.on('status', () => this.emit('state'))
+        this.status.on('contexts', contexts => {
+            this.emit('contexts', contexts)
+            // Boarding a vehicle (not at startup, taxis or the menu)
+            const vehicle = ['srv', 'fighter', 'foot', 'ship'].find(v => contexts.includes(v)) ?? null
+            const before = this.vehicle
+            this.vehicle = vehicle
+            if (before !== undefined && vehicle && vehicle !== before) this.emit('boarding', vehicle)
+        })
+        this.game.on('update', () => { this.emit('state'); this.emit('apps') })
+        this.game.on('event', e => { const t = toastFor(e, this.game); if (t) this.emit('toast', t) })
+        this.market.on('update', () => this.emit('apps'))
+        this.market.on('error', msg => log(msg))
+    }
+
+    async start() {
+        this.status.start()
+        this.market.start()
+        await this.game.start()
+        this.uploaders = new Uploaders({ game: this.game, settings: this.settings, log: this.log })
+    }
+
+    stop() {
+        this.status.stop()
+        this.market.stop()
+        this.game.stop()
+        this.uploaders?.stop()
+    }
+
+    get contexts() { return this.status.contexts }
+    triggerCatalogue() { return triggerCatalogue() }
+    keybinds() { return getEliteBindings() }
+    uploadStatus() { return this.uploaders?.status ?? {} }
+    materials() { return Object.values(this.game.materials).sort((a, b) => a.label.localeCompare(b.label)) }
+
+    hasBinding(id) { return Boolean(BINDING_BY_ID[id]) }
+    bindingState(id) { return bindingState(id, this.status.status, this.game) }
+
+    hasValue(id) { return VALUES.some(([v]) => v === id) }
+    valueOf(what) {
+        const g = this.game
+        switch (what) {
+        case 'fuel': return g.fuelPercent()
+        case 'fuelTons': return g.fuel?.FuelMain ?? null
+        case 'hull': return g.hullPercent()
+        case 'cargo': return g.cargoPercent()
+        case 'cargoTons': return g.cargoCount
+        case 'jumps': return g.route.length
+        case 'credits': return g.status?.Balance ?? g.credits
+        case 'missions': return Object.keys(g.missions).length
+        case 'system': return g.system
+        case 'station': return g.station?.name ?? null
+        case 'legal': return g.legal
+        }
+        return null
+    }
+
+    // The "Elite Dangerous" action: press whatever key the game has bound
+    async runAction(controller, a) {
+        const { actions } = await getEliteBindings()
+        const bound = actions[a.action]
+        if (!bound) throw new Error(`Elite action "${a.action}" not found in your bindings`)
+        if (!bound.combo) throw new Error(`Elite action "${bound.name}" has no keyboard key bound in the game`)
+        const err = await controller.keyboard.send({ keys: bound.combo, mode: a.mode, hold: Number(a.hold) || 60 })
+        if (err) throw new Error(`Elite "${bound.name}" (${bound.combo}): ${err}`)
+    }
+
+    playBoot(controller, vehicle) { return playBoot(controller, vehicle) }
+}

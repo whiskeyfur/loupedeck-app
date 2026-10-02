@@ -418,7 +418,7 @@ export async function playBoot(controller, vehicle) {
     // Keys on the page showing now, and how they'll look when it's done
     const keyControls = controller.controls.filter(c => c.kind === 'key' && c.display)
     const finals = {}
-    const { renderState } = await import('./render.js')
+    const { renderState } = await import('../../render.js')
     for (const c of keyControls) finals[c.index ?? Number(c.id.slice(3))] = await renderState(controller.currentState(c.id), c.display.w, c.display.h)
     const keys = new KeyDecrypt(keyControls.map(c => ({ index: c.index ?? Number(c.id.slice(3)), size: c.display.w })), i => finals[i])
     const drawKeys = async updates => {

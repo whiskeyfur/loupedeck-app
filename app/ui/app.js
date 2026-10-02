@@ -1,22 +1,39 @@
 // Editor UI: draws the CT, and edits each control's states and actions.
-import { resolveKey, parentChoices, defaultState } from '../controls.js'
-import { ELITE_BINDINGS, BINDING_BY_ID } from '../elite-bindings.js'
+import { resolveKey, parentChoices, defaultState, pageModule } from '../controls.js'
 import { layoutFor, ROUND_LABELS } from './layout.js'
 import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo } from '../controls.js'
-import { JOURNAL_FIELDS } from '../journal-fields.js'
+import { JOURNAL_FIELDS } from '../modules/elite/journal-fields.js'
 
 const api = window.api
 
 const SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕']
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
-const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', app: 'Switch app', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
+const CORE_ACTIONS = { key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', app: 'Switch app', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
 
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
 let elite = { source: '', actions: {} }
-let eliteContexts = [], currentContexts = [], autoOpen = false
+let autoOpen = false
 let triggers = [], triggerById = {}, recentEvents = []
-const RULES = '__rules', APPS = '__apps'
+// The game modules (from main): which are on, the active game, and what each
+// offers (situations, triggers, lamp bindings, values, action types)
+let mods = { active: 'none', choice: 'auto', modules: [], contexts: {}, current: {}, triggers: [], bindings: [], values: [], actionTypes: {} }
+let BINDINGS = [], BINDING_BY_ID = {}, ACTION_TYPES = { ...CORE_ACTIONS }
+const RULES = '__rules', APPS = '__apps', MODULES = '__modules'
+const moduleName = id => id === 'none' ? 'No game' : (mods.modules.find(m => m.id === id)?.name ?? id)
+// The game of the page showing: its tabs, auto-page situations
+const pageGame = () => pageModule(profile.pages[profile.page])
+const gameContexts = game => mods.contexts[game] ?? []
+const nowContexts = game => mods.current[game] ?? []
+
+function setModules(info) {
+    mods = { ...mods, ...info }
+    BINDINGS = mods.bindings
+    BINDING_BY_ID = Object.fromEntries(BINDINGS.map(b => [b.id, b]))
+    ACTION_TYPES = { ...mods.actionTypes, ...CORE_ACTIONS }
+    triggers = mods.triggers
+    triggerById = Object.fromEntries(triggers.map(t => [t.id, t]))
+}
 let appFrames = {} // surface -> data URL of the app running there
 const knobRotation = {}
 
@@ -181,12 +198,16 @@ function askGrid() {
 function renderTabs() {
     const bar = document.getElementById('pages')
     bar.innerHTML = ''
+    const game = pageGame()
+    const gamePages = profile.pages.filter(p => pageModule(p) === game).length
+    bar.append(h('span', { class: 'game-tag', title: 'These are the pages for this game. Pick the game at the top (Auto follows the running game).' }, moduleName(game)))
     profile.pages.forEach((pg, i) => {
+        if (pageModule(pg) !== game) return
         const parent = profile.pages.find(p => p.id === pg.parent)
         const tab = h('button', { class: `tab${i === profile.page ? ' active' : ''}`, title: `${parent ? `Inherits from ${parent.name} · ` : ''}Click to show · double-click to rename · right-click to delete`, onclick: () => i !== profile.page && api.setPage(i) }, parent ? `↳ ${pg.name || `Page ${i + 1}`}` : (pg.name || `Page ${i + 1}`))
         tab.addEventListener('contextmenu', e => {
             e.preventDefault()
-            if (profile.pages.length < 2) return log("Can't delete the only page")
+            if (gamePages < 2) return log(`Can't delete the only ${moduleName(game)} page`)
             // Defer past the right-click so no native menu or grab is still active
             setTimeout(async () => { if (await ask(`Delete "${pg.name || `Page ${i + 1}`}" and its key settings?`, 'Delete')) api.deletePage(i) }, 0)
         })
@@ -205,7 +226,7 @@ function renderTabs() {
         h('button', { class: 'tab-btn', title: 'Add a page of blank keys', onclick: () => api.addPage('empty') }, '+ Page'),
         h('button', { class: 'tab-btn', title: 'Add a page that inherits this page\'s keys until you change them', onclick: () => api.addPage('child') }, '+ Child page'),
         h('button', { class: 'tab-btn', title: 'Add a copy of this page', onclick: () => api.addPage('copy') }, 'Duplicate'),
-        profile.pages.length > 1 && h('button', { class: 'tab-btn danger', title: 'Delete this page', onclick: () => {
+        gamePages > 1 && h('button', { class: 'tab-btn danger', title: 'Delete this page', onclick: () => {
             const index = profile.page
             ask(`Delete "${profile.pages[index].name}" and its key settings?`, 'Delete').then(ok => ok && api.deletePage(index))
         } }, 'Delete page'),
@@ -220,38 +241,49 @@ function renderAuto() {
     box.innerHTML = ''
     const pg = profile.pages[profile.page]
     const mine = pg.auto ?? []
-    const label = id => eliteContexts.find(c => c.id === id)?.label ?? id
+    const game = pageModule(pg)
+    const contexts = gameContexts(game), current = nowContexts(game)
+    const label = id => contexts.find(c => c.id === id)?.label ?? id
     const parentSel = h('select', { onchange: e => api.setPageParent(profile.page, e.target.value) },
         h('option', { value: '', selected: !pg.parent }, 'None (blank keys)'),
         parentChoices(profile, profile.page).filter(i => i !== profile.page).map(i => h('option', { value: profile.pages[i].id, selected: pg.parent === profile.pages[i].id }, pageName(i))))
     const own = Object.keys(pg.keys ?? {}).filter(k => pg.keys[k]?.states?.length).length
     box.append(h('div', { class: 'auto-summary' }, h('span', {}, 'Parent page'), parentSel,
         h('span', {}, pg.parent ? `${own} of 12 keys set on this page; the rest show the parent's, shadowed.` : '')))
+    if (!contexts.length) return
     box.append(h('div', { class: 'auto-summary' },
-        h('span', {}, mine.length ? `Shows automatically in Elite when: ${mine.map(label).join(', ')}` : 'Not shown automatically'),
+        h('span', {}, mine.length ? `Shows automatically in ${moduleName(game)} when: ${mine.map(label).join(', ')}` : 'Not shown automatically'),
         h('button', { class: 'tab-btn', onclick: () => { autoOpen = !autoOpen; renderAuto() } }, autoOpen ? 'Done' : 'Edit…')))
     if (!autoOpen) return
     const grid = h('div', { class: 'auto-grid' })
-    for (const ctx of eliteContexts) {
-        const owner = profile.pages.findIndex((p, i) => i !== profile.page && p.auto?.includes(ctx.id))
+    for (const ctx of contexts) {
+        const owner = profile.pages.findIndex((p, i) => i !== profile.page && pageModule(p) === game && p.auto?.includes(ctx.id))
         const box2 = h('input', { type: 'checkbox' })
         box2.checked = mine.includes(ctx.id)
         box2.addEventListener('change', () => {
-            const next = eliteContexts.map(c => c.id).filter(id => id === ctx.id ? box2.checked : mine.includes(id))
+            const next = contexts.map(c => c.id).filter(id => id === ctx.id ? box2.checked : mine.includes(id))
             pg.auto = next
             api.setPageAuto(profile.page, next)
         })
-        grid.append(h('label', { class: `inline${currentContexts.includes(ctx.id) ? ' now' : ''}` }, box2, ctx.label,
+        grid.append(h('label', { class: `inline${current.includes(ctx.id) ? ' now' : ''}` }, box2, ctx.label,
             owner >= 0 && h('span', { class: 'hint' }, `(also ${profile.pages[owner].name})`)))
     }
     box.append(grid, h('p', { class: 'hint' }, 'When several match, the most specific wins (the list runs from most to least specific). Highlighted = where you are now. Pages only switch when your situation changes, so you can still flip pages by hand.'))
 }
 
-function showElite() {
-    const pill = document.getElementById('elite-status')
-    const first = eliteContexts.find(c => c.id === currentContexts[0])
-    pill.textContent = `Elite: ${first ? first.label : 'no status yet'}`
-    pill.title = currentContexts.map(id => eliteContexts.find(c => c.id === id)?.label ?? id).join(' · ')
+// Header: the game picker and where the active game says you are
+function showGame() {
+    const pick = document.getElementById('game-pick')
+    const running = mods.modules.filter(m => m.running).map(m => m.name)
+    pick.replaceChildren(
+        h('option', { value: 'auto', selected: mods.choice === 'auto' }, `Auto${mods.choice === 'auto' ? ` (${moduleName(mods.active)})` : ''}`),
+        h('option', { value: 'none', selected: mods.choice === 'none' }, 'No game'),
+        ...mods.modules.filter(m => m.enabled).map(m => h('option', { value: m.id, selected: mods.choice === m.id }, m.name)))
+    const pill = document.getElementById('game-status')
+    const game = mods.active, contexts = gameContexts(game), current = nowContexts(game)
+    const first = contexts.find(c => c.id === current[0])
+    pill.textContent = game === 'none' ? (running.length ? `${running.join(', ')} running` : 'No game running') : `${moduleName(game)}: ${first ? first.label : 'no status yet'}`
+    pill.title = current.map(id => contexts.find(c => c.id === id)?.label ?? id).join(' · ')
 }
 
 // ---------- inspector ----------
@@ -263,7 +295,7 @@ async function refreshElite() {
 async function select(id) {
     await refreshElite()
     selected = id
-    if (id === RULES || id === APPS) { renderInspector(); updateDevice(); return }
+    if (id === RULES || id === APPS || id === MODULES) { renderInspector(); updateDevice(); return }
     editing = data(id).current
     renderInspector()
     updateDevice()
@@ -292,6 +324,7 @@ function renderInspector() {
     if (!selected) return
     if (selected === RULES) return renderRules(box)
     if (selected === APPS) return renderApps(box)
+    if (selected === MODULES) return renderModules(box)
     const c = byId[selected], ctl = data(selected)
     if (inherited(selected)) {
         const owner = ownerOf(selected)
@@ -322,17 +355,18 @@ function renderInspector() {
                 cal && h('button', { onclick: () => api.resetCalibration() }, 'Reset')))
     }
 
-    // Elite game state this control follows
-    box.append(h('h3', {}, 'Elite state'))
+    // Game state this control follows
+    box.append(h('h3', {}, 'Game state'))
     const eb = ctl.binding && BINDING_BY_ID[ctl.binding]
     const bindSel = h('select', { class: 'elite', onchange: e => bindElite(c, ctl, e.target.value, bindSel) },
         h('option', { value: '', selected: !eb }, 'None: states change only by actions'),
-        Object.entries(Object.groupBy(ELITE_BINDINGS, b => b.group)).map(([g, list]) => h('optgroup', { label: g },
-            list.map(b => h('option', { value: b.id, selected: ctl.binding === b.id }, `${b.label}: ${b.states.join(' / ')}`)))))
+        Object.entries(Object.groupBy(BINDINGS, b => b.group)).map(([g, list]) => h('optgroup', { label: g },
+            list.map(b => h('option', { value: b.id, selected: ctl.binding === b.id }, `${b.label}: ${b.states.join(' / ')}`)))),
+        ctl.binding && !BINDING_BY_ID[ctl.binding] && h('option', { value: ctl.binding, selected: true }, `${ctl.binding} (its game module is off)`))
     box.append(h('div', { class: 'row' }, bindSel))
     if (eb) {
         const act = eb.action && elite.actions[eb.action]
-        box.append(h('p', { class: 'hint' }, `Follows the game: switches between ${eb.states[0]} and ${eb.states[1]} as ${eb.label.toLowerCase()} changes in Elite. `,
+        box.append(h('p', { class: 'hint' }, `Follows the game: switches between ${eb.states[0]} and ${eb.states[1]} as ${eb.label.toLowerCase()} changes in ${moduleName(eb.module)}. `,
             eb.action ? `Press sends ${act?.name ?? eb.action}${act?.label ? ` [${act.label}]` : ''}.` : 'Display only; add an action to make it do something.'))
     }
 
@@ -483,6 +517,48 @@ function showAppFrames() {
     if (lcdImg && appFrames.lcd) lcdImg.src = appFrames.lcd
 }
 
+// ---------- game modules ----------
+
+async function renderModules(box) {
+    box.append(h('h2', {}, 'Games'),
+        h('div', { class: 'sub' }, 'Each game\'s integration is a module you can switch off. Pages belong to a game: devices show the pages of the game picked at the top (Auto follows whichever game is running, and falls back to "No game").'))
+    for (const m of mods.modules) {
+        const on = h('input', { type: 'checkbox' })
+        on.checked = m.enabled
+        on.addEventListener('change', () => api.setModule(m.id, on.checked))
+        box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
+            h('span', { class: `hint ${m.running ? 'ok' : ''}` }, !m.enabled ? 'off: no lamps, triggers, apps or actions from it' : m.running ? 'running now' : 'not running')))
+    }
+    if (!mods.modules.find(m => m.id === 'eve')?.enabled) return
+    const eve = await api.eveSetup()
+    if (selected !== MODULES) return
+    box.append(h('h3', {}, 'EVE Online'))
+    box.append(h('p', { class: 'hint' }, eve.logDir ? `Reading game logs from ${eve.logDir}` : 'EVE\'s log folder wasn\'t found yet (it appears after you first play). Looked in Documents/EVE/logs under the Steam Proton prefix, ~/Games/eve-online and ~/.wine.'))
+    const logDir = h('input', { type: 'text', value: (await api.getSettings()).eve?.logDir ?? '', placeholder: 'Log folder (optional; the folder holding Gamelogs and Chatlogs)', style: 'width:100%' })
+    logDir.addEventListener('change', async () => { await api.eveConf({ logDir: logDir.value.trim() || null }); renderInspector() })
+    box.append(h('div', { class: 'row' }, logDir))
+    box.append(h('p', { class: 'hint' }, 'Logs give the system you\'re in (Local chat), combat hits and mining. Logging in with EVE adds docked or in space, your ship, wallet and skill queue.'))
+    if (eve.character) {
+        box.append(h('div', { class: 'row' }, h('span', {}, `Logged in as ${eve.character}`), h('button', { onclick: async () => { await api.eveLogout(); renderInspector() } }, 'Log out')))
+    } else {
+        const clientId = h('input', { type: 'text', value: eve.clientId, placeholder: 'Client ID of your EVE application', style: 'flex:1' })
+        clientId.addEventListener('change', () => api.eveConf({ clientId: clientId.value.trim() }))
+        const login = h('button', { class: 'primary', onclick: async () => {
+            await api.eveConf({ clientId: clientId.value.trim() })
+            login.disabled = true
+            login.textContent = 'Waiting for the browser…'
+            const res = await api.eveLogin()
+            if (!res.ok) log(`EVE login: ${res.error}`)
+            renderInspector()
+        } }, 'Log in with EVE')
+        box.append(h('div', { class: 'row' }, clientId, login),
+            h('p', { class: 'hint' }, 'One-time setup: at developers.eveonline.com create an application with "Authentication & API Access", callback URL http://localhost:7482/callback, and the location, ship, wallet and skill queue scopes. Paste its Client ID here (no secret is needed).'))
+    }
+    const watch = h('input', { type: 'text', value: eve.watch.join(', '), style: 'width:100%' })
+    watch.addEventListener('change', () => api.eveConf({ watch: watch.value.split(',').map(x => x.trim()).filter(Boolean) }))
+    box.append(h('h3', {}, 'Jita prices app'), h('div', { class: 'row' }, watch), h('p', { class: 'hint' }, 'Item names to show, separated by commas (exact names as in game).'))
+}
+
 // ---------- game triggers ----------
 
 function matchTriggers(query) {
@@ -513,7 +589,7 @@ function addRule(trigger = '') {
 function renderRules(box) {
     profile.rules ??= []
     box.append(h('h2', {}, 'Game triggers'),
-        h('div', { class: 'sub' }, 'When something happens in Elite, run actions: switch page, change a key\'s state, send keys… Covers every Status.json flag, screen and legal state, the situations used by auto pages, and every Player Journal event.'))
+        h('div', { class: 'sub' }, `When something happens in a game, run actions: switch page, change a key's state, send keys…${mods.modules.some(m => m.id === 'elite' && m.enabled) ? ' Elite: every Status.json flag, screen and legal state, the auto-page situations and every Player Journal event.' : ''}${mods.modules.some(m => m.id === 'eve' && m.enabled) ? ' EVE: system changes and security, combat, mining, notifications, docking and ship changes.' : ''}`))
     box.append(h('h3', {}, 'Recent game events', h('span', { class: 'spacer' }), h('span', { class: 'hint', style: 'text-transform:none;letter-spacing:0' }, 'click one to make a trigger')))
     box.append(h('div', { class: 'feed', id: 'event-feed' }))
     renderFeed()
@@ -669,9 +745,9 @@ function newAction(type) {
     if (type === 'elite') return { type, action: '', mode: 'tap', hold: 60 }
     if (type === 'key') return { type, keys: '', mode: 'tap', hold: 60 }
     if (type === 'command') return { type, command: '' }
-    if (type === 'if') return { type, state: 'masslock', value: 1, actions: [] }
+    if (type === 'if') return { type, state: BINDINGS[0]?.id ?? '', value: 1, actions: [] }
     if (type === 'app') return { type, surface: '', app: 'next', device: '' }
-    if (type === 'ifvalue') return { type, what: 'fuel', op: '<', value: 25, actions: [] }
+    if (type === 'ifvalue') return { type, what: mods.values.find(v => !v.text)?.id ?? '', op: '<', value: 25, actions: [] }
     if (type === 'stop') return { type }
     if (type === 'delay') return { type, ms: 1000 }
     if (type === 'page') return { type, op: 'next', index: 0 }
@@ -729,12 +805,13 @@ function actionRow(a, list, i) {
             remove)
     }
     if (a.type === 'ifvalue') {
-        const whats = [['fuel', 'Fuel %'], ['fuelTons', 'Fuel (t)'], ['hull', 'Hull %'], ['cargo', 'Cargo %'], ['cargoTons', 'Cargo (t)'], ['jumps', 'Jumps left'], ['credits', 'Credits'], ['missions', 'Active missions'], ['system', 'System'], ['station', 'Station'], ['legal', 'Legal state']]
-        const textual = ['system', 'station', 'legal'].includes(a.what)
+        const textual = Boolean(mods.values.find(v => v.id === a.what)?.text)
         const ops = textual ? [['=', 'is'], ['!=', 'is not'], ['contains', 'contains']] : [['<', '<'], ['<=', '≤'], ['>', '>'], ['>=', '≥'], ['=', '='], ['!=', '≠']]
         const nested = (a.actions ??= [])
         return h('div', { class: 'action if-block' }, h('strong', { style: 'font-size:12px;width:92px' }, 'If'),
-            h('select', { onchange: e => { a.what = e.target.value; if (['system', 'station', 'legal'].includes(a.what)) { a.op = '='; a.value = '' } save(true) } }, whats.map(([v, t]) => h('option', { value: v, selected: a.what === v }, t))),
+            h('select', { onchange: e => { a.what = e.target.value; if (mods.values.find(v => v.id === a.what)?.text) { a.op = '='; a.value = '' } save(true) } },
+                Object.entries(Object.groupBy(mods.values, v => v.group)).map(([g, list]) => h('optgroup', { label: g }, list.map(v => h('option', { value: v.id, selected: a.what === v.id }, v.label)))),
+                !mods.values.some(v => v.id === a.what) && h('option', { value: a.what, selected: true }, `${a.what} (its game module is off)`)),
             h('select', { onchange: set('op') }, ops.map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
             h('input', { type: textual ? 'text' : 'number', value: a.value ?? '', style: textual ? '' : 'width:90px', placeholder: textual ? (a.what === 'legal' ? 'Clean, Wanted…' : 'name') : '', oninput: e => { a.value = textual ? e.target.value : Number(e.target.value); save() } }),
             remove,
@@ -746,7 +823,7 @@ function actionRow(a, list, i) {
     if (a.type === 'if') {
         const b = BINDING_BY_ID[a.state]
         const stateSel = h('select', { onchange: e => { a.state = e.target.value; a.value = Math.min(Number(a.value) || 0, 1); save(true) } },
-            Object.entries(Object.groupBy(ELITE_BINDINGS, x => x.group)).map(([g, list]) => h('optgroup', { label: g },
+            Object.entries(Object.groupBy(BINDINGS, x => x.group)).map(([g, list]) => h('optgroup', { label: g },
                 list.map(x => h('option', { value: x.id, selected: a.state === x.id }, x.label)))))
         const valueSel = h('select', { onchange: set('value', Number) }, (b?.states ?? ['Off', 'On']).map((n, k) => h('option', { value: k, selected: Number(a.value) === k }, n)))
         const nested = (a.actions ??= [])
@@ -938,10 +1015,7 @@ async function loadDevice(dev, selectId) {
     byId = Object.fromEntries(controls.map(c => [c.id, c]))
     profile = init.profile
     previews = init.previews
-    eliteContexts = init.eliteContexts
-    currentContexts = init.currentContexts
-    triggers = init.triggers
-    triggerById = Object.fromEntries(triggers.map(t => [t.id, t]))
+    setModules(init.modules)
     setDeviceList(init.devices)
     currentModel = init.model
     await refreshAllPages()
@@ -956,7 +1030,7 @@ async function loadDevice(dev, selectId) {
     document.getElementById('ct').dataset.model = currentModel
     buildDevice()
     renderTabs()
-    showElite()
+    showGame()
     showStatus(init.status)
     renderDeviceTabs()
     document.getElementById('autopages').checked = profile.autoPages !== false
@@ -979,6 +1053,8 @@ new ResizeObserver(fitDevice).observe(document.getElementById('page-auto'))
 
 document.getElementById('rules-btn').addEventListener('click', () => select(RULES))
 document.getElementById('apps-btn').addEventListener('click', () => select(APPS))
+document.getElementById('modules-btn').addEventListener('click', () => select(MODULES))
+document.getElementById('game-pick').addEventListener('change', e => api.setGame(e.target.value))
 api.on('appframe', d => {
     if (!mine(d)) return
     if (d.image) appFrames[d.surface] = d.image
@@ -1043,7 +1119,18 @@ api.on('gameevent', d => {
     recentEvents = recentEvents.slice(0, 12)
     renderFeed()
 })
-api.on('elite', d => { if (!mine(d)) return; currentContexts = d.contexts; showElite(); if (autoOpen) renderAuto() })
+api.on('game', d => {
+    if (!mine(d)) return
+    mods.current[d.module] = d.contexts
+    showGame()
+    if (autoOpen) renderAuto()
+})
+api.on('modules', info => {
+    setModules(info)
+    showGame()
+    renderTabs()
+    if (selected === MODULES || selected === RULES) renderInspector()
+})
 api.on('status', d => {
     deviceStatus[d.device] = d.connection
     renderDeviceTabs()

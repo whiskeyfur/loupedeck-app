@@ -6,15 +6,10 @@ import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { openDevice, listDevices, MODELS } from '../src/device.js'
-import { CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
+import { CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, fullPage, pageModule, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
-import { playBoot } from './boot.js'
-import { createApp, renderApp, renderToast, isLive, appList } from './microapps.js'
-import { toastFor, FLAG_TOASTS } from './alerts.js'
+import { createApp, renderApp, renderToast, isLive, appList, appModule } from './microapps.js'
 import { VirtualKeyboard } from './keyboard.js'
-import { getEliteBindings } from './elite.js'
-import { EliteStatus, CONTEXTS } from './elite-status.js'
-import { bindingState, BINDING_BY_ID } from './elite-bindings.js'
 
 const RETRY_MS = 3000
 
@@ -43,14 +38,18 @@ function filterMatches(filter, data) {
 const sleep = ms => new Promise(res => setTimeout(res, ms))
 
 export class Controller extends EventEmitter {
-    // One controller per device model. The virtual keyboard and the Elite
-    // status watcher are shared between devices; pass them in, or the
-    // controller makes and runs its own.
+    // One controller per device. The virtual keyboard and the game modules
+    // (modules/index.js) are shared between devices; pass the keyboard in, or
+    // the controller makes and runs its own.
+    //
+    // Pages belong to a game module ('none', 'elite', 'eve'): the device shows
+    // the pages of the active game, coming back to the page it last showed
+    // for that game.
     //
     // entry: this unit's registry record { id, name, serial, virtual }; with no
     // serial yet it takes the first unclaimed device of its model and learns it.
     // openVirtual(controller) opens an on-screen device for virtual entries.
-    constructor({ profilePath, model = 'ct', keyboard, elite, entry, openVirtual, market, game, settings }) {
+    constructor({ profilePath, model = 'ct', keyboard, entry, openVirtual, modules, settings }) {
         super()
         this.profilePath = profilePath
         this.model = model
@@ -67,26 +66,28 @@ export class Controller extends EventEmitter {
         this.keyboard = keyboard ?? new VirtualKeyboard()
         this.keyboard.on('status', () => this.emit('status', this.status()))
         this.touchKeys = new Map() // touch id -> key control id
-        this.elite = elite ?? new EliteStatus()
         this.apps = {} // surface -> running microapp
-        this.market = market
-        market?.on('update', () => this.scheduleApps())
-        this.game = game
+        this.modules = modules
+        this.game = modules.active
         this.settings = settings
-        game?.on('update', () => { this.syncBindings(this.elite.status); this.scheduleApps() })
-        game?.on('event', e => { const t = toastFor(e, game); if (t) this.toast(t) })
         this.toasts = []
-        this.elite.on('triggers', t => {
-            this.runRules(t)
-            if (!t.initial) for (const id of t.ids) if (FLAG_TOASTS[id]) this.toast(FLAG_TOASTS[id])
-        })
-        this.elite.on('status', status => this.syncBindings(status))
-        this.elite.on('contexts', contexts => {
-            this.emit('elite', { contexts })
-            this.scheduleApps()
-            this.autoPage(contexts)
-            this.boardingCheck(contexts)
-        })
+        // Listen to every module; undone in stop()
+        this.unlisten = []
+        const on = (emitter, ev, fn) => { emitter.on(ev, fn); this.unlisten.push(() => emitter.off(ev, fn)) }
+        for (const m of modules.list()) {
+            on(m, 'triggers', t => { if (modules.enabled(m.id)) this.runRules(t) })
+            on(m, 'state', () => this.syncBindings())
+            on(m, 'apps', () => this.scheduleApps())
+            on(m, 'toast', t => { if (m.id === this.game) this.toast(t) })
+            on(m, 'contexts', contexts => {
+                this.emit('game', { module: m.id, contexts })
+                this.scheduleApps()
+                if (m.id === this.game) this.autoPage(contexts)
+            })
+            on(m, 'boarding', vehicle => { if (m.id === this.game) this.boarded(vehicle) })
+        }
+        on(modules, 'active', id => this.setGame(id))
+        on(modules, 'changed', () => { this.startApps(); this.syncAll() })
         this.drawQueue = Promise.resolve()
     }
 
@@ -99,31 +100,28 @@ export class Controller extends EventEmitter {
         this.saveProfile()
         this.log(`Loaded a new profile for ${this.name} (previous one saved as ${path.basename(backup)})`)
         this.emit('reload', {})
+        await this.setGame(this.modules.active, true)
         if (this.device) await this.syncAll()
-        this.syncBindings(this.elite.status)
+        this.syncBindings()
     }
 
     async start() {
         this.profile = await this.loadProfile()
+        await this.setGame(this.modules.active, true)
         this.startApps()
         // Countdown apps (missions, carrier) redraw every few seconds
         this.liveTimer = setInterval(async () => {
             for (const [surface, app] of Object.entries(this.apps)) if (isLive(app)) { await app.update().catch(() => {}); this.drawApp(surface) }
         }, 5000)
-        if (this.ownsShared) {
-            this.keyboard.start()
-            this.elite.start()
-        }
+        if (this.ownsShared) this.keyboard.start()
         this.connectLoop()
     }
 
     async stop() {
         this.stopping = true
         clearInterval(this.liveTimer)
-        if (this.ownsShared) {
-            this.keyboard.stop()
-            this.elite.stop()
-        }
+        for (const off of this.unlisten) off()
+        if (this.ownsShared) this.keyboard.stop()
         await this.drawQueue.catch(() => {})
         await this.device?.close()
     }
@@ -179,7 +177,7 @@ export class Controller extends EventEmitter {
         if (data.binding) c.binding = data.binding
         else delete c.binding
         this.saveProfile()
-        if (c.binding) this.syncBindings(this.elite.status)
+        if (c.binding) this.syncBindings()
         if (isPaged(id) && page !== this.profile.page) return
         return this.refresh(id)
     }
@@ -202,16 +200,47 @@ export class Controller extends EventEmitter {
     // ---- pages ----
 
     pageInfo() {
-        return { page: this.profile.page, pages: this.profile.pages }
+        return { page: this.profile.page, pages: this.profile.pages, game: this.game }
     }
 
     async setPage(index) {
         const n = this.profile.pages.length
         this.profile.page = ((index % n) + n) % n
+        const pg = this.profile.pages[this.profile.page]
+        ;(this.profile.lastPage ??= {})[pageModule(pg)] = pg.id
         this.saveProfile()
         await this.pagesChanged()
         for (const id of this.pagedIds) this.pushToDevice(id)
         return this.drawQueue
+    }
+
+    // Next or previous page of the same game as the page showing
+    stepPage(delta) {
+        const game = pageModule(this.profile.pages[this.profile.page])
+        const same = this.profile.pages.map((p, i) => pageModule(p) === game ? i : -1).filter(i => i >= 0)
+        const at = same.indexOf(this.profile.page)
+        return this.setPage(same[(((at + delta) % same.length) + same.length) % same.length])
+    }
+
+    // The active game changed: show that game's pages, at the page last shown
+    // for it (a game with no pages yet gets a first page)
+    async setGame(game, quiet = false) {
+        if (!this.profile) return
+        this.game = game
+        const pages = this.profile.pages
+        const showing = pages[this.profile.page]
+        if (pageModule(showing) === game) return quiet ? undefined : this.pagesChanged()
+        let index = pages.findIndex(p => p.id === this.profile.lastPage?.[game] && pageModule(p) === game)
+        if (index < 0) index = pages.findIndex(p => pageModule(p) === game)
+        if (index < 0) {
+            pages.push({ ...fullPage('Page 1', this.model), module: game })
+            index = pages.length - 1
+        }
+        this.log(`${this.name}: ${this.modules.get(game)?.name ?? 'No game'} pages`)
+        if (quiet && !this.device) { this.profile.page = index; return this.saveProfile() }
+        await this.setPage(index)
+        const contexts = this.modules.get(game)?.contexts
+        if (contexts) await this.autoPage(contexts)
     }
 
     // mode: 'empty' (blank keys), 'copy' (same keys and parent), 'child' (inherits this page)
@@ -221,7 +250,9 @@ export class Controller extends EventEmitter {
         if (mode === 'copy' || mode === true) page = { ...structuredClone(current), id: newPage('').id }
         else if (mode === 'child') page = newPage('', current.id)
         else page = newPage('')
-        page.name = mode === 'child' ? `${current.name} › ${this.profile.pages.length + 1}` : `Page ${this.profile.pages.length + 1}`
+        page.module = pageModule(current)
+        const n = this.profile.pages.filter(p => pageModule(p) === page.module).length + 1
+        page.name = mode === 'child' ? `${current.name} › ${n}` : `Page ${n}`
         this.profile.pages.push(page)
         return this.setPage(this.profile.pages.length - 1)
     }
@@ -265,13 +296,17 @@ export class Controller extends EventEmitter {
     }
 
     deletePage(index) {
-        if (this.profile.pages.length < 2 || !this.profile.pages[index]) return
+        const doomed = this.profile.pages[index]
+        // Every game keeps at least one page
+        if (!doomed || this.profile.pages.filter(p => pageModule(p) === pageModule(doomed)).length < 2) return
         const [gone] = this.profile.pages.splice(index, 1)
         // Its children now inherit from its parent instead
         for (const p of this.profile.pages) if (p.parent === gone.id) p.parent = gone.parent
         // Stay on the same page when an earlier one is removed
-        const page = index < this.profile.page ? this.profile.page - 1 : this.profile.page
-        return this.setPage(Math.min(page, this.profile.pages.length - 1))
+        let page = index < this.profile.page ? this.profile.page - 1 : Math.min(this.profile.page, this.profile.pages.length - 1)
+        // Deleting the page showing: show another page of the same game
+        if (pageModule(this.profile.pages[page]) !== pageModule(gone)) page = this.profile.pages.findIndex(p => pageModule(p) === pageModule(gone))
+        return this.setPage(page)
     }
 
     // Show the page set for the most specific situation the game reports.
@@ -279,12 +314,13 @@ export class Controller extends EventEmitter {
     // until the next change.
     autoPage(contexts) {
         if (this.profile.autoPages === false) return
+        const m = this.modules.get(this.game)
         for (const ctx of contexts) {
-            const index = this.profile.pages.findIndex(p => p.auto?.includes(ctx))
+            const index = this.profile.pages.findIndex(p => pageModule(p) === this.game && p.auto?.includes(ctx))
             if (index < 0) continue
             if (index !== this.profile.page) {
-                const label = CONTEXTS.find(c => c.id === ctx)?.label ?? ctx
-                this.log(`Elite: ${label} → ${this.profile.pages[index].name}`)
+                const label = m?.contextList.find(c => c.id === ctx)?.label ?? ctx
+                this.log(`${m?.name ?? 'Game'}: ${label} → ${this.profile.pages[index].name}`)
                 return this.setPage(index)
             }
             return
@@ -295,12 +331,12 @@ export class Controller extends EventEmitter {
 
     // Put every control bound to a game state (gear, lights…) into the state
     // the game reports, on all pages, and redraw the ones showing
-    syncBindings(status) {
-        if (!status && !this.game) return
+    syncBindings() {
+        if (!this.profile) return
         const changed = new Set()
         const apply = c => {
             if (!c?.binding) return
-            const s = bindingState(c.binding, status, this.game)
+            const s = this.modules.bindingState(c.binding)
             if (s === null || s >= c.states.length || c.current === s) return
             c.current = s
             changed.add(c)
@@ -317,24 +353,9 @@ export class Controller extends EventEmitter {
         }
     }
 
-    // Numbers and names from the game for "If value" conditions
+    // Numbers and names from the games for "If value" conditions
     valueOf(what) {
-        const g = this.game
-        if (!g) return null
-        switch (what) {
-        case 'fuel': return g.fuelPercent()
-        case 'fuelTons': return g.fuel?.FuelMain ?? null
-        case 'hull': return g.hullPercent()
-        case 'cargo': return g.cargoPercent()
-        case 'cargoTons': return g.cargoCount
-        case 'jumps': return g.route.length
-        case 'credits': return g.status?.Balance ?? g.credits
-        case 'missions': return Object.keys(g.missions).length
-        case 'system': return g.system
-        case 'station': return g.station?.name ?? null
-        case 'legal': return g.legal
-        }
-        return null
+        return this.modules.valueOf(what)
     }
 
     // ---- game triggers ----
@@ -363,13 +384,13 @@ export class Controller extends EventEmitter {
         this.saveProfile()
         this.pagesChanged()
         // Apply right away if this page now matches where the player is
-        return this.autoPage(this.elite.contexts)
+        return this.autoPage(this.modules.get(this.game)?.contexts ?? [])
     }
 
     setAutoPages(on) {
         this.profile.autoPages = Boolean(on)
         this.saveProfile()
-        if (on) return this.autoPage(this.elite.contexts)
+        if (on) return this.autoPage(this.modules.get(this.game)?.contexts ?? [])
     }
 
     // Tell the editor about pages, with previews for the keys now showing
@@ -437,20 +458,25 @@ export class Controller extends EventEmitter {
         await this.syncAll()
     }
 
+    // The boot animation comes from the active game's module, or, with no
+    // game running, from any enabled module that has one (Elite's)
+    bootModule() {
+        const active = this.modules.get(this.game)
+        if (active?.hasBoot && this.modules.enabled(active.id)) return active
+        return this.modules.enabledModules().find(m => m.hasBoot) ?? null
+    }
+
     async playBoot(vehicle) {
-        if (this.booting || !this.device) return
+        const m = this.bootModule()
+        if (this.booting || !this.device || !m) return
         await this.drawQueue.catch(() => {})
-        await playBoot(this, vehicle)
+        await m.playBoot(this, vehicle)
     }
 
     // Boarding a ship, deploying the SRV, launching a fighter or stepping out
-    // on foot plays the boot animation for that vehicle (not at startup, and
-    // not for taxis or the menu)
-    async boardingCheck(contexts) {
-        const vehicle = ['srv', 'fighter', 'foot', 'ship'].find(v => contexts.includes(v)) ?? null
-        const before = this.vehicle
-        this.vehicle = vehicle
-        if (before === undefined || !vehicle || vehicle === before) return
+    // on foot plays the boot animation for that vehicle (the module reports
+    // it; not at startup, and not for taxis or the menu)
+    async boarded(vehicle) {
         if (this.profile.bootAnimation === false || !this.device) return
         await this.playBoot(vehicle)
         await this.syncAll()
@@ -585,7 +611,9 @@ export class Controller extends EventEmitter {
         this.apps = {}
         for (const s of this.surfaces()) {
             const id = this.profile.apps?.[s.id]
-            if (id) this.apps[s.id] = createApp(id, { market: this.market, game: this.game, settings: this.settings })
+            const module = appModule(id)
+            if (!id || (module !== 'core' && !this.modules.enabled(module))) continue
+            this.apps[s.id] = createApp(id, this.modules.get(module)?.shared ?? { settings: this.settings })
         }
     }
 
@@ -825,15 +853,6 @@ export class Controller extends EventEmitter {
             if (err) throw new Error(`key "${a.keys}": ${err}`)
             break
         }
-        case 'elite': {
-            const { actions } = await getEliteBindings()
-            const bound = actions[a.action]
-            if (!bound) throw new Error(`Elite action "${a.action}" not found in your bindings`)
-            if (!bound.combo) throw new Error(`Elite action "${bound.name}" has no keyboard key bound in the game`)
-            const err = await this.keyboard.send({ keys: bound.combo, mode: a.mode, hold: Number(a.hold) || 60 })
-            if (err) throw new Error(`Elite "${bound.name}" (${bound.combo}): ${err}`)
-            break
-        }
         case 'command':
             if (!a.command?.trim()) return
             spawn('sh', ['-c', a.command], { detached: true, stdio: 'ignore' }).on('error', e => this.log(`Command failed: ${e.message}`)).unref()
@@ -843,8 +862,8 @@ export class Controller extends EventEmitter {
             const target = a.device && a.device !== this.model ? this.peers?.[a.device] : this
             if (!target?.profile) throw new Error(`no device ${a.device}`)
             const { pages, page } = target.profile
-            if (a.op === 'next') await target.setPage(page + 1)
-            else if (a.op === 'prev') await target.setPage(page - 1)
+            if (a.op === 'next') await target.stepPage(1)
+            else if (a.op === 'prev') await target.stepPage(-1)
             else {
                 // Pages are picked by id so reordering or deleting pages doesn't retarget it
                 const byId = a.pageId ? pages.findIndex(p => p.id === a.pageId) : -1
@@ -864,9 +883,9 @@ export class Controller extends EventEmitter {
             break
         }
         case 'if': {
-            const b = BINDING_BY_ID[a.state]
-            if (!b) throw new Error(`unknown game state ${a.state}`)
-            const now = bindingState(a.state, this.elite.status)
+            const b = this.modules.enabledModules().flatMap(m => m.bindings).find(x => x.id === a.state)
+            if (!b) throw new Error(`unknown game state ${a.state} (is its game module off?)`)
+            const now = this.modules.bindingState(a.state)
             if (now === null) throw new Error(`can't check ${b.label}: no game status`)
             if (now === Number(a.value)) await this.runList(id, a.actions ?? [], `If ${b.label} is ${b.states[a.value]}`)
             break
@@ -880,7 +899,7 @@ export class Controller extends EventEmitter {
             if (!surface) throw new Error(`${target.name} has no screen for apps`)
             let app = a.app || null
             if (app === 'next') {
-                const ids = appList().map(x => x.id), cur = target.profile.apps?.[surface]
+                const ids = appList(this.modules.enabledModules().map(m => m.id)).map(x => x.id), cur = target.profile.apps?.[surface]
                 app = ids[(ids.indexOf(cur) + 1) % ids.length]
             }
             await target.setApp(surface, app)
@@ -894,8 +913,12 @@ export class Controller extends EventEmitter {
         case 'delay':
             await sleep(Number(a.ms) || 0)
             break
-        default:
-            throw new Error(`unknown action type ${a.type}`)
+        default: {
+            // Game actions (like "Elite Dangerous") belong to their module
+            const m = this.modules.actionModule(a.type)
+            if (!m) throw new Error(a.type === 'elite' ? 'the Elite Dangerous module is off' : `unknown action type ${a.type}`)
+            await m.runAction(this, a)
+        }
         }
     }
 }

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,16 +9,16 @@ import { listDevices, MODELS } from '../src/device.js'
 import { layoutFor } from './ui/layout.js'
 import { modelInfo, gridModel, SD_MODEL_IDS } from './controls.js'
 import { normalizeImage } from './render.js'
-import { getEliteBindings } from './elite.js'
-import { CONTEXTS, EliteStatus } from './elite-status.js'
-import { triggerCatalogue } from './elite-events.js'
-import { MarketData } from './market.js'
-import { GameState } from './game-state.js'
 import { Settings } from './settings.js'
-import { Uploaders } from './uploaders.js'
+import { Modules } from './modules/index.js'
 import { appList } from './microapps.js'
 
 app.setName('loupedeck-app')
+// Dev aid: LOUPEDECK_SANDBOX=/dir runs a separate copy with its own settings
+// and profiles that only uses virtual devices (no discovery, no keyboard), so
+// it can run next to the real app
+const SANDBOX = process.env.LOUPEDECK_SANDBOX
+if (SANDBOX) app.setPath('userData', SANDBOX)
 // Only one copy may own the device and profile; a second launch just
 // brings the existing window forward
 if (!app.requestSingleInstanceLock()) {
@@ -35,15 +35,15 @@ const userData = app.getPath('userData')
 //
 // devices.json lists every unit the app knows: real ones by serial number,
 // virtual ones by an id of their own. Each has its own controller and profile
-// file; all share the virtual keyboard and the Elite status watcher. Units
+// file; all share the virtual keyboard and the game modules. Units
 // that aren't plugged in stay listed (editable, "not connected"); newly
 // plugged-in units are added automatically as "<Model> #N".
 const keyboard = new VirtualKeyboard()
-const elite = new EliteStatus()
-const market = new MarketData(elite)
-const game = new GameState(elite)
 const settings = new Settings(path.join(app.getPath('userData'), 'settings.json'))
-let uploaders
+const modules = new Modules({ settings, log: message => send('log', { device: '*', message }) })
+modules.setMaxListeners(0) // every device controller listens
+const elite = () => modules.get('elite')
+const eve = () => modules.get('eve')
 const registryPath = path.join(userData, 'devices.json')
 let registry = []
 const devices = {}
@@ -85,12 +85,12 @@ function nextName(model, virtual) {
 
 async function addController(entry) {
     const controller = new Controller({
-        model: entry.model, entry, keyboard, elite, openVirtual, market, game, settings,
+        model: entry.model, entry, keyboard, openVirtual, modules, settings,
         profilePath: path.join(userData, entry.profile),
     })
     controller.peers = devices // lets "Switch page" reach other devices
     devices[entry.id] = controller
-    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent', 'reload', 'calibration', 'appframe']) controller.on(ch, d => send(ch, { ...d, device: entry.id }))
+    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'game', 'gameevent', 'reload', 'calibration', 'appframe']) controller.on(ch, d => send(ch, { ...d, device: entry.id }))
     controller.on('status', broadcastDevices)
     controller.on('entry', saveRegistry) // learned its serial number
     await controller.start()
@@ -99,6 +99,7 @@ async function addController(entry) {
 
 // Add any newly plugged-in unit that no entry has claimed
 async function discover() {
+    if (SANDBOX) return
     const attached = await listDevices().catch(() => [])
     for (const d of attached) {
         if (registry.some(e => e.serial === d.serial)) continue
@@ -192,10 +193,26 @@ handle('init', async controller => ({
     profile: controller.profile,
     previews: await controller.allPreviews(),
     status: controller.status(),
-    eliteContexts: CONTEXTS.map(({ id, label }) => ({ id, label })),
-    currentContexts: elite.contexts,
-    triggers: triggerCatalogue(),
+    modules: modulesInfo(),
 }))
+// What the editor needs from the game modules, with where each game says the player is
+const modulesInfo = () => ({ ...modules.info(), current: Object.fromEntries(modules.enabledModules().map(m => [m.id, m.contexts])) })
+const appsFor = () => appList(modules.enabledModules().map(m => m.id))
+ipcMain.handle('modules:info', () => modulesInfo())
+ipcMain.handle('modules:set', (_e, id, on) => modules.setEnabled(id, on))
+ipcMain.handle('game:set', (_e, choice) => modules.setChoice(choice))
+ipcMain.handle('eve:setup', () => eve().setupInfo())
+ipcMain.handle('eve:conf', async (_e, patch) => { await eve().esi.saveConf(patch); if ('logDir' in patch) eve().logs.restart() })
+ipcMain.handle('eve:login', async () => {
+    try {
+        const { url, done } = eve().esi.login()
+        shell.openExternal(url)
+        const who = await done
+        eve().refreshPilot(true)
+        return { ok: true, character: who }
+    } catch (err) { return { ok: false, error: err.message } }
+})
+ipcMain.handle('eve:logout', () => eve().esi.logout())
 handle('control:update', (c, id, data, page) => c.updateControl(id, data, page))
 handle('page:set', (c, i) => c.setPage(i))
 handle('page:add', (c, mode) => c.addPage(mode))
@@ -216,11 +233,11 @@ handle('boot:set', (c, on) => c.setBootAnimation(on))
 handle('calibrate:start', c => c.startCalibration().then(() => null, err => err.message))
 handle('calibrate:finish', (c, save) => c.finishCalibration(save))
 handle('calibrate:reset', c => c.resetCalibration())
-handle('apps:info', c => ({ surfaces: c.surfaces(), apps: appList(), assigned: c.profile.apps ?? {}, alerts: c.profile.alerts ?? null }))
+handle('apps:info', c => ({ surfaces: c.surfaces(), apps: appsFor(), assigned: c.profile.apps ?? {}, alerts: c.profile.alerts ?? null }))
 handle('apps:set', (c, surface, appId) => c.setApp(surface, appId))
 handle('apps:refresh', c => c.runApps())
 handle('alerts:set', (c, surface) => c.setAlerts(surface))
-ipcMain.handle('settings:get', () => ({ ...settings.data, uploadStatus: uploaders?.status ?? {}, materials: Object.values(game.materials).sort((a, b) => a.label.localeCompare(b.label)) }))
+ipcMain.handle('settings:get', () => ({ ...settings.data, uploadStatus: elite().uploadStatus(), materials: elite().materials() }))
 ipcMain.handle('settings:set', (_e, key, value) => settings.set(key, value))
 // Profiles from a file: the file's own "model" decides which device it's for,
 // falling back to the device showing in the editor. Returns that device's id.
@@ -243,9 +260,9 @@ handle('profile:export', async c => {
     return res.filePath
 })
 // Page names of every device, for "Switch page … on <device>"
-ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })), surfaces: c.surfaces(), apps: appList() }])))
+ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })), surfaces: c.surfaces(), apps: appsFor() }])))
 ipcMain.handle('devices', () => deviceList())
-ipcMain.handle('elite:bindings', () => getEliteBindings())
+ipcMain.handle('elite:bindings', () => elite().keybinds())
 ipcMain.handle('image:pick', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }] })
     if (res.canceled || !res.filePaths[0]) return null
@@ -253,13 +270,13 @@ ipcMain.handle('image:pick', async () => {
 })
 
 app.whenReady().then(async () => {
-    keyboard.start()
-    elite.start()
-    market.start()
+    if (!SANDBOX) keyboard.start()
     await settings.load()
-    await game.start()
-    uploaders = new Uploaders({ game, settings, log: message => send('log', { device: '*', message }) })
-    market.on('error', msg => send('log', { device: '*', message: msg }))
+    await modules.start()
+    for (const ev of ['active', 'changed']) modules.on(ev, () => send('modules', modulesInfo()))
+    // Running state shows in the Modules view; only send when it changes
+    let running = ''
+    modules.on('detected', () => { const now = [...modules.running].join(); if (now !== running) { running = now; send('modules', modulesInfo()) } })
     await loadRegistry()
     for (const entry of registry) await addController(entry)
     setInterval(() => discover(), 3000)
@@ -289,7 +306,7 @@ app.on('before-quit', async e => {
     quitting = true
     // Close the serial session cleanly so the device accepts the next connect
     keyboard.stop()
-    elite.stop()
+    modules.stop()
     await Promise.race([Promise.all(Object.values(devices).map(c => c.stop())), new Promise(r => setTimeout(r, 2000))])
     app.exit(0)
 })

@@ -139,3 +139,7 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 .mat-grid label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .mat-grid em { color: var(--muted); font-style: normal; }
 .mat-grid input { width: 64px; }
+.hint.ok { color: var(--ok); }
+.game-tag { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); padding: 0 8px 0 2px; align-self: center; }
+#game-pick { max-width: 200px; }
+#inspector label.inline strong { white-space: nowrap; }

@@ -6,7 +6,7 @@
 // nothing on this page sends keys to the game. Each is dark and dim while all
 // is well and lights up in its color when the warning condition is on.
 import { defaultProfile, defaultState, newPage, CONTROL_BY_ID } from '../app/controls.js'
-import { BINDING_BY_ID } from '../app/elite-bindings.js'
+import { BINDING_BY_ID } from '../app/modules/elite/elite-bindings.js'
 
 const RED = '#ff3030', AMBER = '#ffa000', BLUE = '#3a8cff', GREEN = '#30d060', YELLOW = '#ffe060'
 
@@ -35,7 +35,7 @@ function lamp(id, binding, label, color, warn = 1) {
 }
 
 const profile = defaultProfile('rsc')
-const page = newPage('Master Warning', null)
+const page = { ...newPage('Master Warning', null), module: 'elite' }
 const keys = [
     // Row 1: critical
     ['heat', 'HEAT', RED], ['lowfuel', 'FUEL', RED], ['danger', 'THREAT', RED], ['interdicted', 'INTERDICT', RED],

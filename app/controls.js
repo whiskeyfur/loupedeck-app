@@ -176,8 +176,11 @@ export function newPage(name, parent = null) {
     return { id: newId(), name, parent, keys: {} }
 }
 
+// Which game a page belongs to: 'none', 'elite', 'eve'
+export const pageModule = page => page?.module ?? 'none'
+
 // A page with every key of the model defined (numbered), as the first page starts out
-function fullPage(name, model = 'ct') {
+export function fullPage(name, model = 'ct') {
     const page = newPage(name)
     for (const c of controlsFor(model)) if (isPaged(c.id)) page.keys[c.id] = { current: 0, states: [defaultState(c)] }
     return page
@@ -223,10 +226,10 @@ export function controlData(profile, id, page = profile.page) {
 
 export function defaultProfile(model = 'ct') {
     return {
-        version: 3,
+        version: 4,
         brightness: 0.8,
         page: 0,
-        pages: [fullPage('Page 1', model)],
+        pages: [{ ...fullPage('Page 1', model), module: 'none' }],
         controls: Object.fromEntries(controlsFor(model).filter(c => !isPaged(c.id)).map(c => [c.id, { current: 0, states: [defaultState(c)] }])),
     }
 }
@@ -246,9 +249,12 @@ export function upgradeProfile(saved, model = 'ct') {
         page.id ??= newId()
         page.parent ??= null
         page.keys ??= {}
+        // Before game modules every page was made for Elite Dangerous
+        if ((saved.version ?? 1) < 4) page.module ??= 'elite'
+        page.module ??= 'none'
     }
     for (const c of controlsFor(model)) if (!isPaged(c.id) && !saved.controls[c.id]?.states?.length) saved.controls[c.id] = fresh.controls[c.id]
     saved.page = Math.min(Math.max(0, saved.page ?? 0), saved.pages.length - 1)
-    saved.version = 3
+    saved.version = 4
     return saved
 }

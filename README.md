@@ -72,8 +72,9 @@ For each control you can:
   (here vs the best nearby, with pad size and demand). Data from the game's
   Cargo.json / Market.json and [Ardent Insight](https://ardent-insight.com)
   (EDDN market data). Inara's API only takes commander data in, so it isn't
-  used for prices. New apps go in `app/microapps.js`.
-  More apps (all fed by `app/game-state.js`, which follows the journal like
+  used for prices. Core apps go in `app/microapps.js`, game apps in
+  `app/modules/<game>/apps.js`.
+  More apps (all fed by `app/modules/elite/game-state.js`, which follows the journal like
   EDDI's monitors): **Auto** (switches by situation: wanted → Crime, docked →
   Market, route → Route, SRV/on foot → Exploration, missions → Missions,
   else Ship), **Route** (next jumps, fuel stars), **Exploration** (scan
@@ -115,7 +116,7 @@ For each control you can:
   boots as its own tile and reports in, the side strips fill like power bars and
   then read "WELCOME / CMDR …", and the CT's dial shows the emblem. Adapted from
   galleon-deck's boot animation, in Elite HUD orange. Any press or turn skips it.
-- **Elite state** (per control): bind a key, knob, dial or round button to a
+- **Game state** (per control): bind a key, knob, dial or round button to a
   game state, e.g. Gear. Its states become the game's (Up / Down), the label
   defaults to "Gear", the clear state is dark and the set state lit in the
   state's color (round buttons light their LED), a press sends the game's
@@ -173,6 +174,47 @@ For each control you can:
 Settings save automatically to `~/.config/loupedeck-app/profile.json`.
 Only one program can use the device at a time, so close the app before running
 the scripts below.
+
+## Games (modules)
+
+Each game's integration is a module in `app/modules/<game>/` that the "Games"
+button switches on or off; a module that's off contributes no lamps,
+triggers, apps or actions. `app/modules/index.js` starts the enabled ones and
+spots which game is running (from the process list, Proton included).
+
+**Pages belong to a game**: "No game", Elite Dangerous or EVE Online. The
+picker at the top chooses which game's pages the devices show; **Auto**
+follows the running game and falls back to No game. Each device goes back to
+the page it last showed for that game, and a game with no pages yet gets a
+first page. Page tabs, "Next page" actions and auto pages stay within the
+game. Profiles from before modules have all their pages tagged Elite.
+
+**Elite Dangerous** (`app/modules/elite/`): everything below that mentions
+Elite: Status.json and journal, keybinds, lamps, triggers, apps, alerts,
+boot animations, EDDN/EDSM/Inara.
+
+**EVE Online** (`app/modules/eve/`):
+
+- From the game's logs (`Documents/EVE/logs`, found under the Steam Proton
+  prefix, `~/Games/eve-online` or `~/.wine`, or set the folder in Games):
+  the system you're in (Local chat), combat hits in and out, mining yields
+  and notifications. No setup.
+- From [ESI](https://esi.evetech.net) without logging in: system security,
+  constellation and region, Jita 4-4 prices, server status.
+- With "Log in with EVE" (EVE SSO): docked or in space, ship, wallet and
+  skill queue. One-time setup: at developers.eveonline.com create an
+  application with "Authentication & API Access", callback URL
+  `http://localhost:7482/callback` and the location, ship, wallet and skill
+  queue scopes, then paste its Client ID in Games. The login token stays in
+  `settings.json`.
+- Situations for auto pages (in combat, docked, in space, high-sec, low-sec,
+  null-sec, wormhole), game triggers (new system, security class, combat
+  start/end, hits, mining, notifications, dock/undock, ship change), lamps
+  for game state, "If value" values (security, system, region, DPS in/out,
+  mined, wallet, ship) and apps: Auto, System, Combat, Mining, Jita prices,
+  Pilot, Server. Use plain "Send keys" actions for EVE, one key press per
+  press: EVE's rules forbid automating or multiplying input, so keep Wait
+  sequences and multi-key macros for other games.
 
 ## Scripts
 

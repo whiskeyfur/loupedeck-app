@@ -1,0 +1,113 @@
+// Game modules: each game's integration (Elite Dangerous, EVE Online) is a
+// module that can be switched on or off. The manager starts the enabled ones,
+// works out which game is active (the one running, or the one picked in the
+// header), and answers the core's questions by asking the module that owns
+// the thing in question (a lamp binding, a value, an action type).
+//
+// "none" is the active game when nothing is running: pages made for no game.
+import { EventEmitter } from 'node:events'
+import { readdir, readFile } from 'node:fs/promises'
+import { EliteModule } from './elite/index.js'
+import { EveModule } from './eve/index.js'
+
+export const MODULE_CLASSES = [EliteModule, EveModule]
+const DETECT_MS = 5000
+
+// Command lines of running processes, for spotting games (Proton included)
+async function processes() {
+    const out = []
+    for (const pid of (await readdir('/proc').catch(() => [])).filter(p => /^\d+$/.test(p))) {
+        try { out.push((await readFile(`/proc/${pid}/cmdline`, 'latin1')).replace(/\0/g, ' ')) } catch {}
+    }
+    return out
+}
+
+export class Modules extends EventEmitter {
+    active = 'none'
+
+    constructor({ settings, log }) {
+        super()
+        this.settings = settings
+        this.log = log
+        this.all = Object.fromEntries(MODULE_CLASSES.map(M => { const m = new M({ settings, log }); return [m.id, m] }))
+        this.running = new Set()
+        this.started = new Set()
+    }
+
+    list() { return Object.values(this.all) }
+    enabled(id) { return (this.settings.get('modules') ?? {})[id] !== false }
+    enabledModules() { return this.list().filter(m => this.enabled(m.id)) }
+    get(id) { return this.all[id] }
+
+    async start() {
+        for (const m of this.enabledModules()) await this.startModule(m)
+        await this.detect()
+        this.timer = setInterval(() => this.detect(), DETECT_MS)
+    }
+
+    stop() {
+        clearInterval(this.timer)
+        for (const id of this.started) this.all[id].stop()
+    }
+
+    async startModule(m) {
+        if (this.started.has(m.id)) return
+        this.started.add(m.id)
+        try { await m.start() } catch (err) { this.log(`${m.name}: ${err.message}`) }
+    }
+
+    async setEnabled(id, on) {
+        const m = this.all[id]
+        if (!m) return
+        await this.settings.set('modules', { ...(this.settings.get('modules') ?? {}), [id]: Boolean(on) })
+        // The game picked at the top can't be one that's off
+        if (!on && this.choice() === id) await this.settings.set('activeGame', 'auto')
+        if (on) await this.startModule(m)
+        else if (this.started.has(id)) { m.stop(); this.started.delete(id) }
+        this.emit('changed')
+        await this.detect()
+    }
+
+    // "auto" follows the running game; otherwise the game picked in the header
+    choice() { return this.settings.get('activeGame') ?? 'auto' }
+    async setChoice(choice) {
+        await this.settings.set('activeGame', choice)
+        await this.detect()
+    }
+
+    async detect() {
+        const cmdlines = await processes()
+        this.running = new Set(this.enabledModules().filter(m => cmdlines.some(c => m.process.test(c))).map(m => m.id))
+        const choice = this.choice()
+        let active = choice === 'auto' ? ([...this.running][0] ?? 'none') : choice
+        if (active !== 'none' && !this.enabled(active)) active = 'none'
+        if (active !== this.active) {
+            this.active = active
+            this.emit('active', active)
+        }
+        this.emit('detected')
+    }
+
+    // ---- questions the core asks ----
+
+    owner(test) { return this.enabledModules().find(test) }
+    bindingState(id) { return this.owner(m => m.hasBinding(id))?.bindingState(id) ?? null }
+    valueOf(id) { return this.owner(m => m.hasValue(id))?.valueOf(id) ?? null }
+    actionModule(type) { return this.owner(m => m.actionTypes[type]) }
+    activeModule() { return this.active === 'none' ? null : this.all[this.active] }
+
+    // What the editor needs to know, for the enabled modules
+    info() {
+        const on = this.enabledModules()
+        return {
+            active: this.active,
+            choice: this.choice(),
+            modules: this.list().map(m => ({ id: m.id, name: m.name, enabled: this.enabled(m.id), running: this.running.has(m.id) })),
+            contexts: Object.fromEntries(on.map(m => [m.id, m.contextList])),
+            triggers: on.flatMap(m => m.triggerCatalogue()),
+            bindings: on.flatMap(m => m.bindings.map(b => ({ ...b, module: m.id }))),
+            values: on.flatMap(m => m.values.map(v => ({ ...v, module: m.id, group: m.name }))),
+            actionTypes: Object.assign({}, ...on.map(m => m.actionTypes)),
+        }
+    }
+}
