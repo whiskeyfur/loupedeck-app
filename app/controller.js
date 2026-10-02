@@ -657,7 +657,7 @@ export class Controller extends EventEmitter {
         if (!control.display) return states.map(() => null)
         // A key that's part of a button app shows the app's key
         const ba = this.buttonAppKey(id)
-        if (ba?.app.draw) return [this.buttonAppTile(ba, control).toDataURL()]
+        if (ba?.app?.draw) return [this.buttonAppTile(ba, control).toDataURL()]
         if (ba) return [(await renderState(this.buttonAppState(ba, control), control.display.w, control.display.h)).toDataURL()]
         return Promise.all(states.map(async s => (await renderState(s, control.display.w, control.display.h)).toDataURL()))
     }
@@ -683,7 +683,7 @@ export class Controller extends EventEmitter {
             const state = ba ? this.buttonAppState(ba, control) : this.currentState(id)
             if (control.led) await device.setButtonColor({ id: Number(id.slice(3)), color: state.led || '#000000' })
             if (!control.display) return
-            const canvas = ba?.app.draw ? this.buttonAppTile(ba, control) : await renderState(state, control.display.w, control.display.h)
+            const canvas = ba?.app?.draw ? this.buttonAppTile(ba, control) : await renderState(state, control.display.w, control.display.h)
             const paint = ctx => ctx.drawImage(canvas, 0, 0)
             if (control.kind === 'key') await device.drawKey(Number(id.slice(3)), paint)
             else if (control.kind === 'dial') await device.drawScreen('knob', paint)
