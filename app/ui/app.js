@@ -3,11 +3,23 @@ import { resolveKey, parentChoices, defaultState, pageModule } from '../controls
 import { layoutFor, ROUND_LABELS } from './layout.js'
 import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo } from '../controls.js'
 import { JOURNAL_FIELDS } from '../modules/elite/journal-fields.js'
+import { UNICODE_SYMBOLS } from './unicode-symbols.js'
 
 const api = window.api
 
-// Quick symbols for key text: Unicode characters (drawn by the system fonts) and their Unicode names
-const SYMBOLS = [['▲', 'Black up-pointing triangle'], ['▼', 'Black down-pointing triangle'], ['◀', 'Black left-pointing triangle'], ['▶', 'Black right-pointing triangle'], ['●', 'Black circle'], ['○', 'White circle'], ['■', 'Black square'], ['★', 'Black star'], ['⚠', 'Warning sign'], ['⚡', 'High voltage sign'], ['⚙', 'Gear'], ['✈', 'Airplane'], ['⛽', 'Fuel pump'], ['☢', 'Radioactive sign'], ['⊕', 'Circled plus'], ['↺', 'Anticlockwise open circle arrow'], ['⇄', 'Rightwards arrow over leftwards arrow'], ['⏻', 'Power symbol'], ['✓', 'Check mark'], ['✕', 'Multiplication x']]
+// Symbols for key text: Unicode characters, drawn by the system fonts. The row
+// under Text shows the 20 used most recently (kept in settings); "Search…"
+// finds any of ~4,700 by Unicode name ("warning sign", "arrow", "fuel").
+const DEFAULT_SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕']
+const SYMBOL_NAMES = Object.fromEntries(UNICODE_SYMBOLS.map(([ch, name]) => [ch, name]))
+const RECENT_MAX = 20
+let recentSymbols = [...DEFAULT_SYMBOLS]
+const codePoint = ch => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`
+const symbolTitle = ch => `${SYMBOL_NAMES[ch] ?? 'Symbol'} (${codePoint(ch)})`
+function useSymbol(ch) {
+    recentSymbols = [ch, ...recentSymbols.filter(x => x !== ch)].slice(0, RECENT_MAX)
+    api.setSetting('recentSymbols', recentSymbols)
+}
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
 const CORE_ACTIONS = { key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', app: 'Switch app', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
 
@@ -204,6 +216,36 @@ function askGrid() {
         cols.focus()
         cols.select()
     })
+}
+
+// Find a symbol by its Unicode name: every word typed must appear in the
+// name or group ("warn", "up arrow", "fuel"), or type the character or U+26A0
+function searchSymbols(pick) {
+    const input = h('input', { type: 'text', placeholder: 'Search symbols by name, e.g. warning sign, arrow, fuel, star' })
+    const results = h('div', { class: 'sym-results' })
+    const count = h('p', { class: 'hint' })
+    const close = () => { overlay.remove(); window.removeEventListener('keydown', onKey, true) }
+    const onKey = e => { if (e.key === 'Escape') close() }
+    const LIMIT = 400
+    const show = () => {
+        const q = input.value.trim().toLowerCase()
+        const words = q.split(/\s+/).filter(Boolean)
+        const cp = /^u\+([0-9a-f]{2,6})$/.exec(q)
+        const list = !q ? recentSymbols.map(ch => [ch, SYMBOL_NAMES[ch] ?? '', 'Recent'])
+            : UNICODE_SYMBOLS.filter(([ch, name, group]) => cp ? ch.codePointAt(0) === parseInt(cp[1], 16) : ch === q || words.every(w => `${name} ${group}`.toLowerCase().includes(w)))
+        count.textContent = !q ? 'Recently used. Type to search all symbols.' : `${list.length} match${list.length === 1 ? '' : 'es'}${list.length > LIMIT ? `, showing the first ${LIMIT}` : ''}`
+        results.replaceChildren(...list.slice(0, LIMIT).map(([ch, name, group]) => h('button', { class: 'sym', title: `${name} (${codePoint(ch)}) · ${group}`, onclick: () => { pick(ch); close() } }, ch)))
+    }
+    input.addEventListener('input', show)
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') results.querySelector('button')?.click() })
+    const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close() } },
+        h('div', { class: 'dialog sym-dialog' }, h('p', {}, 'Insert a symbol'), input, count, results,
+            h('p', { class: 'hint' }, 'Hover a symbol for its name. Some may not draw on the device if no installed font has them.'),
+            h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { onclick: close }, 'Close'))))
+    window.addEventListener('keydown', onKey, true)
+    document.body.append(overlay)
+    show()
+    input.focus()
 }
 
 // ---------- pages ----------
@@ -413,14 +455,21 @@ function renderInspector() {
     if (c.display) {
         const textArea = bind('text', h('textarea', { rows: 2 }, st.text || ''))
         box.append(field('Text', textArea))
-        box.append(h('div', { class: 'row symbols' }, h('label', {}, ''), SYMBOLS.map(([sym, name]) => h('button', { class: 'sym', title: `${name} (U+${sym.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')})`, onclick: () => {
+        const insert = sym => {
             const pos = textArea.selectionStart ?? textArea.value.length
             textArea.value = textArea.value.slice(0, pos) + sym + textArea.value.slice(textArea.selectionEnd ?? pos)
             st.text = textArea.value
             save()
+            useSymbol(sym)
             textArea.focus()
             textArea.selectionStart = textArea.selectionEnd = pos + sym.length
-        } }, sym))))
+        }
+        const row = h('div', { class: 'row symbols' }, h('label', {}, ''))
+        const fillRow = () => row.replaceChildren(h('label', {}, ''),
+            ...recentSymbols.map(sym => h('button', { class: 'sym', title: symbolTitle(sym), onclick: () => { insert(sym); fillRow() } }, sym)),
+            h('button', { class: 'sym-search', title: 'Find any symbol by name', onclick: () => searchSymbols(sym => { insert(sym); fillRow() }) }, 'Search…'))
+        fillRow()
+        box.append(row)
         box.append(h('div', { class: 'row' }, h('label', {}, 'Font'),
             opts('font', [['sans', 'Sans'], ['narrow', 'Narrow'], ['serif', 'Serif'], ['mono', 'Mono']], 'sans'),
             num('fontSize', 20, 6, 120), 'px', color('fg', '#ffffff'),
@@ -1269,5 +1318,6 @@ api.on('input', d => {
 })
 
 await refreshElite()
+try { const saved = (await api.getSettings()).recentSymbols; if (Array.isArray(saved) && saved.length) recentSymbols = saved.slice(0, RECENT_MAX) } catch {}
 setDeviceList(await api.devices())
 await loadDevice(deviceList[0]?.id)

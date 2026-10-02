@@ -144,3 +144,8 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 #game-pick { max-width: 200px; }
 #inspector label.inline strong { white-space: nowrap; }
 #inspector label.inline { margin-right: 10px; }
+.sym-search { padding: 2px 8px; font-size: 12px; }
+.sym-dialog { width: min(640px, 92vw); }
+.sym-dialog input[type=text] { width: 100%; box-sizing: border-box; }
+.sym-results { display: flex; flex-wrap: wrap; gap: 3px; max-height: 50vh; overflow-y: auto; margin: 6px 0; }
+.sym-results .sym { font-size: 18px; min-width: 34px; }
