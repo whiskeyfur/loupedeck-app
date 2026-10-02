@@ -192,6 +192,14 @@ grid starts at 4 columns on a phone (6 or 8 on a tablet) with as many rows as
 fit, and "Grid size…" on the device tab's right-click menu changes it. Keys
 are drawn at the screen's real resolution.
 
+Rotating the device lays the same keys out the other way (4×9 in portrait
+becomes 9×4 in landscape). **Dead areas**: if part of the touch screen
+doesn't work, right-click the device tab → "Calibrate dead areas…": the
+screen fills with red cells, you rub a finger over all of it, and whatever
+stays red is avoided (keys move around it, as big as still fits). Dead areas
+are kept per orientation and screen size, so calibrate each way round, the
+way you'll use it (Home Screen or full screen).
+
 Full screen: iPhone Safari doesn't let pages go full screen, so after pairing
 tap Share → Add to Home Screen and open it from the icon (it opens without
 the browser bars, still paired). iPad and Android browsers get a "Full

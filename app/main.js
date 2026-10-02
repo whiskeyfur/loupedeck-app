@@ -224,8 +224,18 @@ const webServer = new WebServer({
         const entry = registry.find(e => e.id === id), c = devices[id]
         if (!entry || !c) return socket.close()
         if (hello.screen) { entry.screen = hello.screen; saveRegistry() }
-        const device = new WebDevice({ model: entry.model, name: entry.name, socket })
-        socket.on('input', m => { if (m.t === 'screen') { entry.screen = m.screen; saveRegistry() } })
+        const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {} })
+        socket.on('input', m => {
+            if (m.t === 'screen') { entry.screen = m.screen; saveRegistry() }
+            // Calibration result: the cells nobody could touch, for that screen size
+            if (m.t === 'dead' && /^\d+x\d+$/.test(m.size) && Array.isArray(m.cells)) {
+                entry.dead = { ...entry.dead, [m.size]: { cols: m.cols | 0, rows: m.rows | 0, cells: m.cells.filter(Number.isInteger).slice(0, 5000) } }
+                saveRegistry()
+                device.dead = entry.dead
+                device.send({ t: 'dead', dead: entry.dead })
+                send('web:calibrated', { id, size: m.size, dead: m.cells.length })
+            }
+        })
         device.hello()
         c.connectWeb(device)
     },
@@ -248,9 +258,23 @@ ipcMain.handle('web:grid', async (_e, id, cols, rows) => {
     send('reload', { device: id })
     return true
 })
+// Dead-area calibration on the device's own screen: start, done, cancel, or clear all
+ipcMain.handle('web:calibrate', async (_e, id, cmd) => {
+    const entry = registry.find(e => e.id === id && e.web), device = devices[id]?.device
+    if (!entry) return false
+    if (cmd === 'clear') {
+        entry.dead = {}
+        await saveRegistry()
+        device?.send({ t: 'dead', dead: {} })
+        return true
+    }
+    if (!device) return false
+    device.send({ t: 'calibrate', cmd })
+    return true
+})
 ipcMain.handle('web:info', (_e, id) => {
     const entry = registry.find(e => e.id === id && e.web)
-    return entry ? { screen: entry.screen ?? null, ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
+    return entry ? { screen: entry.screen ?? null, dead: Object.keys(entry.dead ?? {}), ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
 })
 
 // Delete a virtual unit: like forgetting it, and its profile file is set

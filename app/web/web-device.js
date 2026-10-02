@@ -6,13 +6,15 @@ import { createCanvas } from 'canvas'
 import { modelInfo } from '../controls.js'
 
 export class WebDevice extends EventEmitter {
-    constructor({ model, name, socket }) {
+    // dead: the screen's dead areas from calibration, by viewport size
+    constructor({ model, name, socket, dead = {} }) {
         super()
         this.model = model
         this.info = modelInfo(model)
         this.type = `${name} (phone/tablet)`
         this.socket = socket
         this.images = {}
+        this.dead = dead
         socket.on('close', () => this.emit('disconnect'))
         socket.on('input', msg => this.input(msg))
     }
@@ -24,7 +26,7 @@ export class WebDevice extends EventEmitter {
     // The page's layout, and every key it should show
     hello() {
         const { cols, rows, keySize } = this.info
-        this.send({ t: 'layout', cols, rows, keySize })
+        this.send({ t: 'layout', cols, rows, keySize, dead: this.dead })
         for (const [i, img] of Object.entries(this.images)) this.send({ t: 'key', i: Number(i), img })
     }
 

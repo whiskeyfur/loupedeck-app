@@ -15,9 +15,15 @@
   :root { color-scheme: dark; --pad-t: env(safe-area-inset-top); --pad-r: env(safe-area-inset-right); --pad-b: env(safe-area-inset-bottom); --pad-l: env(safe-area-inset-left); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   html, body { margin: 0; height: 100%; background: #000; color: #dfe6ec; font: 16px system-ui, -apple-system, sans-serif; overflow: hidden; overscroll-behavior: none; touch-action: none; }
-  #deck { position: fixed; inset: 0; padding: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l); display: grid; place-content: center; }
-  #grid { display: grid; gap: var(--gap); }
-  .key { width: var(--cell); height: var(--cell); border-radius: 10%; overflow: hidden; background: #14181d; transition: transform 60ms; }
+  #deck { position: fixed; inset: 0; }
+  #grid { position: absolute; inset: 0; }
+  .key { position: absolute; border-radius: 10%; overflow: hidden; background: #14181d; transition: transform 60ms; }
+  .key.hidden { display: none; }
+  #cal { position: fixed; inset: 0; display: none; z-index: 5; }
+  #cal.show { display: block; }
+  #cal div { position: absolute; background: #5a1010; outline: 1px solid #000; }
+  #cal div.ok { background: #145a22; }
+  #cal p { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 10px 14px; background: rgba(0,0,0,.75); border-radius: 8px; text-align: center; pointer-events: none; }
   .key img { width: 100%; height: 100%; display: block; pointer-events: none; }
   .key.down { transform: scale(0.94); filter: brightness(1.4); }
   #dim { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; }
@@ -34,6 +40,7 @@
 <div id="dim"></div>
 <button id="fs">Full screen</button>
 <div id="panel"></div>
+<div id="cal"></div>
 <script>
 const params = new URLSearchParams(location.search)
 const store = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} } }
@@ -67,10 +74,66 @@ function askCode(why) {
   document.getElementById('code').onkeydown = e => { if (e.key === 'Enter') go() }
 }
 
+// Layout: the app sends how many keys there are and the preferred columns ×
+// rows (for portrait; landscape swaps them). Keys are square and as big as
+// fit inside the notch-safe area, and skip any dead areas the calibration
+// found for this screen size (if the preferred grid would land on one, the
+// biggest arrangement that avoids them is used instead).
+function safeBox() {
+  const probe = document.getElementById('deck')
+  probe.style.padding = 'var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l)'
+  const cs = getComputedStyle(probe)
+  const box = { x: parseFloat(cs.paddingLeft), y: parseFloat(cs.paddingTop) }
+  box.w = innerWidth - box.x - parseFloat(cs.paddingRight)
+  box.h = innerHeight - box.y - parseFloat(cs.paddingBottom)
+  probe.style.padding = '0'
+  return box
+}
+const sizeKey = () => `${innerWidth}x${innerHeight}`
+function deadRects() {
+  const d = layout?.dead?.[sizeKey()]
+  if (!d) return []
+  const cw = innerWidth / d.cols, ch = innerHeight / d.rows
+  return d.cells.map(i => ({ x: (i % d.cols) * cw, y: Math.floor(i / d.cols) * ch, w: cw, h: ch }))
+}
+const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+// Slots of size s in a c × r grid centred in the box
+function slots(box, c, r, s) {
+  const ox = box.x + (box.w - c * s) / 2, oy = box.y + (box.h - r * s) / 2
+  const out = []
+  for (let y = 0; y < r; y++) for (let x = 0; x < c; x++) out.push({ x: ox + x * s, y: oy + y * s, w: s, h: s })
+  return out
+}
+function arrange() {
+  const n = layout.cols * layout.rows, box = safeBox(), dead = deadRects()
+  const usable = list => list.filter(sl => !dead.some(d => overlaps(sl, d)))
+  const landscape = box.w > box.h
+  const pc = landscape ? Math.max(layout.cols, layout.rows) : Math.min(layout.cols, layout.rows)
+  const pr = n / pc
+  const s0 = Math.min(box.w / pc, box.h / pr)
+  const first = slots(box, pc, pr, s0)
+  if (usable(first).length === first.length) return first
+  // Around a dead area: the biggest keys for which enough slots still work
+  let best = null
+  for (let c = 1; c <= Math.max(n, 40); c++) {
+    const s = box.w / c
+    const r = Math.floor(box.h / s + 1e-6)
+    if (r < 1) continue
+    const ok = usable(slots(box, c, r, s))
+    if (ok.length >= n && (!best || s > best.s)) best = { s, ok }
+    // Also try heights as the limit
+  }
+  for (let r = 1; r <= Math.max(n, 40); r++) {
+    const s = box.h / r, c = Math.floor(box.w / s + 1e-6)
+    if (c < 1) continue
+    const ok = usable(slots(box, c, r, s))
+    if (ok.length >= n && (!best || s > best.s)) best = { s, ok }
+  }
+  return best ? best.ok.slice(0, n) : usable(first)
+}
 function build() {
-  const { cols, rows } = layout
-  grid.style.gridTemplateColumns = `repeat(${cols}, auto)`
-  grid.replaceChildren(...Array.from({ length: cols * rows }, (_, i) => {
+  const n = layout.cols * layout.rows
+  grid.replaceChildren(...Array.from({ length: n }, (_, i) => {
     const el = document.createElement('div')
     el.className = 'key'
     el.dataset.i = i
@@ -79,17 +142,54 @@ function build() {
   }))
   fit()
 }
-// Biggest square keys that fit the screen (inside the notch-safe area)
 function fit() {
   if (!layout) return
-  const cs = getComputedStyle(document.getElementById('deck'))
-  const w = innerWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
-  const h = innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
-  const gapFrac = 0.08
-  const cell = Math.floor(Math.min(w / (layout.cols + (layout.cols - 1) * gapFrac), h / (layout.rows + (layout.rows - 1) * gapFrac)))
-  document.documentElement.style.setProperty('--cell', `${cell}px`)
-  document.documentElement.style.setProperty('--gap', `${Math.floor(cell * gapFrac)}px`)
+  const placed = arrange()
+  ;[...grid.children].forEach((el, i) => {
+    const sl = placed[i]
+    el.classList.toggle('hidden', !sl)
+    if (!sl) return
+    const gap = sl.w * 0.06
+    Object.assign(el.style, { left: `${sl.x + gap / 2}px`, top: `${sl.y + gap / 2}px`, width: `${sl.w - gap}px`, height: `${sl.h - gap}px` })
+  })
 }
+
+// Calibration (started from the app): the screen fills with small cells; rub
+// a finger over all of it. Cells that never feel a touch are dead areas,
+// kept for this screen size (so do it once per orientation).
+let cal = null
+function calStart() {
+  const el = document.getElementById('cal')
+  const long = 24, landscape = innerWidth > innerHeight
+  const cols = landscape ? long : Math.round(long * innerWidth / innerHeight), rows = landscape ? Math.round(long * innerHeight / innerWidth) : long
+  cal = { cols, rows, hit: new Set() }
+  const cw = innerWidth / cols, ch = innerHeight / rows
+  el.replaceChildren(...Array.from({ length: cols * rows }, (_, i) => {
+    const d = document.createElement('div')
+    Object.assign(d.style, { left: `${(i % cols) * cw}px`, top: `${Math.floor(i / cols) * ch}px`, width: `${cw}px`, height: `${ch}px` })
+    return d
+  }), Object.assign(document.createElement('p'), { textContent: 'Rub a finger over the whole screen. Green works; whatever stays red is a dead area. Finish in the app.' }))
+  el.classList.add('show')
+}
+function calTouch(e) {
+  if (!cal) return
+  const cw = innerWidth / cal.cols, ch = innerHeight / cal.rows
+  const i = Math.min(cal.rows - 1, Math.floor(e.clientY / ch)) * cal.cols + Math.min(cal.cols - 1, Math.floor(e.clientX / cw))
+  if (cal.hit.has(i)) return
+  cal.hit.add(i)
+  document.getElementById('cal').children[i]?.classList.add('ok')
+}
+function calEnd(save) {
+  const el = document.getElementById('cal')
+  if (cal && save && ws?.readyState === 1) {
+    const cells = []
+    for (let i = 0; i < cal.cols * cal.rows; i++) if (!cal.hit.has(i)) cells.push(i)
+    ws.send(JSON.stringify({ t: 'dead', size: sizeKey(), cols: cal.cols, rows: cal.rows, cells }))
+  }
+  cal = null
+  el.classList.remove('show')
+}
+addEventListener('pointermove', calTouch)
 
 // Touches: each finger presses the key it lands on until it lifts
 const held = new Map() // pointerId -> key index
@@ -99,6 +199,7 @@ function press(i, down) {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ t: down ? 'down' : 'up', i }))
 }
 addEventListener('pointerdown', e => {
+  if (cal) { calTouch(e); return }
   const i = keyAt(e)
   if (i === null) return
   e.preventDefault()
@@ -122,6 +223,8 @@ function connect() {
     if (m.t === 'paired') remember(m.key)
     else if (m.t === 'denied') { ws.onclose = null; askCode(m.why) }
     else if (m.t === 'layout') { show(''); layout = m; build() }
+    else if (m.t === 'dead') { if (layout) { layout.dead = m.dead; fit() } }
+    else if (m.t === 'calibrate') { if (m.cmd === 'start') calStart(); else calEnd(m.cmd === 'done') }
     else if (m.t === 'key') { const img = grid.children[m.i]?.firstChild; if (img) img.src = m.img }
     else if (m.t === 'brightness') document.getElementById('dim').style.opacity = String(Math.max(0, Math.min(0.92, 1 - m.v)))
     else if (m.t === 'vibrate') navigator.vibrate?.(30)
@@ -133,7 +236,7 @@ function connect() {
   }
 }
 
-addEventListener('resize', () => { fit(); if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'screen', screen: screenInfo() })) })
+addEventListener('resize', () => { if (cal) calStart(); fit(); if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'screen', screen: screenInfo() })) })
 
 // Full screen: iPad Safari and Android allow it from a tap; iPhone doesn't
 // (use Share → Add to Home Screen there)

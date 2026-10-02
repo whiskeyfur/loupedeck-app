@@ -1167,6 +1167,7 @@ function renderDeviceTabs() {
                     const size = await askGrid({ cols: info?.cols ?? 4, rows: info?.rows ?? 6, max: { cols: 20, rows: 20 }, note: info?.screen ? `Its screen is ${Math.round(info.screen.w)} × ${Math.round(info.screen.h)} points. Keys stay square and as big as fit.` : 'Keys stay square and as big as fit.' })
                     if (size) { await api.webGrid(d.id, ...size); if (d.id === currentDevice) loadDevice(d.id) }
                 }],
+                d.web && connected && ['Calibrate dead areas…', () => calibrateWeb(d)],
                 d.virtual && !d.web && [connected ? 'Show window' : 'Open window', () => api.openWindow(d.id)],
                 d.virtual && deviceList.length > 1 && ['Delete', async () => {
                     if (await ask(`Delete "${d.name}"? Its window closes and it leaves the app. Its profile is set aside (renamed .deleted), not erased.`, 'Delete')) {
@@ -1222,6 +1223,26 @@ async function pairPhone() {
     pairedHook = id => { if (!closed) { close(); loadDevice(id) } }
 }
 let pairedHook = null
+
+// Find a tablet's dead screen areas: its screen fills with cells to rub; the
+// ones never touched are avoided by the keys (per orientation)
+async function calibrateWeb(d) {
+    const info = await api.webInfo(d.id)
+    await api.webCalibrate(d.id, 'start')
+    const finish = async cmd => { overlay.remove(); await api.webCalibrate(d.id, cmd) }
+    const overlay = h('div', { class: 'overlay' },
+        h('div', { class: 'dialog' },
+            h('p', {}, h('strong', {}, `Calibrating ${d.name}`)),
+            h('p', {}, 'Its screen is now covered in red cells. Rub a finger slowly over all of it: cells turn green where the touch screen works. When the only red left is the dead area, press Save.'),
+            h('p', { class: 'hint' }, 'Dead areas are kept per orientation and screen size, so turn the tablet and calibrate again for the other way round. Do it the way you\'ll use it (from the Home Screen, or in full screen).'),
+            info?.dead?.length ? h('p', { class: 'hint' }, `Already calibrated: ${info.dead.join(', ')}`) : null,
+            h('div', { class: 'row', style: 'justify-content:flex-end' },
+                info?.dead?.length ? h('button', { class: 'danger', onclick: () => finish('cancel').then(() => api.webCalibrate(d.id, 'clear')) }, 'Clear all dead areas') : null,
+                h('button', { onclick: () => finish('cancel') }, 'Cancel'),
+                h('button', { class: 'primary', onclick: () => finish('done') }, 'Save'))))
+    document.body.append(overlay)
+}
+api.on('web:calibrated', d => log(`${deviceNames[d.id] ?? 'Tablet'}: ${d.dead ? `${d.dead} dead cells saved for ${d.size}` : `no dead areas at ${d.size}`}`))
 api.on('web:paired', d => pairedHook?.(d.id))
 
 // Show one device in the editor
