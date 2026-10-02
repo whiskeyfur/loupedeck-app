@@ -8,7 +8,7 @@ const api = window.api
 
 const SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕']
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
-const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', if: 'If game state…', stop: 'Stop', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
+const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
 
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
@@ -433,7 +433,38 @@ async function renderApps(box) {
             chosen && h('p', { class: 'hint' }, chosen.description),
             appFrames[s.id] && h('div', { class: 'preview-big' }, h('img', { src: appFrames[s.id], 'data-app': s.id, style: s.w < 120 ? 'width:auto;height:200px' : 'width:100%' })))
     }
+    // Where game-event alerts flash
+    box.append(h('h3', {}, 'Alerts'), h('p', { class: 'hint' }, 'Flash game events (interdiction, fuel low, mission complete, valuable scans…) on one of these screens for a few seconds.'),
+        h('div', { class: 'row' }, h('select', { onchange: e => api.setAlerts(e.target.value || null) },
+            h('option', { value: '' }, 'Off'), info.surfaces.map(s => h('option', { value: s.id, selected: info.alerts === s.id }, s.label)))))
     box.append(h('p', { class: 'hint' }, 'Market prices come from Ardent Insight (EDDN, the same data Inara uses) and the game\'s own Cargo.json / Market.json.'))
+
+    // App-wide settings: material targets and data sharing
+    const st = await api.getSettings()
+    const targets = { ...(st.materialTargets ?? {}) }
+    const saveTargets = () => api.setSetting('materialTargets', Object.fromEntries(Object.entries(targets).filter(([, v]) => v > 0)))
+    box.append(h('h3', {}, 'Material targets'), h('p', { class: 'hint' }, 'The Materials app lists anything below its target. Leave blank for no target.'))
+    const grid = h('div', { class: 'mat-grid' })
+    for (const m of st.materials) grid.append(h('label', {}, h('span', {}, `${m.label} `, h('em', {}, `(${m.count})`)),
+        h('input', { type: 'number', min: 0, value: targets[m.name] ?? '', oninput: e => { targets[m.name] = Number(e.target.value) || 0; saveTargets() } })))
+    box.append(st.materials.length ? grid : h('p', { class: 'hint' }, 'No materials known yet; they appear once the game has run.'))
+
+    box.append(h('h3', {}, 'Data sharing'), h('p', { class: 'hint' }, 'Off until you switch them on. These send your game data to outside services, as EDDI does.'))
+    const service = (key, title, about, fields) => {
+        const conf = { ...(st[key] ?? {}) }
+        const put = () => api.setSetting(key, conf)
+        const on = h('input', { type: 'checkbox' })
+        on.checked = Boolean(conf.enabled)
+        on.addEventListener('change', () => { conf.enabled = on.checked; put() })
+        box.append(h('div', { class: 'trigger' },
+            h('div', { class: 'head' }, h('label', { class: 'inline' }, on, title)),
+            h('p', { class: 'hint' }, about),
+            fields.map(([f, label, type]) => h('div', { class: 'row' }, h('label', {}, label), h('input', { type, value: conf[f] ?? '', placeholder: f === 'commander' ? 'defaults to your commander name' : '', oninput: e => { conf[f] = e.target.value.trim(); put() } }))),
+            st.uploadStatus?.[key] && h('p', { class: 'hint' }, `Last: ${st.uploadStatus[key]}`)))
+    }
+    service('eddn', 'EDDN (Elite Dangerous Data Network)', 'Shares system, body and market data you see. No account; feeds Inara, EDSM, Spansh and Ardent (which the Market app uses).', [])
+    service('edsm', 'EDSM flight log', 'Uploads your journal to edsm.net. API key from EDSM → Settings → API key.', [['commander', 'Commander', 'text'], ['apiKey', 'API key', 'password']])
+    service('inara', 'Inara commander profile', 'Sends travel, ship and credits to inara.cz once a minute. Personal API key from Inara → Settings → Inara API.', [['commander', 'Commander', 'text'], ['apiKey', 'API key', 'password']])
 }
 
 // Show running apps on the device picture
@@ -620,6 +651,7 @@ function newAction(type) {
     if (type === 'key') return { type, keys: '', mode: 'tap', hold: 60 }
     if (type === 'command') return { type, command: '' }
     if (type === 'if') return { type, state: 'masslock', value: 1, actions: [] }
+    if (type === 'ifvalue') return { type, what: 'fuel', op: '<', value: 25, actions: [] }
     if (type === 'stop') return { type }
     if (type === 'delay') return { type, ms: 1000 }
     if (type === 'page') return { type, op: 'next', index: 0 }
@@ -662,6 +694,21 @@ function actionRow(a, list, i) {
     if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel,
         h('input', { type: 'number', min: 0, step: 0.1, value: (Number(a.ms) || 0) / 1000, oninput: e => { a.ms = Math.round(Number(e.target.value) * 1000); save() } }), h('span', { class: 'hint' }, 'seconds'), remove)
     if (a.type === 'stop') return h('div', { class: 'action' }, typeLabel, h('span', { class: 'hint' }, 'Skip all the actions after this one'), remove)
+    if (a.type === 'ifvalue') {
+        const whats = [['fuel', 'Fuel %'], ['fuelTons', 'Fuel (t)'], ['hull', 'Hull %'], ['cargo', 'Cargo %'], ['cargoTons', 'Cargo (t)'], ['jumps', 'Jumps left'], ['credits', 'Credits'], ['missions', 'Active missions'], ['system', 'System'], ['station', 'Station'], ['legal', 'Legal state']]
+        const textual = ['system', 'station', 'legal'].includes(a.what)
+        const ops = textual ? [['=', 'is'], ['!=', 'is not'], ['contains', 'contains']] : [['<', '<'], ['<=', '≤'], ['>', '>'], ['>=', '≥'], ['=', '='], ['!=', '≠']]
+        const nested = (a.actions ??= [])
+        return h('div', { class: 'action if-block' }, h('strong', { style: 'font-size:12px;width:92px' }, 'If'),
+            h('select', { onchange: e => { a.what = e.target.value; if (['system', 'station', 'legal'].includes(a.what)) { a.op = '='; a.value = '' } save(true) } }, whats.map(([v, t]) => h('option', { value: v, selected: a.what === v }, t))),
+            h('select', { onchange: set('op') }, ops.map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
+            h('input', { type: textual ? 'text' : 'number', value: a.value ?? '', style: textual ? '' : 'width:90px', placeholder: textual ? (a.what === 'legal' ? 'Clean, Wanted…' : 'name') : '', oninput: e => { a.value = textual ? e.target.value : Number(e.target.value); save() } }),
+            remove,
+            h('div', { class: 'nested' },
+                nested.length ? nested.map((x, k) => actionRow(x, nested, k)) : h('div', { class: 'empty' }, 'then do nothing'),
+                h('select', { onchange: e => { if (e.target.value) { nested.push(newAction(e.target.value)); save(true) } } },
+                    h('option', { value: '' }, '+ Then…'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n)))))
+    }
     if (a.type === 'if') {
         const b = BINDING_BY_ID[a.state]
         const stateSel = h('select', { onchange: e => { a.state = e.target.value; a.value = Math.min(Number(a.value) || 0, 1); save(true) } },

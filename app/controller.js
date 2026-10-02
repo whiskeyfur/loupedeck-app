@@ -9,13 +9,25 @@ import { openDevice, listDevices, MODELS } from '../src/device.js'
 import { CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
 import { playBoot } from './boot.js'
-import { createApp, renderApp } from './microapps.js'
+import { createApp, renderApp, renderToast, isLive } from './microapps.js'
+import { toastFor, FLAG_TOASTS } from './alerts.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
 import { EliteStatus, CONTEXTS } from './elite-status.js'
 import { bindingState, BINDING_BY_ID } from './elite-bindings.js'
 
 const RETRY_MS = 3000
+
+// "If value": numbers compare numerically, names case-insensitively
+function compareValue(actual, op, expected) {
+    if (actual == null) return false
+    const n = Number(expected)
+    if (typeof actual === 'number' && !Number.isNaN(n)) {
+        return op === '<' ? actual < n : op === '>' ? actual > n : op === '<=' ? actual <= n : op === '>=' ? actual >= n : op === '!=' ? actual !== n : actual === n
+    }
+    const a = String(actual).toLowerCase(), b = String(expected ?? '').trim().toLowerCase()
+    return op === '!=' ? a !== b : op === 'contains' ? a.includes(b) : a === b
+}
 
 // Thrown by a "Stop" action to end the rest of the sequence
 const STOP = Symbol('stop')
@@ -37,7 +49,7 @@ export class Controller extends EventEmitter {
     // entry: this unit's registry record { id, name, serial, virtual }; with no
     // serial yet it takes the first unclaimed device of its model and learns it.
     // openVirtual(controller) opens an on-screen device for virtual entries.
-    constructor({ profilePath, model = 'ct', keyboard, elite, entry, openVirtual, market }) {
+    constructor({ profilePath, model = 'ct', keyboard, elite, entry, openVirtual, market, game, settings }) {
         super()
         this.profilePath = profilePath
         this.model = model
@@ -58,7 +70,15 @@ export class Controller extends EventEmitter {
         this.apps = {} // surface -> running microapp
         this.market = market
         market?.on('update', () => this.scheduleApps())
-        this.elite.on('triggers', t => this.runRules(t))
+        this.game = game
+        this.settings = settings
+        game?.on('update', () => { this.syncBindings(this.elite.status); this.scheduleApps() })
+        game?.on('event', e => { const t = toastFor(e, game); if (t) this.toast(t) })
+        this.toasts = []
+        this.elite.on('triggers', t => {
+            this.runRules(t)
+            if (!t.initial) for (const id of t.ids) if (FLAG_TOASTS[id]) this.toast(FLAG_TOASTS[id])
+        })
         this.elite.on('status', status => this.syncBindings(status))
         this.elite.on('contexts', contexts => {
             this.emit('elite', { contexts })
@@ -85,6 +105,10 @@ export class Controller extends EventEmitter {
     async start() {
         this.profile = await this.loadProfile()
         this.startApps()
+        // Countdown apps (missions, carrier) redraw every few seconds
+        this.liveTimer = setInterval(async () => {
+            for (const [surface, app] of Object.entries(this.apps)) if (isLive(app)) { await app.update().catch(() => {}); this.drawApp(surface) }
+        }, 5000)
         if (this.ownsShared) {
             this.keyboard.start()
             this.elite.start()
@@ -94,6 +118,7 @@ export class Controller extends EventEmitter {
 
     async stop() {
         this.stopping = true
+        clearInterval(this.liveTimer)
         if (this.ownsShared) {
             this.keyboard.stop()
             this.elite.stop()
@@ -270,11 +295,11 @@ export class Controller extends EventEmitter {
     // Put every control bound to a game state (gear, lights…) into the state
     // the game reports, on all pages, and redraw the ones showing
     syncBindings(status) {
-        if (!status) return
+        if (!status && !this.game) return
         const changed = new Set()
         const apply = c => {
             if (!c?.binding) return
-            const s = bindingState(c.binding, status)
+            const s = bindingState(c.binding, status, this.game)
             if (s === null || s >= c.states.length || c.current === s) return
             c.current = s
             changed.add(c)
@@ -289,6 +314,26 @@ export class Controller extends EventEmitter {
             this.emit('current', { id: c.id, current: d.current, page: this.profile.page })
             this.refresh(c.id)
         }
+    }
+
+    // Numbers and names from the game for "If value" conditions
+    valueOf(what) {
+        const g = this.game
+        if (!g) return null
+        switch (what) {
+        case 'fuel': return g.fuelPercent()
+        case 'fuelTons': return g.fuel?.FuelMain ?? null
+        case 'hull': return g.hullPercent()
+        case 'cargo': return g.cargoPercent()
+        case 'cargoTons': return g.cargoCount
+        case 'jumps': return g.route.length
+        case 'credits': return g.status?.Balance ?? g.credits
+        case 'missions': return Object.keys(g.missions).length
+        case 'system': return g.system
+        case 'station': return g.station?.name ?? null
+        case 'legal': return g.legal
+        }
+        return null
     }
 
     // ---- game triggers ----
@@ -539,7 +584,7 @@ export class Controller extends EventEmitter {
         this.apps = {}
         for (const s of this.surfaces()) {
             const id = this.profile.apps?.[s.id]
-            if (id) this.apps[s.id] = createApp(id, { market: this.market })
+            if (id) this.apps[s.id] = createApp(id, { market: this.market, game: this.game, settings: this.settings })
         }
     }
 
@@ -549,6 +594,43 @@ export class Controller extends EventEmitter {
         this.startApps()
         if (!appId) this.emit('appframe', { surface, image: null })
         await this.syncAll()
+    }
+
+    // ---- on-screen alerts ----
+
+    // Flash an alert on the surface chosen for alerts, then put back what was there
+    toast(t) {
+        if (!this.profile?.alerts || !this.device) return
+        this.toasts.push(t)
+        if (!this.toasting) this.showToasts()
+    }
+
+    async showToasts() {
+        this.toasting = true
+        const surface = this.profile.alerts
+        while (this.toasts.length) {
+            const t = this.toasts.shift()
+            const s = this.surfaces().find(x => x.id === surface)
+            if (!s || !this.device || this.booting || this.calibrating) continue
+            const canvas = renderToast(t, s.w, s.h)
+            this.emit('appframe', { surface, image: canvas.toDataURL(), toast: true })
+            await this.drawQueue.catch(() => {})
+            await this.device.drawScreen(surface, ctx => ctx.drawImage(canvas, 0, 0)).catch(() => {})
+            await sleep(t.level === 'alert' ? 4000 : 2500)
+        }
+        this.toasting = false
+        // Put back whatever the surface showed
+        if (this.apps[surface]) await this.drawApp(surface)
+        else {
+            this.emit('appframe', { surface, image: null })
+            for (const c of this.controls) if (surface === 'lcd' ? c.kind === 'lcd' : STRIP_SLOTS[c.id]?.[0] === surface) await this.pushToDevice(c.id)
+        }
+    }
+
+    setAlerts(surface) {
+        this.profile.alerts = surface || null
+        this.saveProfile()
+        if (surface) this.toast({ text: 'ALERTS ON', sub: 'game events will flash here', level: 'info' })
     }
 
     scheduleApps() {
@@ -570,7 +652,7 @@ export class Controller extends EventEmitter {
 
     async drawApp(surface) {
         const app = this.apps[surface], s = this.surfaces().find(x => x.id === surface)
-        if (!app || !s) return
+        if (!app || !s || (this.toasting && this.profile.alerts === surface)) return
         const canvas = renderApp(app, s.w, s.h)
         this.emit('appframe', { surface, image: canvas.toDataURL() })
         if (!this.device || this.booting || this.calibrating) return
@@ -788,6 +870,9 @@ export class Controller extends EventEmitter {
             if (now === Number(a.value)) await this.runList(id, a.actions ?? [], `If ${b.label} is ${b.states[a.value]}`)
             break
         }
+        case 'ifvalue':
+            if (compareValue(this.valueOf(a.what), a.op, a.value)) await this.runList(id, a.actions ?? [], `If ${a.what}`)
+            break
         case 'stop':
             throw STOP
         case 'delay':

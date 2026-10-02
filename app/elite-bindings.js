@@ -63,6 +63,15 @@ export const ELITE_BINDINGS = (() => {
         out.push({ id, group, label, key, bit, states, action, color })
         taken.add(`${key}.${bit}`)
     }
+    // From the journal rather than Status.json (game-state.js works these out)
+    for (const [id, label, derived, states, color] of [
+        ['wanted', 'Wanted / fined', 'wanted', ['Clean', 'Wanted'], '#ff3030'],
+        ['cargofull', 'Cargo hold', 'cargoFull', ['Space', 'Full'], '#ffa000'],
+        ['stolencargo', 'Stolen cargo', 'stolenCargo', ['None', 'Aboard'], '#ff3030'],
+        ['missioncargo', 'Mission cargo', 'missionCargo', ['None', 'Aboard'], '#3a8cff'],
+        ['missionhere', 'Mission destination', 'missionHere', ['Elsewhere', 'Here'], '#30d060'],
+        ['missionexpiring', 'Mission expiring', 'missionExpiring', ['OK', '< 1 hour'], '#ffa000'],
+    ]) out.push({ id, group: 'Game data', label, derived, states, action: null, color })
     FLAGS.forEach((name, bit) => { if (!taken.has(`Flags.${bit}`)) out.push({ id: `flag.${bit}`, group: 'Other status flags', label: name, key: 'Flags', bit, states: ['Off', 'On'], action: null, color: '#40a0ff' }) })
     FLAGS2.forEach((name, bit) => { if (!taken.has(`Flags2.${bit}`)) out.push({ id: `flag2.${bit}`, group: 'Other status flags', label: name, key: 'Flags2', bit, states: ['Off', 'On'], action: null, color: '#40a0ff' }) })
     return out
@@ -70,9 +79,11 @@ export const ELITE_BINDINGS = (() => {
 
 export const BINDING_BY_ID = Object.fromEntries(ELITE_BINDINGS.map(b => [b.id, b]))
 
-// Which state (0 = flag clear, 1 = flag set) the game is in for a binding
-export function bindingState(binding, status) {
+// Which state (0 = flag clear, 1 = flag set) the game is in for a binding.
+// game: the game-state tracker, for the journal-based ("derived") ones
+export function bindingState(binding, status, game) {
     const b = BINDING_BY_ID[binding]
+    if (b?.derived) return game ? (game[b.derived]() ? 1 : 0) : null
     if (!b || !status) return null
     return (status[b.key] ?? 0) & (2 ** b.bit) ? 1 : 0
 }

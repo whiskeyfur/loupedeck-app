@@ -73,6 +73,22 @@ For each control you can:
   Cargo.json / Market.json and [Ardent Insight](https://ardent-insight.com)
   (EDDN market data). Inara's API only takes commander data in, so it isn't
   used for prices. New apps go in `app/microapps.js`.
+  More apps (all fed by `app/game-state.js`, which follows the journal like
+  EDDI's monitors): **Auto** (switches by situation: wanted → Crime, docked →
+  Market, route → Route, SRV/on foot → Exploration, missions → Missions,
+  else Ship), **Route** (next jumps, fuel stars), **Exploration** (scan
+  progress, valuable bodies with estimated values, bio signals and samples),
+  **Missions** (destinations, countdowns, ★ when you're there), **Materials**
+  (below the targets you set), **Ship** (hull, fuel, cargo, rebuy),
+  **Fleet carrier** (jump countdown, tritium, balance), **Galnet** (news),
+  **Crime** (legal status, fines/bounties, nearest Interstellar Factors).
+  **Alerts**: pick a screen and game events flash on it (interdiction, fuel
+  low, shields down, mission complete, valuable scans, docking pad…).
+  **Data sharing** (EDDN, EDSM, Inara) is off until switched on there.
+- **If value…** action: compare fuel %, hull %, cargo, jumps left, credits,
+  missions, system, station or legal state, and run nested actions.
+- More bindable lamps (Game data): wanted/fined, cargo hold full, stolen or
+  mission cargo aboard, mission destination here, mission expiring.
 - **Screen alignment** (decks with a screen above the keys, like the Galleon):
   click the screen in the picture → "Calibrate on the device…". The screen
   shows two lines and the outer key columns show a line down their middle;

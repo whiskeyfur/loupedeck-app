@@ -13,6 +13,9 @@ import { getEliteBindings } from './elite.js'
 import { CONTEXTS, EliteStatus } from './elite-status.js'
 import { triggerCatalogue } from './elite-events.js'
 import { MarketData } from './market.js'
+import { GameState } from './game-state.js'
+import { Settings } from './settings.js'
+import { Uploaders } from './uploaders.js'
 import { appList } from './microapps.js'
 
 app.setName('loupedeck-app')
@@ -38,6 +41,9 @@ const userData = app.getPath('userData')
 const keyboard = new VirtualKeyboard()
 const elite = new EliteStatus()
 const market = new MarketData(elite)
+const game = new GameState(elite)
+const settings = new Settings(path.join(app.getPath('userData'), 'settings.json'))
+let uploaders
 const registryPath = path.join(userData, 'devices.json')
 let registry = []
 const devices = {}
@@ -79,7 +85,7 @@ function nextName(model, virtual) {
 
 async function addController(entry) {
     const controller = new Controller({
-        model: entry.model, entry, keyboard, elite, openVirtual, market,
+        model: entry.model, entry, keyboard, elite, openVirtual, market, game, settings,
         profilePath: path.join(userData, entry.profile),
     })
     controller.peers = devices // lets "Switch page" reach other devices
@@ -210,9 +216,12 @@ handle('boot:set', (c, on) => c.setBootAnimation(on))
 handle('calibrate:start', c => c.startCalibration().then(() => null, err => err.message))
 handle('calibrate:finish', (c, save) => c.finishCalibration(save))
 handle('calibrate:reset', c => c.resetCalibration())
-handle('apps:info', c => ({ surfaces: c.surfaces(), apps: appList(), assigned: c.profile.apps ?? {} }))
+handle('apps:info', c => ({ surfaces: c.surfaces(), apps: appList(), assigned: c.profile.apps ?? {}, alerts: c.profile.alerts ?? null }))
 handle('apps:set', (c, surface, appId) => c.setApp(surface, appId))
 handle('apps:refresh', c => c.runApps())
+handle('alerts:set', (c, surface) => c.setAlerts(surface))
+ipcMain.handle('settings:get', () => ({ ...settings.data, uploadStatus: uploaders?.status ?? {}, materials: Object.values(game.materials).sort((a, b) => a.label.localeCompare(b.label)) }))
+ipcMain.handle('settings:set', (_e, key, value) => settings.set(key, value))
 // Profiles from a file: the file's own "model" decides which device it's for,
 // falling back to the device showing in the editor. Returns that device's id.
 handle('profile:load', async (c, text) => {
@@ -247,6 +256,9 @@ app.whenReady().then(async () => {
     keyboard.start()
     elite.start()
     market.start()
+    await settings.load()
+    await game.start()
+    uploaders = new Uploaders({ game, settings, log: message => send('log', { device: '*', message }) })
     market.on('error', msg => send('log', { device: '*', message: msg }))
     await loadRegistry()
     for (const entry of registry) await addController(entry)
