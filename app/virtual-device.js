@@ -6,7 +6,7 @@
 // turns and touches come back from the window as input events.
 import { EventEmitter } from 'node:events'
 import { createCanvas } from 'canvas'
-import { modelInfo } from './controls.js'
+import { modelInfo, controlsFor } from './controls.js'
 
 // Where each display's (0, 0) sits on the touch screen, and its size. Models
 // with side strips address the screen as left/center/right like the library
@@ -31,6 +31,9 @@ export class VirtualDevice extends EventEmitter {
         this.screen = this.info.screen ? createCanvas(...this.info.screen) : null
         this.screen?.getContext('2d').fillRect(0, 0, ...this.info.screen)
         this.knob = this.info.ct ? createCanvas(240, 240) : null
+        // Stream Decks: separate key and strip screens, sent as one image each
+        this.controls = this.info.sd ? new Map(controlsFor(model).map(c => [c.id, c])) : null
+        this.images = {}
         this.leds = {}
         this.brightness = 1
         this.touchIds = 0
@@ -53,6 +56,7 @@ export class VirtualDevice extends EventEmitter {
     }
 
     drawKey(index, cb) {
+        if (this.controls) return this.drawPart(`key${index}`, cb)
         const { keySize: k, cols, keyX } = this.info
         // keyX is on the whole screen; strip models draw keys on "center", which starts at x=60
         const x = keyX - this.displays.center.at[0] + (index % cols) * k
@@ -60,7 +64,17 @@ export class VirtualDevice extends EventEmitter {
     }
 
     drawScreen(id, cb) {
+        if (this.controls) return this.drawPart(id, cb)
         return this.drawCanvas({ id }, cb)
+    }
+
+    async drawPart(id, cb) {
+        const c = this.controls.get(id)
+        if (!c?.display) return
+        const canvas = createCanvas(c.display.w, c.display.h)
+        cb(canvas.getContext('2d'), c.display.w, c.display.h)
+        this.images[id] = canvas.toDataURL()
+        this.flush()
     }
 
     async setButtonColor({ id, color }) {
@@ -85,6 +99,7 @@ export class VirtualDevice extends EventEmitter {
                 screen: this.screen?.toDataURL() ?? null,
                 knob: this.knob?.toDataURL() ?? null,
                 leds: this.leds,
+                images: this.images,
                 brightness: this.brightness,
             })
         }, 15)

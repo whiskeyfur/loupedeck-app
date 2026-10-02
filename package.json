@@ -14,6 +14,7 @@
   "description": "Control a Loupedeck CT from Linux",
   "type": "module",
   "dependencies": {
+    "@elgato-stream-deck/node": "^7.7.1",
     "loupedeck": "^7.0.3",
     "serialport": "^13.0.0"
   },

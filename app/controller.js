@@ -93,6 +93,11 @@ export class Controller extends EventEmitter {
         await this.device?.close()
     }
 
+    // This device's definition of a control (sizes differ between models)
+    control(id) {
+        return this.controls.find(c => c.id === id) ?? controlById(id)
+    }
+
     get name() {
         return this.entry.name
     }
@@ -134,7 +139,7 @@ export class Controller extends EventEmitter {
     updateControl(id, data, page = this.profile.page) {
         const c = controlData(this.profile, id, page)
         if (!c) return
-        c.states = data.states.length ? data.states : [defaultState(controlById(id))]
+        c.states = data.states.length ? data.states : [defaultState(this.control(id))]
         c.current = Math.min(Math.max(0, data.current ?? c.current), c.states.length - 1)
         if (data.binding) c.binding = data.binding
         else delete c.binding
@@ -327,7 +332,7 @@ export class Controller extends EventEmitter {
     // ---- rendering ----
 
     async preview(id) {
-        const control = this.controls.find(c => c.id === id) ?? controlById(id)
+        const control = this.control(id)
         const states = this.data(id).states
         if (!control.display) return states.map(() => null)
         return Promise.all(states.map(async s => (await renderState(s, control.display.w, control.display.h)).toDataURL()))
@@ -349,7 +354,7 @@ export class Controller extends EventEmitter {
         const job = async () => {
             const device = this.device
             if (!device) return
-            const control = this.controls.find(c => c.id === id) ?? controlById(id)
+            const control = this.control(id)
             const state = this.currentState(id)
             if (control.led) await device.setButtonColor({ id: Number(id.slice(3)), color: state.led || '#000000' })
             if (!control.display) return
@@ -357,6 +362,7 @@ export class Controller extends EventEmitter {
             const paint = ctx => ctx.drawImage(canvas, 0, 0)
             if (control.kind === 'key') await device.drawKey(Number(id.slice(3)), paint)
             else if (control.kind === 'dial') await device.drawScreen('knob', paint)
+            else if (control.kind === 'lcd') await device.drawScreen('lcd', paint)
             else if (control.kind === 'knob') {
                 const [screen, row] = STRIP_SLOTS[id]
                 await device.drawCanvas({ id: screen, width: 60, height: 90, y: row * 90 }, paint)
@@ -476,7 +482,7 @@ export class Controller extends EventEmitter {
         this.emit('input', { id, trigger: trig, ignored })
         if (ignored) return
         const actions = state.actions?.[trig] ?? []
-        await this.runSequence(id, actions, `${controlById(id).label} ${trig}`)
+        await this.runSequence(id, actions, `${this.control(id)?.label ?? id} ${trig}`)
     }
 
     // Run actions in order; a failing action is logged and the rest still

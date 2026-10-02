@@ -7,7 +7,7 @@ import { Controller } from './controller.js'
 import { VirtualDevice } from './virtual-device.js'
 import { listDevices, MODELS } from '../src/device.js'
 import { layoutFor } from './ui/layout.js'
-import { modelInfo, gridModel } from './controls.js'
+import { modelInfo, gridModel, SD_MODEL_IDS } from './controls.js'
 import { normalizeImage } from './render.js'
 import { getEliteBindings } from './elite.js'
 import { CONTEXTS, EliteStatus } from './elite-status.js'
@@ -143,7 +143,7 @@ ipcMain.handle('device:rename', async (_e, id, name) => {
 // model: a hardware model id, or { grid: [cols, rows] } for a button grid
 ipcMain.handle('device:addVirtual', async (_e, model) => {
     if (model?.grid) model = gridModel(...model.grid)
-    else if (!MODELS[model]) return null
+    else if (!MODELS[model] && !SD_MODEL_IDS.includes(model)) return null
     const id = `v${model.replace(/\W/g, '')}-${Date.now().toString(36)}`
     const entry = { id, model, name: nextName(model, true), serial: null, virtual: true, profile: `profile-${id}.json` }
     registry.push(entry)

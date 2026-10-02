@@ -8,7 +8,13 @@ New units are added automatically as "Loupedeck CT #2" and so on; double-click
 a tab to rename it, right-click it to forget a unit that's unplugged.
 
 Supported models: Loupedeck CT, Loupedeck Live, Loupedeck Live S, Razer Stream
-Controller, Razer Stream Controller X, and the older Loupedeck+ (12 or 15 keys, with whichever knobs,
+Controller, Razer Stream Controller X, the older Loupedeck+, every Elgato Stream
+Deck (Original/MK.2, Mini, XL, +, + XL, Neo, Studio, Pedal, modules) and the
+Corsair Galleon 100 SD's built-in deck. Stream Decks go through the
+[@elgato-stream-deck](https://github.com/Julusian/node-elgato-stream-deck)
+library over HID; their layouts come from it (`tools/gen-sd-models.mjs` →
+`app/sd-models.js`). Don't run the separate galleon-deck service at the same
+time, or both will fight over the Galleon's screens. (12 or 15 keys, with whichever knobs,
 round buttons, dial and square buttons the model has).
 
 The **Loupedeck+** has no screens or LEDs; it's a USB MIDI device, read

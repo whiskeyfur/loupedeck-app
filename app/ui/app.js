@@ -2,7 +2,7 @@
 import { resolveKey, parentChoices, defaultState } from '../controls.js'
 import { ELITE_BINDINGS, BINDING_BY_ID } from '../elite-bindings.js'
 import { layoutFor, ROUND_LABELS } from './layout.js'
-import { MODEL_INFO, GRID_MAX } from '../controls.js'
+import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo } from '../controls.js'
 
 const api = window.api
 
@@ -49,7 +49,7 @@ function buildDevice() {
     for (const c of controls) {
         const p = layoutFor(currentModel).pos[c.id]
         const el = h('div', { class: `ctl ${c.kind === 'knob' ? 'knob' : c.kind}`, 'data-id': c.id, title: c.label, style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`, onclick: () => select(c.id) })
-        if (c.kind === 'key') el.append(h('img'))
+        if (c.kind === 'key' || c.kind === 'lcd') el.append(h('img'))
         if (c.kind === 'dial') el.append(h('div', { class: 'dialscreen' }, h('img')))
         if (c.kind === 'round') el.append(ROUND_LABELS[Number(c.id.slice(3))])
         if (c.kind === 'square') el.append(c.label)
@@ -300,7 +300,7 @@ function renderInspector() {
         'Set on this page, replacing the parent\'s key. ', h('button', { onclick: () => api.inheritKey(profile.page, selected) }, 'Revert to parent\'s key')))
     editing = Math.min(editing, ctl.states.length - 1)
     const st = ctl.states[editing]
-    const kindText = { key: `${c.label.startsWith('Touch') ? 'Touch key' : 'Key'} · ${c.display?.w}×${c.display?.h} image`, knob: c.display ? 'Knob · label shown on the side strip' : 'Knob', dial: 'Big dial · round 240×240 screen', round: 'Round button · color LED', square: 'Square button' }[c.kind]
+    const kindText = { key: `${c.label.startsWith('Touch') ? 'Touch key' : 'Key'} · ${c.display?.w}×${c.display?.h} image`, knob: c.display ? 'Knob · label shown on the side strip' : 'Knob', dial: 'Big dial · round 240×240 screen', round: 'Round button · color LED', lcd: `Screen strip · ${c.display?.w}×${c.display?.h} image`, square: 'Square button' }[c.kind]
     box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, kindText))
 
     // Elite game state this control follows
@@ -731,7 +731,7 @@ let deviceList = [] // [{ id, name, model, virtual, status }]
 const deviceStatus = {}
 let deviceNames = {}
 const mine = d => d.device === currentDevice || d.device === '*'
-const MODEL_NAMES = Object.fromEntries(Object.entries(MODEL_INFO).map(([id, m]) => [id, m.name]))
+const MODEL_NAMES = Object.fromEntries([...Object.keys(MODEL_INFO), ...SD_MODEL_IDS].map(id => [id, modelInfo(id).name]))
 
 function setDeviceList(list) {
     deviceList = list

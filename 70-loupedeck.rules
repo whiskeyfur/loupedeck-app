@@ -4,3 +4,6 @@
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2ec2", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d06", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+# Elgato Stream Decks (HID). The Corsair Galleon 100 SD's deck is covered by
+# its own rule (71-galleon-deck.rules).
+KERNEL=="hidraw*", ATTRS{idVendor}=="0fd9", MODE="0660", TAG+="uaccess"

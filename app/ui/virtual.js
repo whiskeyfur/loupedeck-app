@@ -82,8 +82,17 @@ function knob(node, id) {
 const screen = layout.screen ? el('div', 'vscreen', at(layout.screen)) : document.createElement('div')
 const screenImg = document.createElement('img')
 screen.append(screenImg)
-if (info.plus) {
+const images = {}
+const leds = []
+if (info.plus || info.sd) {
     for (const c of controlsFor(model)) {
+        if (info.sd && (c.kind === 'key' || c.kind === 'lcd' || c.kind === 'round')) {
+            const node = el('div', `vbtn ${c.kind === 'round' ? 'round' : 'vkey'}`, at(layout.pos[c.id]))
+            if (c.display) { images[c.id] = document.createElement('img'); node.append(images[c.id]) }
+            if (c.kind === 'round') leds[c.index] = node
+            pressable(node, c.id)
+            continue
+        }
         if (c.kind === 'knob') {
             const k = el('div', 'vbtn knob', at(layout.pos[c.id]))
             const cap = document.createElement('span')
@@ -106,7 +115,6 @@ screen.addEventListener('mousedown', e => {
 })
 
 for (const id of info.knobs) knob(el('div', 'vbtn knob', at(layout.pos[id])), id)
-const leds = []
 for (let n = 0; n < info.round; n++) {
     const b = el('div', 'vbtn round', at(layout.pos[`btn${n}`]), ROUND_LABELS[n])
     pressable(b, n)
@@ -126,9 +134,11 @@ if (info.ct) {
 
 window.vdev.onFrame(frame => {
     if (frame.screen) screenImg.src = frame.screen
+    for (const [id, src] of Object.entries(frame.images ?? {})) if (images[id] && images[id].src !== src) images[id].src = src
     if (dialImg && frame.knob) dialImg.src = frame.knob
     screen.style.filter = `brightness(${0.25 + 0.75 * frame.brightness})`
     leds.forEach((b, n) => {
+        if (!b) return
         const color = frame.leds[n] ?? '#000000'
         const off = color.toLowerCase() === '#000000'
         b.style.borderColor = off ? '#2e343a' : color

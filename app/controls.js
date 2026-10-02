@@ -1,4 +1,6 @@
 // Every physical control across the supported devices, with what it can do.
+import { SD_MODELS } from './sd-models.js'
+
 //  - triggers: events that can run actions
 //  - display: size of the screen area that shows its current state (if any)
 //  - led: whether it has a color LED
@@ -73,7 +75,31 @@ export function gridModel(cols, rows) {
     return `grid:${Math.min(GRID_MAX.cols, Math.max(1, cols | 0))}x${Math.min(GRID_MAX.rows, Math.max(1, rows | 0))}`
 }
 
+// Stream Decks (Elgato, and the Corsair Galleon's built-in one): model id
+// "sd:<library model id>". Their controls come from the library: LCD keys,
+// plain or RGB-lit buttons (pedal, Neo's touch points), dials ("encoders")
+// and LCD strips, each at a row/column on the device.
+export const SD_MODEL_IDS = Object.keys(SD_MODELS).map(id => `sd:${id}`)
+const sdControlsCache = {}
+function sdControls(model) {
+    const spec = SD_MODELS[model.slice(3)]
+    if (!spec) return []
+    return (sdControlsCache[model] ??= spec.controls.map(c => {
+        const at = { row: c.row, column: c.column, rowSpan: c.rowSpan ?? 1, columnSpan: c.columnSpan ?? 1 }
+        if (c.type === 'button' && c.feedbackType === 'lcd') return { id: `key${c.index}`, kind: 'key', label: `Key ${c.index + 1}`, triggers: PRESS, display: { w: c.pixelSize.width, h: c.pixelSize.height }, at, index: c.index }
+        if (c.type === 'button') return { id: `btn${c.index}`, kind: c.feedbackType === 'rgb' ? 'round' : 'square', label: c.feedbackType === 'rgb' ? `Touch point ${c.index + 1}` : `Button ${c.index + 1}`, triggers: PRESS, led: c.feedbackType === 'rgb', at, index: c.index }
+        if (c.type === 'encoder') return { id: `enc${c.index}`, kind: 'knob', label: `Dial ${c.index + 1}`, triggers: TURN, display: null, at, index: c.index }
+        return { id: 'lcd', kind: 'lcd', label: 'Screen', triggers: PRESS, display: { w: c.pixelSize.width, h: c.pixelSize.height }, at }
+    }))
+}
+
 export function modelInfo(model) {
+    if (model?.startsWith('sd:')) {
+        const spec = SD_MODELS[model.slice(3)]
+        const controls = sdControls(model)
+        return { name: spec?.name ?? model, sd: true, keys: controls.filter(c => c.kind === 'key').length, screen: null, knobs: [], round: 0,
+            cols: Math.max(1, ...controls.map(c => c.at.column + c.at.columnSpan)), rows: Math.max(1, ...controls.map(c => c.at.row + c.at.rowSpan)) }
+    }
     const g = /^grid:(\d+)x(\d+)$/.exec(model ?? '')
     if (!g) return MODEL_INFO[model] ?? MODEL_INFO.ct
     const cols = Number(g[1]), rows = Number(g[2])
@@ -93,6 +119,7 @@ const modelControls = {}
 export function controlsFor(model) {
     const m = modelInfo(model)
     if (m.plus) return PLUS_CONTROLS
+    if (m.sd) return sdControls(model)
     const keyCount = Math.max(m.keys, 15)
     const all = [...Array.from({ length: keyCount }, (_, i) => controlById(`key${i}`)), ...CONTROLS.filter(c => c.kind !== 'key')]
     return (modelControls[model] ??= all.flatMap(c => {
@@ -114,11 +141,13 @@ export function defaultState(control, n = 1) {
     const s = { name: n === 1 ? 'Default' : `State ${n}`, bg: '#101418', fg: '#e8eef5', text: '', fontSize: 20, image: null, fit: 'contain', actions: {} }
     if (control.kind === 'key') {
         s.text = String(Number(control.id.slice(3)) + 1)
-        // Small grid keys get text that fits
+        // Text sized to the key: small grid keys and big Stream Deck keys
         if (control.display?.w < 60) s.fontSize = Math.round(control.display.w * 0.38)
+        else if (control.display?.w > 100) s.fontSize = Math.round(control.display.w * 0.3)
     }
     if (control.kind === 'knob') { s.text = control.id.slice(4); s.fontSize = 16 }
     if (control.kind === 'dial') { s.text = 'Dial'; s.fontSize = 40 }
+    if (control.kind === 'lcd') { s.text = 'Screen'; s.fontSize = Math.round(control.display.h / 3) }
     if (control.led) s.led = '#000000'
     return s
 }

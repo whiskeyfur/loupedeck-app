@@ -1,7 +1,7 @@
 // Where every control sits on each device picture (640px wide, proportions
 // traced from the real hardware). Shared by the editor and the virtual
 // device windows.
-import { modelInfo } from '../controls.js'
+import { modelInfo, controlsFor } from '../controls.js'
 
 export const ROUND_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8']
 const SQUARES = { home: [0, 0], enter: [1, 0], undo: [0, 1], save: [1, 1], keyboard: [0, 2], fnL: [1, 2], a: [0, 0], b: [1, 0], c: [0, 1], d: [1, 1], fnR: [0, 2], e: [1, 2] }
@@ -9,6 +9,26 @@ const KNOB_SPOTS = { knobTL: [0, 0], knobCL: [0, 1], knobBL: [0, 2], knobTR: [1,
 const SCREEN_X = 108, SCREEN_Y = 36, SCREEN_W = 424
 
 const cache = {}
+
+// Stream Decks: every control sits on the device's row/column grid; the
+// cells are as big as fit 600px across and 560px down
+function sdLayout(model, m) {
+    const cell = Math.min(110, 600 / m.cols, 560 / m.rows), gap = cell * 0.12
+    const left = 320 - (m.cols * cell) / 2
+    const pos = {}
+    for (const c of controlsFor(model)) {
+        const x = left + c.at.column * cell + gap / 2, y = 34 + c.at.row * cell + gap / 2
+        const w = c.at.columnSpan * cell - gap, h = c.at.rowSpan * cell - gap
+        // Keep keys square and the LCD strip at its own aspect ratio
+        if (c.kind === 'lcd') {
+            const k = Math.min(w / c.display.w, h / c.display.h), ww = c.display.w * k, hh = c.display.h * k
+            pos[c.id] = { x: x + (w - ww) / 2, y: y + (h - hh) / 2, w: ww, h: hh }
+        }
+        else if (c.kind === 'knob' || c.kind === 'round') { const s = Math.min(w, h) * (c.kind === 'round' ? 0.6 : 0.8); pos[c.id] = { x: x + (w - s) / 2, y: y + (h - s) / 2, w: s, h: s } }
+        else pos[c.id] = { x, y, w, h }
+    }
+    return { height: Math.round(34 + m.rows * cell + 30), screen: null, scale: 1, pos, strips: {} }
+}
 
 // Loupedeck+: rows of controls, roughly as on the panel: colour wheels and
 // their mode buttons, two rows of adjustment dials, then the button groups
@@ -35,6 +55,7 @@ export function layoutFor(model) {
     if (cache[model]) return cache[model]
     const m = modelInfo(model)
     if (m.plus) return (cache[model] = plusLayout())
+    if (m.sd) return (cache[model] = sdLayout(model, m))
     // Button grids use most of the picture's width
     const sx = m.grid ? 20 : SCREEN_X, sw = m.grid ? 600 : SCREEN_W
     const scale = sw / m.screen[0]

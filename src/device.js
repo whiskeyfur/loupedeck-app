@@ -18,6 +18,7 @@ import { LoupedeckDevice, LoupedeckCT, LoupedeckLive, LoupedeckLiveS, RazerStrea
 import LoupedeckSerialConnection from 'loupedeck/connections/serial.js'
 import { MagicByteLengthParser } from 'loupedeck/parser.js'
 import { listPlus, LoupedeckPlus } from './plus-midi.js'
+import { listDecks, StreamDeckDevice } from './streamdeck.js'
 
 const CT_PRODUCT_IDS = [0x0003, 0x0007]
 const WS_CLOSE_FRAME = Buffer.from([0x88, 0x80, 0x00, 0x00, 0x00, 0x00])
@@ -130,6 +131,8 @@ export async function listDevices() {
     }
     // Loupedeck+ units are MIDI devices; their ALSA card id stands in for a serial
     for (const p of await listPlus()) out.push({ model: 'plus', serial: `alsa:${p.id}`, path: p.path })
+    // Stream Decks (Elgato and the Galleon's) are HID devices
+    out.push(...await listDecks())
     return out
 }
 
@@ -142,6 +145,7 @@ export async function findDevice(model, serial) {
 }
 
 export async function openDevice(model, { path, productId, serial, reconnectInterval = 3000 } = {}) {
+    if (model.startsWith('sd:')) return StreamDeckDevice.open(path)
     if (model === 'plus') {
         const device = new LoupedeckPlus({ path })
         await device.connect()

@@ -8,3 +8,5 @@ body.virtual-device { display: flex; flex-direction: column; align-items: center
 .vdial img { width: 100%; height: 100%; }
 .vbtn.knob, .vbtn.dial { cursor: ew-resize; }
 .vbtn.dial::after { content: ''; position: absolute; left: 50%; top: 8px; width: 4px; height: 18px; margin-left: -2px; background: #8a939c; border-radius: 2px; transform-origin: 2px 100px; transform: rotate(var(--rot, 0deg)); }
+.vkey { border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 2px 5px #000b, inset 0 0 0 1px #2b3036; }
+.vkey img { width: 100%; height: 100%; display: block; pointer-events: none; }
