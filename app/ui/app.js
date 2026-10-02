@@ -484,9 +484,9 @@ api.on('current', ({ id, current, page }) => {
     updateDevice()
     if (id === selected) { editing = current; renderInspector() }
 })
-api.on('input', ({ id, trigger }) => {
+api.on('input', ({ id, trigger, ignored }) => {
     flash(id, trigger)
-    if (trigger !== 'release') log(`${byId[id].label}: ${TRIGGER_NAMES[trigger]}`)
+    if (trigger !== 'release') log(`${byId[id].label}: ${TRIGGER_NAMES[trigger]}${ignored ? ' (ignored, once per twist)' : ''}`)
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
     if (document.getElementById('follow').checked && trigger === 'press' && id !== selected && !typing) select(id)
 })

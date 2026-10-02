@@ -262,9 +262,10 @@ export class Controller extends EventEmitter {
 
     async trigger(id, trig) {
         if (!CONTROL_BY_ID[id]) return
-        this.emit('input', { id, trigger: trig })
         const state = this.currentState(id)
-        if (this.suppressTurn(id, trig, state)) return
+        const ignored = this.suppressTurn(id, trig, state)
+        this.emit('input', { id, trigger: trig, ignored })
+        if (ignored) return
         const actions = state.actions?.[trig] ?? []
         for (const action of actions) {
             try {
