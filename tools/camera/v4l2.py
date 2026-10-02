@@ -17,6 +17,16 @@ CIDS = {'focus_auto': 0x009a090c, 'focus_absolute': 0x009a090a, 'zoom_absolute':
 
 dev, name = sys.argv[1], sys.argv[2]
 fd = os.open(dev, os.O_RDWR)
+if name == 'all':
+    # Every control's current value, as JSON (for a capture's settings file)
+    import json
+    out = {}
+    for n, cid in CIDS.items():
+        try: out[n] = struct.unpack('Ii', fcntl.ioctl(fd, VIDIOC_G_CTRL, struct.pack('Ii', cid, 0)))[1]
+        except OSError: pass
+    os.close(fd)
+    print(json.dumps(out))
+    sys.exit(0)
 try:
     if len(sys.argv) > 3 and sys.argv[3] == 'range':
         q = fcntl.ioctl(fd, VIDIOC_QUERYCTRL, struct.pack('II32siiiiI2I', CIDS[name], 0, b'', 0, 0, 0, 0, 0, 0, 0))

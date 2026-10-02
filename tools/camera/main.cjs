@@ -24,13 +24,25 @@ app.whenReady().then(() => {
     win.loadFile(path.join(__dirname, 'index.html'))
 })
 
-// Save a captured frame (a JPEG data URL); returns where it went
-ipcMain.handle('capture', (_e, dataUrl) => {
+// Save a captured frame (a JPEG data URL) and, beside it, the settings it was
+// taken with (the page's view settings plus every camera control); returns
+// where it went
+ipcMain.handle('capture', async (_e, dataUrl, view = {}) => {
     const buf = Buffer.from(String(dataUrl).replace(/^data:image\/\w+;base64,/, ''), 'base64')
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     const file = path.join(OUT, `capture-${stamp}.jpg`)
     fs.writeFileSync(file, buf)
     fs.writeFileSync(path.join(OUT, 'latest.jpg'), buf)
+    let camera = null
+    for (const dev of fs.readdirSync('/dev').filter(d => /^video\d+$/.test(d)).map(d => `/dev/${d}`)) {
+        camera = await new Promise(res => execFile('python3', [path.join(__dirname, 'v4l2.py'), dev, 'all'], { timeout: 3000 }, (err, out) => {
+            try { const j = JSON.parse(out); res(Object.keys(j).length ? { device: dev, ...j } : null) } catch { res(null) }
+        }))
+        if (camera) break
+    }
+    const settings = JSON.stringify({ time: new Date().toISOString(), image: path.basename(file), view, camera }, null, 2)
+    fs.writeFileSync(file.replace(/\.jpg$/, '.json'), settings)
+    fs.writeFileSync(path.join(OUT, 'latest.json'), settings)
     return file
 })
 // Focus straight through V4L2 (v4l2.py): Chromium's focus mode doesn't

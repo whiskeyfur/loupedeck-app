@@ -55,9 +55,10 @@ async function listCams() {
 }
 async function capture() {
   if (!v.videoWidth) return
-  const file = await window.camera.capture(view.toDataURL('image/jpeg', 0.92))
+  const view_ = { resolution: `${v.videoWidth}x${v.videoHeight}`, saved: `${view.width}x${view.height}`, rotation: rot, crop: { ...digital }, camera: cams.selectedOptions[0]?.textContent }
+  const file = await window.camera.capture(view.toDataURL('image/jpeg', 0.92), view_)
   view.classList.remove('flash'); void view.offsetWidth; view.classList.add('flash')
-  status.textContent = `Saved ${file.split('/').pop()} (also latest.jpg)`
+  status.textContent = `Saved ${file.split('/').pop()} and its settings (.json; also latest.jpg / latest.json)`
 }
 // The picture as captured: the camera's frame, cropped by digital zoom when
 // the camera has no zoom of its own, and turned by Rotate
