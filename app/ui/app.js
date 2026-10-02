@@ -267,7 +267,8 @@ function renderTabs() {
     bar.innerHTML = ''
     const game = pageGame()
     const gamePages = profile.pages.filter(p => pageModule(p) === game).length
-    bar.append(h('span', { class: 'game-tag', title: 'These are the pages for this game. Pick the game at the top (Auto follows the running game).' }, moduleName(game)))
+    const turned = webConf?.screen ? ` · ${webConf.screen.w > webConf.screen.h ? 'landscape' : 'portrait'}` : ''
+    bar.append(h('span', { class: 'game-tag', title: `These are the pages for this game${turned ? ', for the way the device is turned now (each way round has its own pages and keys)' : ''}. Pick the game at the top (Auto follows the running game).` }, moduleName(game) + turned))
     profile.pages.forEach((pg, i) => {
         if (pageModule(pg) !== game) return
         const parent = profile.pages.find(p => p.id === pg.parent)
@@ -1288,6 +1289,7 @@ api.on('web:layout', async d => {
     ct.style.height = `${lay().height}px`
     ct.style.width = `${lay().width ?? 640}px`
     buildDevice()
+    renderTabs()
     fitDevice()
 })
 

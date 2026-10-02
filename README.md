@@ -204,8 +204,12 @@ grid starts at 4 columns on a phone (6 or 8 on a tablet) with as many rows as
 fit, and "Grid size…" on the device tab's right-click menu changes it. Keys
 are drawn at the screen's real resolution.
 
-Rotating the device lays the same keys out the other way (4×9 in portrait
-becomes 9×4 in landscape). **Set up buttons** (at the bottom of its screen,
+Each way round has its **own profile** (pages, keys, button apps): turning
+the device tells the app, which switches to that orientation's profile (the
+first time, a copy of the other one), since the buttons and dead areas sit
+in different places. The editor shows which one you're editing next to the
+page tabs. Without a set-up, the keys are laid out the other way (4×9 in
+portrait becomes 9×4 in landscape). **Set up buttons** (at the bottom of its screen,
 or right-click its tab in the app): the screen shows the cell grid; tap the
 cells you want as buttons (they number themselves in order) and Save.
 Everything else is **screen space**, like the CT's touch screen: the biggest

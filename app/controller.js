@@ -115,6 +115,8 @@ export class Controller extends EventEmitter {
     async start() {
         this.profile = await this.loadProfile()
         await this.setGame(this.modules.active, true)
+        // A tablet last seen the other way round starts on that orientation's profile
+        if (this.entry.web && this.entry.screen) await this.setOrientation(this.entry.screen.w > this.entry.screen.h ? 'landscape' : 'portrait')
         this.startApps()
         // Countdown apps (missions, carrier) redraw every few seconds
         this.liveTimer = setInterval(async () => {
@@ -163,12 +165,43 @@ export class Controller extends EventEmitter {
 
     saveProfile() {
         clearTimeout(this.saveTimer)
-        this.saveTimer = setTimeout(async () => {
-            await mkdir(path.dirname(this.profilePath), { recursive: true })
-            const tmp = `${this.profilePath}.tmp`
-            await writeFile(tmp, JSON.stringify({ ...this.profile, model: this.model }, null, 2))
-            await rename(tmp, this.profilePath)
-        }, 300)
+        // Bound to the profile and file of the moment (a tablet turning swaps both)
+        const profile = this.profile, file = this.profilePath
+        this.saveTimer = setTimeout(() => this.writeProfile(profile, file), 300)
+    }
+
+    async writeProfile(profile = this.profile, file = this.profilePath) {
+        await mkdir(path.dirname(file), { recursive: true })
+        const tmp = `${file}.tmp`
+        await writeFile(tmp, JSON.stringify({ ...profile, model: this.model }, null, 2))
+        await rename(tmp, file)
+    }
+
+    // Phones and tablets keep a profile per orientation: the buttons sit in
+    // different places each way round (and dead areas fall differently), so
+    // turning the device switches to that orientation's own pages and keys.
+    // The first time a way round is used, it starts as a copy of the other.
+    async setOrientation(orientation) {
+        if (!this.entry.web || !this.profile || orientation === this.orientation) return
+        this.orientation = orientation
+        const base = this.basePath ??= this.profilePath
+        const file = orientation === 'landscape' ? base.replace(/\.json$/, '-landscape.json') : base
+        if (file === this.profilePath) return
+        // Finish the old one's save, then load (or start) the new one
+        clearTimeout(this.saveTimer)
+        await this.writeProfile()
+        const fresh = await readFile(file, 'utf8').then(() => false, () => true)
+        const copy = fresh ? structuredClone(this.profile) : null
+        this.profilePath = file
+        this.profile = fresh ? copy : await this.loadProfile()
+        if (fresh) this.saveProfile()
+        this.buttonApps = {}
+        this.buttonAppLooks = {}
+        this.log(`${this.name}: ${orientation} profile`)
+        await this.setGame(this.modules.active, true)
+        this.startApps()
+        this.emit('reload', {})
+        if (this.device) await this.syncAll()
     }
 
     data(id) {

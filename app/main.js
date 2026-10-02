@@ -224,10 +224,15 @@ const webServer = new WebServer({
         const entry = registry.find(e => e.id === id), c = devices[id]
         if (!entry || !c) return socket.close()
         if (hello.screen) { entry.screen = hello.screen; saveRegistry() }
+        const orientation = (entry.screen?.w ?? 0) > (entry.screen?.h ?? 0) ? 'landscape' : 'portrait'
         const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {}, buttons: entry.buttons ?? {}, screenRect: entry.screenRect ?? null })
         socket.on('input', m => {
             // Turned, or the browser bars came or went: the editor's picture follows
-            if (m.t === 'screen') { entry.screen = m.screen; saveRegistry(); send('web:layout', { device: id }) }
+            if (m.t === 'screen') {
+                entry.screen = m.screen
+                saveRegistry()
+                c.setOrientation(m.screen.w > m.screen.h ? 'landscape' : 'portrait').then(() => send('web:layout', { device: id }))
+            }
             // Which cells are buttons, for a screen size (set up on the device)
             if (m.t === 'buttons' && /^\d+x\d+$/.test(m.size)) {
                 entry.buttons = { ...entry.buttons }
@@ -265,7 +270,7 @@ const webServer = new WebServer({
             }
         })
         device.hello()
-        c.connectWeb(device)
+        c.setOrientation(orientation).then(() => c.connectWeb(device))
     },
 })
 ipcMain.handle('web:pair', async () => {
