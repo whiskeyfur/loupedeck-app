@@ -241,6 +241,17 @@ const webServer = new WebServer({
                 else entry.buttons[m.size] = { cols: m.cols | 0, rows: m.rows | 0, cells: (m.cells ?? []).filter(Number.isInteger).slice(0, 2000) }
                 saveRegistry()
                 device.buttons = entry.buttons
+                // More cells than keys (a bigger grid, or landscape): grow the device's
+                // keys to fit; its controller restarts and the page reconnects
+                const need = Math.max(0, ...Object.values(entry.buttons).map(b => b.cols * b.rows))
+                const m0 = /^web:(\d+)x(\d+):(\d+)(?::(\d+))?$/.exec(entry.model)
+                if (m0 && modelInfo(entry.model).keys < need) {
+                    entry.model = `web:${m0[1]}x${m0[2]}:${m0[3]}:${need}`
+                    saveRegistry()
+                    send('log', { device: id, message: `${entry.name} now has room for ${need} buttons` })
+                    ;(async () => { await devices[id]?.stop(); delete devices[id]; await addController(entry); broadcastDevices(); send('reload', { device: id }) })()
+                    return
+                }
                 device.send({ t: 'buttons', buttons: entry.buttons })
                 send('web:layout', { device: id })
             }
@@ -283,7 +294,8 @@ ipcMain.handle('web:pair', async () => {
 ipcMain.handle('web:grid', async (_e, id, cols, rows) => {
     const entry = registry.find(e => e.id === id && e.web)
     if (!entry) return false
-    entry.model = webModel(entry.screen, Math.max(1, Math.min(20, cols | 0)), Math.max(1, Math.min(20, rows | 0)))
+    const cap = /:(\d+):(\d+)$/.exec(entry.model)?.[2]
+    entry.model = webModel(entry.screen, Math.max(1, Math.min(20, cols | 0)), Math.max(1, Math.min(20, rows | 0))) + (cap ? `:${cap}` : '')
     await saveRegistry()
     await devices[id]?.stop()
     delete devices[id]

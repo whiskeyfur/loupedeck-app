@@ -29,8 +29,8 @@ export class WebDevice extends EventEmitter {
 
     // The page's layout, and every key it should show
     hello() {
-        const { cols, rows, keySize } = this.info
-        this.send({ t: 'layout', cols, rows, keySize, dead: this.dead, buttons: this.buttons, flipMode: this.flipMode, widgets: this.widgets ?? [] })
+        const { cols, rows, keySize, keys } = this.info
+        this.send({ t: 'layout', cols, rows, keySize, keys, dead: this.dead, buttons: this.buttons, flipMode: this.flipMode, widgets: this.widgets ?? [] })
         if (this.screenImg) this.send({ t: 'screen', img: this.screenImg })
         for (const [i, img] of Object.entries(this.images)) this.send({ t: 'key', i: Number(i), img })
     }

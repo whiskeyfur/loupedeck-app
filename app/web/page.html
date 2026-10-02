@@ -230,7 +230,7 @@ function biggestRect(c, r, isScreen) {
 }
 let lastRect = ''
 function build() {
-  const n = layout.cols * layout.rows
+  const n = layout.keys ?? layout.cols * layout.rows
   grid.replaceChildren(...Array.from({ length: n }, (_, i) => {
     const el = document.createElement('div')
     el.className = 'key'
@@ -260,7 +260,7 @@ function fit() {
     const widgets = (layout.widgets ?? []).filter(w => w.cell < g.cells.length)
     widgetKeys = new Set(widgets.map(w => w.key))
     const widgetCells = new Set(widgets.map(w => w.cell))
-    const buttonKeys = [...Array(layout.cols * layout.rows).keys()].filter(k => !widgetKeys.has(k))
+    const buttonKeys = [...Array(layout.keys ?? layout.cols * layout.rows).keys()].filter(k => !widgetKeys.has(k))
     placed = []
     chosen.forEach((cellIndex, n) => { if (n < buttonKeys.length) placed[buttonKeys[n]] = g.cells[cellIndex] })
     for (const w of widgets) placed[w.key] = g.cells[w.cell]
@@ -304,7 +304,8 @@ function calStart() {
   const el = document.getElementById('cal')
   const conf = confNow()
   const g = cellGrid(conf)
-  cal = { c: g.c, r: g.r, on: new Set(conf ? conf.cells : []), max: layout.cols * layout.rows }
+  // Any cell can be a button: the app makes room for as many as you pick
+  cal = { c: g.c, r: g.r, on: new Set(conf ? conf.cells : []), max: g.c * g.r }
   const draw = () => [...el.querySelectorAll('.cell')].forEach((d, i) => { d.classList.toggle('ok', cal.on.has(i)); d.textContent = cal.on.has(i) ? String([...cal.on].sort((a, b) => a - b).indexOf(i) + 1) : '' })
   el.replaceChildren(...g.cells.map((sl, i) => {
     const d = document.createElement('div')
@@ -317,7 +318,7 @@ function calStart() {
       draw()
     }
     return d
-  }), Object.assign(document.createElement('p'), { textContent: `Tap where you want buttons (up to ${layout.cols * layout.rows}). The rest is screen space for an app. Then tap Save.` }))
+  }), Object.assign(document.createElement('p'), { textContent: 'Tap where you want buttons. The rest is screen space for an app. Then tap Save.' }))
   draw()
   el.classList.add('show')
   for (const b of document.querySelectorAll('.calbar')) b.classList.add('show')

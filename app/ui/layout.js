@@ -127,8 +127,8 @@ export function webLayout(model, web, widgets = []) {
     if (!conf) {
         // The plain grid, turned the way the device is
         const landscape = web?.screen && web.screen.w > web.screen.h
-        const c = landscape ? Math.max(m.cols, m.rows) : Math.min(m.cols, m.rows), r = m.keys / c
-        return cellLayout(c, r, [...Array(m.keys).keys()], m.keys)
+        const c = landscape ? Math.max(m.cols, m.rows) : Math.min(m.cols, m.rows), r = (m.cols * m.rows) / c
+        return cellLayout(c, r, [...Array(m.cols * m.rows).keys()], m.keys)
     }
     return cellLayout(conf.cols, conf.rows, [...conf.cells].sort((a, b) => a - b), m.keys, widgets)
 }
