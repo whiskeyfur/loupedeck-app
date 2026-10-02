@@ -194,11 +194,19 @@ function arrange() {
 }
 // The cell grid for this orientation: the app's columns × rows (swapped in
 // landscape), square cells as big as fit, centred
-function cellGrid() {
-  const n = layout.cols * layout.rows, box = safeBox()
-  const landscape = box.w > box.h
-  const c = landscape ? Math.max(layout.cols, layout.rows) : Math.min(layout.cols, layout.rows)
-  const r = n / c
+// Square cells of the same size either way up (the size the app's grid gets
+// across the short side), as many as fill the screen side to side and top to
+// bottom, then stretched a little to use all of it. A set-up keeps the
+// columns × rows it was made on.
+function cellGrid(conf = null) {
+  const box = safeBox()
+  if (conf) {
+    const s = Math.min(box.w / conf.cols, box.h / conf.rows)
+    return { c: conf.cols, r: conf.rows, s, cells: slots(box, conf.cols, conf.rows, s) }
+  }
+  const short = Math.min(box.w, box.h), long = Math.max(box.w, box.h)
+  const size = Math.min(short / Math.min(layout.cols, layout.rows), long / Math.max(layout.cols, layout.rows))
+  const c = Math.max(1, Math.floor(box.w / size + 0.01)), r = Math.max(1, Math.floor(box.h / size + 0.01))
   const s = Math.min(box.w / c, box.h / r)
   return { c, r, s, cells: slots(box, c, r, s) }
 }
@@ -244,7 +252,7 @@ function fit() {
   fill.replaceChildren()
   const hasApp = Boolean(app.getAttribute('src'))
   if (conf) {
-    const g = cellGrid()
+    const g = cellGrid(conf)
     const chosen = conf.cells.filter(i => i < g.cells.length).sort((a, b) => a - b)
     placed = chosen.map(i => g.cells[i])
     const isScreen = i => !chosen.includes(i)
@@ -283,17 +291,22 @@ let cal = null
 function calStart() {
   if (!layout) return
   const el = document.getElementById('cal')
-  const g = cellGrid()
   const conf = confNow()
-  cal = { c: g.c, r: g.r, on: new Set(conf ? conf.cells : []) }
+  const g = cellGrid(conf)
+  cal = { c: g.c, r: g.r, on: new Set(conf ? conf.cells : []), max: layout.cols * layout.rows }
   const draw = () => [...el.querySelectorAll('.cell')].forEach((d, i) => { d.classList.toggle('ok', cal.on.has(i)); d.textContent = cal.on.has(i) ? String([...cal.on].sort((a, b) => a - b).indexOf(i) + 1) : '' })
   el.replaceChildren(...g.cells.map((sl, i) => {
     const d = document.createElement('div')
     d.className = 'cell'
     Object.assign(d.style, { left: `${sl.x + 2}px`, top: `${sl.y + 2}px`, width: `${sl.w - 4}px`, height: `${sl.h - 4}px` })
-    d.onpointerdown = e => { e.stopPropagation(); cal.on.has(i) ? cal.on.delete(i) : cal.on.add(i); draw() }
+    d.onpointerdown = e => {
+      e.stopPropagation()
+      if (cal.on.has(i)) cal.on.delete(i)
+      else if (cal.on.size < cal.max) cal.on.add(i) // no more buttons than the device has keys
+      draw()
+    }
     return d
-  }), Object.assign(document.createElement('p'), { textContent: 'Tap where you want buttons. The rest is screen space for an app. Then tap Save.' }))
+  }), Object.assign(document.createElement('p'), { textContent: `Tap where you want buttons (up to ${layout.cols * layout.rows}). The rest is screen space for an app. Then tap Save.` }))
   draw()
   el.classList.add('show')
   for (const b of document.querySelectorAll('.calbar')) b.classList.add('show')
