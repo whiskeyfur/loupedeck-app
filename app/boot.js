@@ -162,13 +162,14 @@ class KeyDecrypt {
         ctx.fillRect(0, 0, size, size)
         ctx.strokeStyle = T.dim
         ctx.lineWidth = Math.max(1, size / 40)
-        ctx.strokeRect(size * 0.04, size * 0.04, size * 0.92, size * 0.92)
+        // Kept clear of the edges: Loupedeck dividers cover them
+        ctx.strokeRect(size * 0.12, size * 0.12, size * 0.76, size * 0.76)
         ctx.font = `bold ${Math.round(size / 6)}px ${MONO}`
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
             ctx.fillStyle = Math.random() < 0.2 ? T.main : T.dim
-            ctx.fillText(CIPHER[Math.floor(Math.random() * CIPHER.length)], size * (0.17 + col * 0.22), size * (0.17 + row * 0.22))
+            ctx.fillText(CIPHER[Math.floor(Math.random() * CIPHER.length)], size * (0.25 + col * 0.167), size * (0.25 + row * 0.167))
         }
         return c
     }
@@ -289,13 +290,14 @@ export function* panelFrames(w, h, keys, info) {
 
 // A system tile for one key: an orange HUD frame, the system's name and,
 // once it reports in, its status in blue
-function tile(size, label, status, cursor) {
+export function tile(size, label, status, cursor) {
     const c = createCanvas(size, size), ctx = c.getContext('2d')
     ctx.fillStyle = T.bg
     ctx.fillRect(0, 0, size, size)
     ctx.strokeStyle = T.main
     ctx.lineWidth = Math.max(1.5, size / 45)
-    const m = size * 0.06, cut = size * 0.14
+    // Frame inset from the edges, which Loupedeck dividers cover
+    const m = size * 0.13, cut = size * 0.16
     ctx.beginPath()
     ctx.moveTo(m + cut, m); ctx.lineTo(size - m, m); ctx.lineTo(size - m, size - m - cut); ctx.lineTo(size - m - cut, size - m); ctx.lineTo(m, size - m); ctx.lineTo(m, m + cut); ctx.closePath()
     ctx.stroke()
@@ -304,8 +306,8 @@ function tile(size, label, status, cursor) {
     const words = label.split(' ')
     const lines = words.length > 1 && label.length > 9 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [label]
     ctx.fillStyle = T.hot
-    lines.forEach((l, i) => { fitFont(ctx, l, HUD, size * 0.17, size * 0.8); ctx.fillText(l, size / 2, size * (0.36 + i * 0.18) - (lines.length - 1) * size * 0.05) })
-    if (status) { ctx.fillStyle = status === 'OFFLINE' ? '#ff4040' : T.accent; fitFont(ctx, status, MONO, size * 0.13, size * 0.8, 'normal'); ctx.fillText(status, size / 2, size * 0.76) }
+    lines.forEach((l, i) => { fitFont(ctx, l, HUD, size * 0.16, size * 0.66); ctx.fillText(l, size / 2, size * (0.36 + i * 0.18) - (lines.length - 1) * size * 0.05) })
+    if (status) { ctx.fillStyle = status === 'OFFLINE' ? '#ff4040' : T.accent; fitFont(ctx, status, MONO, size * 0.12, size * 0.66, 'normal'); ctx.fillText(status, size / 2, size * 0.76) }
     else if (cursor) { ctx.fillStyle = T.main; ctx.fillRect(size / 2 - size * 0.04, size * 0.7, size * 0.08, size * 0.12) }
     scanlines(ctx, size, size)
     return c
