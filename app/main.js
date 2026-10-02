@@ -229,6 +229,7 @@ const webServer = new WebServer({
         socket.on('input', m => {
             // Turned, or the browser bars came or went: the editor's picture follows
             if (m.t === 'screen') {
+                if ((m.screen?.angle ?? 0) !== (entry.screen?.angle ?? 0)) send('log', { device: id, message: `${entry.name} turned to ${m.screen.angle}°` })
                 entry.screen = m.screen
                 saveRegistry()
                 c.setOrientation(m.screen.w > m.screen.h ? 'landscape' : 'portrait').then(() => send('web:layout', { device: id }))
