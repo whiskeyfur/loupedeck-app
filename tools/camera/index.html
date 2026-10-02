@@ -11,7 +11,11 @@
   button.primary { border-color: #ff7700; background: #1d140a; color: #ffb066; font-weight: 600; padding: 8px 18px; }
   #status { color: #8f9aa6; margin-left: auto; }
   main { flex: 1; display: grid; place-items: center; overflow: hidden; }
-  video { max-width: 100%; max-height: 100%; background: #000; }
+  #view { max-width: 100%; max-height: 100%; background: #000; }
+  #controls { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 12px; border-bottom: 1px solid #1c242c; }
+  #controls label { display: flex; align-items: center; gap: 8px; color: #8f9aa6; }
+  #controls input[type=range] { width: 160px; }
+  #controls .hint { color: #8f9aa6; }
   .flash { animation: flash .3s; }
   @keyframes flash { from { filter: brightness(2); } }
 </style>
@@ -20,10 +24,12 @@
 <header>
   <select id="cams"></select>
   <select id="res"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option></select>
+  <button id="rot" title="Turn the picture (the camera may be mounted sideways)">Rotate ↻</button>
   <button id="cap" class="primary">Capture (Space)</button>
   <span id="status">Point the camera, then capture</span>
 </header>
-<main><video id="v" autoplay playsinline muted></video></main>
+<div id="controls"></div>
+<main><canvas id="view"></canvas><video id="v" autoplay playsinline muted style="display:none"></video></main>
 <script>
 const v = document.getElementById('v'), cams = document.getElementById('cams'), res = document.getElementById('res'), status = document.getElementById('status')
 let stream
@@ -31,9 +37,13 @@ async function start() {
   stream?.getTracks().forEach(t => t.stop())
   const [w, h] = res.value.split('x').map(Number)
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: cams.value ? { exact: cams.value } : undefined, width: { ideal: w }, height: { ideal: h } } })
+    // Ask for the camera's own zoom, pan and tilt too (Logitech C920: zoom 1-5×)
+    const want = { deviceId: cams.value ? { exact: cams.value } : undefined, width: { ideal: w }, height: { ideal: h } }
+    stream = await navigator.mediaDevices.getUserMedia({ video: { ...want, zoom: true, pan: true, tilt: true } })
+      .catch(() => navigator.mediaDevices.getUserMedia({ video: want }))
     v.srcObject = stream
     status.textContent = 'Point the camera, then capture'
+    buildControls(stream.getVideoTracks()[0])
   } catch (err) { status.textContent = `Camera: ${err.message}` }
 }
 async function listCams() {
@@ -45,12 +55,59 @@ async function listCams() {
 }
 async function capture() {
   if (!v.videoWidth) return
-  const c = document.createElement('canvas')
-  c.width = v.videoWidth; c.height = v.videoHeight
-  c.getContext('2d').drawImage(v, 0, 0)
-  const file = await window.camera.capture(c.toDataURL('image/jpeg', 0.92))
-  v.classList.remove('flash'); void v.offsetWidth; v.classList.add('flash')
+  const file = await window.camera.capture(view.toDataURL('image/jpeg', 0.92))
+  view.classList.remove('flash'); void view.offsetWidth; view.classList.add('flash')
   status.textContent = `Saved ${file.split('/').pop()} (also latest.jpg)`
+}
+// The picture as captured: the camera's frame, cropped by digital zoom when
+// the camera has no zoom of its own, and turned by Rotate
+const view = document.getElementById('view')
+let rot = 0, digital = { zoom: 1, x: 0.5, y: 0.5 }
+function draw() {
+  if (v.videoWidth) {
+    const sw = v.videoWidth / digital.zoom, sh = v.videoHeight / digital.zoom
+    const sx = Math.max(0, Math.min(v.videoWidth - sw, digital.x * v.videoWidth - sw / 2)), sy = Math.max(0, Math.min(v.videoHeight - sh, digital.y * v.videoHeight - sh / 2))
+    const side = rot % 180 !== 0
+    view.width = side ? v.videoHeight : v.videoWidth; view.height = side ? v.videoWidth : v.videoHeight
+    const ctx = view.getContext('2d')
+    ctx.save(); ctx.translate(view.width / 2, view.height / 2); ctx.rotate(rot * Math.PI / 180)
+    ctx.drawImage(v, sx, sy, sw, sh, -v.videoWidth / 2, -v.videoHeight / 2, v.videoWidth, v.videoHeight)
+    ctx.restore()
+  }
+  requestAnimationFrame(draw)
+}
+requestAnimationFrame(draw)
+document.getElementById('rot').onclick = () => { rot = (rot + 90) % 360 }
+
+// Sliders for what the camera offers (zoom, pan, tilt, focus), or digital
+// zoom and position when it doesn't
+function buildControls(track) {
+  const box = document.getElementById('controls')
+  box.replaceChildren()
+  const caps = track?.getCapabilities?.() ?? {}, settings = track?.getSettings?.() ?? {}
+  const slider = (label, min, max, step, value, onInput) => {
+    const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step, value })
+    input.oninput = () => onInput(Number(input.value))
+    const l = document.createElement('label'); l.append(label, input); box.append(l)
+    return input
+  }
+  const hw = name => caps[name] && caps[name].max > caps[name].min
+  const set = (name, value) => track.applyConstraints({ advanced: [{ [name]: value }] }).catch(err => { status.textContent = `${name}: ${err.message}` })
+  for (const name of ['zoom', 'pan', 'tilt']) if (hw(name)) slider(name[0].toUpperCase() + name.slice(1), caps[name].min, caps[name].max, caps[name].step || 1, settings[name] ?? caps[name].min, v => set(name, v))
+  if (hw('focusDistance')) {
+    const auto = Object.assign(document.createElement('input'), { type: 'checkbox', checked: settings.focusMode !== 'manual' })
+    const l = document.createElement('label'); l.append('Autofocus', auto); box.append(l)
+    const f = slider('Focus', caps.focusDistance.min, caps.focusDistance.max, caps.focusDistance.step || 1, settings.focusDistance ?? caps.focusDistance.min, v => { auto.checked = false; track.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: v }] }).catch(() => {}) })
+    auto.onchange = () => track.applyConstraints({ advanced: [{ focusMode: auto.checked ? 'continuous' : 'manual', ...(auto.checked ? {} : { focusDistance: Number(f.value) }) }] }).catch(() => {})
+  }
+  if (!hw('zoom')) {
+    slider('Zoom (digital)', 1, 4, 0.05, digital.zoom, v => { digital.zoom = v })
+    slider('Left / right', 0, 1, 0.01, digital.x, v => { digital.x = v })
+    slider('Up / down', 0, 1, 0.01, digital.y, v => { digital.y = v })
+    const note = document.createElement('span'); note.className = 'hint'
+    note.textContent = 'This camera doesn\'t offer its own zoom here, so zoom crops the picture'
+    box.append(note)
+  }
 }
 document.getElementById('cap').onclick = capture
 addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); capture() } })

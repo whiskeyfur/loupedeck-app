@@ -13,8 +13,10 @@ app.setName('loupedeck-camera')
 app.whenReady().then(() => {
     fs.mkdirSync(OUT, { recursive: true })
     // Let the page use the camera without asking
-    session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'))
-    session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media')
+    // (including the camera's own zoom, pan and tilt)
+    const camera = p => p === 'media' || /pan|tilt|zoom|camera/i.test(p)
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(camera(permission)))
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => camera(permission))
     const win = new BrowserWindow({
         width: 980, height: 700, title: 'Camera: capture a frame', backgroundColor: '#0d1014', autoHideMenuBar: true,
         webPreferences: { preload: path.join(__dirname, 'preload.cjs') },
