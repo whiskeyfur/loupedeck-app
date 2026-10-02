@@ -30,15 +30,24 @@
   #panel { position: fixed; inset: 0; display: none; place-content: center; text-align: center; padding: 24px; background: #0d1014; }
   #panel.show { display: grid; }
   #panel input { font-size: 28px; width: 7em; text-align: center; letter-spacing: .2em; padding: 8px; border-radius: 8px; border: 1px solid #39424b; background: #14181d; color: #fff; margin: 14px auto; display: block; -webkit-user-select: text; user-select: text; }
-  #panel button, #fs { font-size: 17px; padding: 10px 18px; border-radius: 8px; border: 1px solid #ff7700; background: #1d140a; color: #ffb066; }
-  #fs { position: fixed; right: calc(10px + var(--pad-r)); bottom: calc(10px + var(--pad-b)); display: none; opacity: .75; font-size: 14px; padding: 6px 10px; }
+  #panel button, .bar button { font-size: 17px; padding: 10px 18px; border-radius: 8px; border: 1px solid #ff7700; background: #1d140a; color: #ffb066; }
+  .bar { position: fixed; left: 50%; transform: translateX(-50%); display: none; gap: 8px; z-index: 6; padding: 6px; background: rgba(0,0,0,.6); border-radius: 12px; }
+  .bar.show { display: flex; }
+  .bar button { font-size: 15px; padding: 8px 12px; }
+  #menu { bottom: calc(10px + var(--pad-b)); }
+  .calbar.top { top: calc(10px + var(--pad-t)); }
+  .calbar.bottom { bottom: calc(10px + var(--pad-b)); }
   .hint { color: #8f9aa6; font-size: 14px; max-width: 26em; margin: 8px auto; }
 </style>
 </head>
 <body>
 <div id="deck"><div id="grid"></div></div>
 <div id="dim"></div>
-<button id="fs">Full screen</button>
+<!-- Tap empty space (or three fingers anywhere) for this menu -->
+<div id="menu" class="bar"><button id="fs">Full screen</button><button id="calbtn">Calibrate dead areas</button><button id="menux">✕</button></div>
+<!-- During calibration, at top and bottom in case one of them sits on a dead area -->
+<div class="bar calbar top"><button data-cal="save">Save</button><button data-cal="clear">Clear saved</button><button data-cal="cancel">Cancel</button></div>
+<div class="bar calbar bottom"><button data-cal="save">Save</button><button data-cal="clear">Clear saved</button><button data-cal="cancel">Cancel</button></div>
 <div id="panel"></div>
 <div id="cal"></div>
 <script>
@@ -168,8 +177,9 @@ function calStart() {
     const d = document.createElement('div')
     Object.assign(d.style, { left: `${(i % cols) * cw}px`, top: `${Math.floor(i / cols) * ch}px`, width: `${cw}px`, height: `${ch}px` })
     return d
-  }), Object.assign(document.createElement('p'), { textContent: 'Rub a finger over the whole screen. Green works; whatever stays red is a dead area. Finish in the app.' }))
+  }), Object.assign(document.createElement('p'), { textContent: 'Rub a finger over the whole screen. Green works; whatever stays red is a dead area. Then tap Save.' }))
   el.classList.add('show')
+  for (const b of document.querySelectorAll('.calbar')) b.classList.add('show')
 }
 function calTouch(e) {
   if (!cal) return
@@ -188,6 +198,7 @@ function calEnd(save) {
   }
   cal = null
   el.classList.remove('show')
+  for (const b of document.querySelectorAll('.calbar')) b.classList.remove('show')
 }
 addEventListener('pointermove', calTouch)
 
@@ -199,7 +210,7 @@ function press(i, down) {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ t: down ? 'down' : 'up', i }))
 }
 addEventListener('pointerdown', e => {
-  if (cal) { calTouch(e); return }
+  if (cal) { if (!e.target.closest('.bar')) calTouch(e); return }
   const i = keyAt(e)
   if (i === null) return
   e.preventDefault()
@@ -238,20 +249,38 @@ function connect() {
 
 addEventListener('resize', () => { if (cal) calStart(); fit(); if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'screen', screen: screenInfo() })) })
 
-// Full screen: iPad Safari and Android allow it from a tap; iPhone doesn't
-// (use Share → Add to Home Screen there)
-const fs = document.getElementById('fs')
+// The menu: full screen (iPad Safari and Android allow it from a tap;
+// iPhone doesn't, use Share → Add to Home Screen there) and calibration.
+// Shown for a while at start; tap empty space or use three fingers to bring
+// it back.
+const menu = document.getElementById('menu'), fs = document.getElementById('fs')
+const isFull = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement)
 const canFull = !standalone && (document.fullscreenEnabled || document.webkitFullscreenEnabled)
-if (canFull) {
-  fs.style.display = 'block'
-  // Out of the way after a while; tap any empty space to bring it back
-  let hide = setTimeout(() => { fs.style.display = 'none' }, 8000)
-  addEventListener('pointerdown', e => { if (!e.target.closest('.key') && e.target !== fs && !(document.fullscreenElement || document.webkitFullscreenElement)) { fs.style.display = 'block'; clearTimeout(hide); hide = setTimeout(() => { fs.style.display = 'none' }, 8000) } })
-  fs.onclick = () => (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement)
-  const sync = () => { fs.style.display = (document.fullscreenElement || document.webkitFullscreenElement) ? 'none' : 'block' }
-  document.addEventListener('fullscreenchange', sync)
-  document.addEventListener('webkitfullscreenchange', sync)
+let menuTimer
+function showMenu() {
+  if (cal) return
+  fs.style.display = canFull && !isFull() ? '' : 'none'
+  menu.classList.add('show')
+  clearTimeout(menuTimer)
+  menuTimer = setTimeout(() => menu.classList.remove('show'), 8000)
 }
+fs.onclick = () => { (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement); menu.classList.remove('show') }
+document.getElementById('menux').onclick = () => menu.classList.remove('show')
+document.getElementById('calbtn').onclick = () => { menu.classList.remove('show'); calStart() }
+for (const b of document.querySelectorAll('[data-cal]')) b.onclick = () => {
+  const what = b.dataset.cal
+  if (what === 'clear' && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'dead-clear' }))
+  calEnd(what === 'save')
+}
+const fingers = new Set()
+addEventListener('pointerdown', e => {
+  fingers.add(e.pointerId)
+  if (fingers.size >= 3) showMenu()
+  else if (!e.target.closest('.key, .bar')) showMenu()
+})
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => fingers.delete(e.pointerId))
+setTimeout(showMenu, 600)
+
 // Keep the screen on while the page shows
 async function wake() { try { await navigator.wakeLock?.request('screen') } catch {} }
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake())

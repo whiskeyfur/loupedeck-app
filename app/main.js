@@ -227,6 +227,12 @@ const webServer = new WebServer({
         const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {} })
         socket.on('input', m => {
             if (m.t === 'screen') { entry.screen = m.screen; saveRegistry() }
+            if (m.t === 'dead-clear') {
+                entry.dead = {}
+                saveRegistry()
+                device.dead = entry.dead
+                device.send({ t: 'dead', dead: {} })
+            }
             // Calibration result: the cells nobody could touch, for that screen size
             if (m.t === 'dead' && /^\d+x\d+$/.test(m.size) && Array.isArray(m.cells)) {
                 entry.dead = { ...entry.dead, [m.size]: { cols: m.cols | 0, rows: m.rows | 0, cells: m.cells.filter(Number.isInteger).slice(0, 5000) } }
