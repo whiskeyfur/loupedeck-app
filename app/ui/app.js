@@ -14,6 +14,7 @@ const DEFAULT_SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★',
 const SYMBOL_NAMES = Object.fromEntries(UNICODE_SYMBOLS.map(([ch, name]) => [ch, name]))
 const RECENT_MAX = 26
 let recentSymbols = [...DEFAULT_SYMBOLS]
+let backlightAvailable = false // the Galleon keyboard's backlight can be dimmed
 const codePoint = ch => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`
 const symbolTitle = ch => `${SYMBOL_NAMES[ch] ?? 'Symbol'} (${codePoint(ch)})`
 function useSymbol(ch) {
@@ -906,7 +907,7 @@ function actionRow(a, list, i) {
     if (a.type === 'stop') return h('div', { class: 'action' }, typeLabel, h('span', { class: 'hint' }, 'Skip all the actions after this one'), remove)
     if (a.type === 'brightness') {
         // Reads as "Brighter by 10 % on <device>" or "Set to 50 % on all devices"
-        const dev = a.device === '*' ? '*' : a.device && a.device !== currentDevice ? a.device : ''
+        const dev = a.device === '*' || a.device === 'kbd' ? a.device : a.device && a.device !== currentDevice ? a.device : ''
         return h('div', { class: 'action' }, typeLabel,
             h('select', { onchange: set('op', String, true) }, [['up', 'Brighter by'], ['down', 'Dimmer by'], ['set', 'Set to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
             h('input', { type: 'number', min: a.op === 'set' ? 0 : 1, max: 100, step: 5, value: a.value ?? 10, style: 'width:64px', oninput: set('value', Number) }),
@@ -914,7 +915,8 @@ function actionRow(a, list, i) {
             h('select', { onchange: e => { a.device = e.target.value; save(true) } },
                 h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),
                 Object.entries(allPages).filter(([id]) => id !== currentDevice).map(([id, d]) => h('option', { value: id, selected: dev === id }, d.name)),
-                h('option', { value: '*', selected: dev === '*' }, 'all devices')),
+                (backlightAvailable || dev === 'kbd') && h('option', { value: 'kbd', selected: dev === 'kbd' }, 'Galleon keyboard backlight'),
+                h('option', { value: '*', selected: dev === '*' }, backlightAvailable ? 'all devices and the keyboard' : 'all devices')),
             remove)
     }
     if (a.type === 'app') {
@@ -1334,6 +1336,7 @@ api.on('input', d => {
 })
 
 await refreshElite()
+backlightAvailable = await api.backlightAvailable().catch(() => false)
 try { const saved = (await api.getSettings()).recentSymbols; if (Array.isArray(saved) && saved.length) recentSymbols = [...new Set([...saved, ...DEFAULT_SYMBOLS])].slice(0, RECENT_MAX) } catch {}
 setDeviceList(await api.devices())
 await loadDevice(deviceList[0]?.id)

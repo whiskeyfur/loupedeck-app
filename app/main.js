@@ -11,6 +11,7 @@ import { modelInfo, gridModel, SD_MODEL_IDS } from './controls.js'
 import { normalizeImage } from './render.js'
 import { Settings } from './settings.js'
 import { Modules } from './modules/index.js'
+import { GalleonBacklight } from '../src/galleon-backlight.js'
 import { appList } from './microapps.js'
 
 app.setName('loupedeck-app')
@@ -42,6 +43,7 @@ const keyboard = new VirtualKeyboard()
 const settings = new Settings(path.join(app.getPath('userData'), 'settings.json'))
 const modules = new Modules({ settings, log: message => send('log', { device: '*', message }) })
 modules.setMaxListeners(0) // every device controller listens
+const backlight = new GalleonBacklight()
 const elite = () => modules.get('elite')
 const eve = () => modules.get('eve')
 const registryPath = path.join(userData, 'devices.json')
@@ -85,7 +87,7 @@ function nextName(model, virtual) {
 
 async function addController(entry) {
     const controller = new Controller({
-        model: entry.model, entry, keyboard, openVirtual, modules, settings,
+        model: entry.model, entry, keyboard, openVirtual, modules, settings, backlight,
         profilePath: path.join(userData, entry.profile),
     })
     controller.peers = devices // lets "Switch page" reach other devices
@@ -279,6 +281,7 @@ handle('profile:export', async c => {
 // Page names of every device, for "Switch page … on <device>"
 ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })), surfaces: c.surfaces(), apps: c.appChoices() }])))
 ipcMain.handle('devices', () => deviceList())
+ipcMain.handle('backlight:available', () => backlight.available())
 ipcMain.handle('elite:bindings', () => elite().keybinds())
 ipcMain.handle('image:pick', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }] })

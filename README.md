@@ -136,7 +136,7 @@ For each control you can:
   FSS, DSS, station services, main menu). The app watches the game's
   `Status.json` and switches page when your situation changes; the most
   specific match wins. Untick "Auto pages" in the header to turn it off.
-- **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, or all of them.
+- **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, all of them, or the Galleon keyboard's backlight (needs `72-galleon-backlight.rules`; only the brightness setting is written, never colours).
 - **Game triggers** (header button): "when this happens in Elite → run
   actions". Triggers cover every Status.json flag turning on/off (52), the
   GUI screen opened, legal state, fire group and pip changes, the auto-page

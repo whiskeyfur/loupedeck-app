@@ -50,7 +50,7 @@ export class Controller extends EventEmitter {
     // entry: this unit's registry record { id, name, serial, virtual }; with no
     // serial yet it takes the first unclaimed device of its model and learns it.
     // openVirtual(controller) opens an on-screen device for virtual entries.
-    constructor({ profilePath, model = 'ct', keyboard, entry, openVirtual, modules, settings }) {
+    constructor({ profilePath, model = 'ct', keyboard, entry, openVirtual, modules, settings, backlight = null }) {
         super()
         this.profilePath = profilePath
         this.model = model
@@ -69,6 +69,7 @@ export class Controller extends EventEmitter {
         this.touchKeys = new Map() // touch id -> key control id
         this.apps = {} // surface -> running microapp
         this.modules = modules
+        this.backlight = backlight // the Galleon keyboard's backlight, for the Brightness action
         this.game = modules.active
         this.settings = settings
         this.toasts = []
@@ -905,14 +906,21 @@ export class Controller extends EventEmitter {
             break
         }
         case 'brightness': {
-            // Set, raise or lower the brightness of this device, another, or all
+            // Set, raise or lower the brightness of this device, another, all
+            // of them, or the Galleon keyboard's backlight ('kbd')
+            const step = (Number(a.value) || 0) / 100
+            const level = now => a.op === 'up' ? now + step : a.op === 'down' ? now - step : step
+            if (a.device === 'kbd' || a.device === '*') {
+                if (this.backlight && await this.backlight.available()) await this.backlight.set(level(await this.backlight.get()))
+                else if (a.device === 'kbd') throw new Error('Galleon keyboard backlight not reachable (plugged in? 72-galleon-backlight.rules installed?)')
+                if (a.device === 'kbd') break
+            }
             const targets = a.device === '*' ? Object.values(this.peers ?? { [this.id]: this }) : [a.device && a.device !== this.id ? this.peers?.[a.device] : this]
             if (!targets[0]) throw new Error(`no device ${a.device}`)
-            const step = (Number(a.value) || 0) / 100
             for (const t of targets) {
                 if (!t.profile) continue
                 const now = t.profile.brightness ?? 0.8
-                await t.setBrightness(a.op === 'up' ? now + step : a.op === 'down' ? now - step : step)
+                await t.setBrightness(level(now))
             }
             break
         }

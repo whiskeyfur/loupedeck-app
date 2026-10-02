@@ -1,0 +1,7 @@
+# Let the logged-in user reach the Corsair Galleon 100 SD keyboard's lighting
+# control (USB interface 1 of 1b1c:2b0c), for the Brightness action's
+# "Keyboard backlight". Only that interface: the typing interfaces stay
+# root-only. Matched by device path because udev's parent matches (ATTRS) must
+# all hit the same parent, and the interface number and USB ids live on
+# different ones. Sorts before 73-seat-late.rules, which applies uaccess.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", DEVPATH=="*:1.1/0003:1B1C:2B0C.*/hidraw/hidraw*", MODE="0660", TAG+="uaccess"
