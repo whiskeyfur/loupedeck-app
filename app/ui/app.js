@@ -1330,6 +1330,8 @@ let movedApp = false
 function dragButtonApp(e, keyId) {
     const bapp = (profile.pages[profile.page].buttonApps ?? []).find(r => r.keys.includes(keyId))
     if (!bapp || e.button !== 0) return
+    // No text or image selection, and no native image drag, while moving it
+    e.preventDefault()
     const grabbed = bapp.keys.indexOf(keyId)
     const gc = grabbed % bapp.cols, gr = Math.floor(grabbed / bapp.cols)
     const startX = e.clientX, startY = e.clientY
@@ -1338,6 +1340,8 @@ function dragButtonApp(e, keyId) {
     const move = ev => {
         if (!moving && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return
         moving = true
+        movedApp = true // the click that follows isn't a selection
+        document.getSelection()?.removeAllRanges()
         const under = keyUnder(ev)
         markBlock(null)
         target = null
@@ -1353,8 +1357,7 @@ function dragButtonApp(e, keyId) {
         window.removeEventListener('mouseup', up)
         markBlock(null)
         if (!moving) return
-        movedApp = true // the click that follows isn't a selection
-        setTimeout(() => { movedApp = false }, 0)
+        setTimeout(() => { movedApp = false }, 50)
         if (!target || target.keys[0] === bapp.keys[0]) return
         await api.removeButtonApp(profile.page, bapp.id)
         const err = await api.addButtonApp(profile.page, bapp.type, target.cols, target.rows, target.keys)

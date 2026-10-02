@@ -168,3 +168,4 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 #ct .ctl.key.drop-ok { outline: 3px solid #39d353; outline-offset: -3px; }
 #ct .ctl.key.drop-bad { outline: 3px solid #ff4040; outline-offset: -3px; }
 #ct .ctl.key.in-bapp { cursor: grab; }
+#ct, #ct * { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
