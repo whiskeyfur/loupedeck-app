@@ -33,7 +33,7 @@ const TRIGGERS = [
     ['eve.system', 'Entered a new system'], ['eve.highsec', 'Entered high-sec'], ['eve.lowsec', 'Entered low-sec'], ['eve.nullsec', 'Entered null-sec'], ['eve.wormhole', 'Entered wormhole space'],
     ['eve.combat.start', 'Combat started'], ['eve.combat.end', 'Combat ended (15 s quiet)'], ['eve.hit.in', 'Took a hit'], ['eve.hit.out', 'Landed a hit'],
     ['eve.mining', 'Mined ore'], ['eve.notify', 'Notification (game log)'], ['eve.info', 'Info message (game log)'],
-    ['eve.docked', 'Docked (EVE login)'], ['eve.undocked', 'Undocked (EVE login)'], ['eve.ship', 'Changed ship (EVE login)'],
+    ['eve.character', 'Switched character'], ['eve.docked', 'Docked (EVE login)'], ['eve.undocked', 'Undocked (EVE login)'], ['eve.ship', 'Changed ship (EVE login)'],
 ].map(([id, label]) => ({ id, group: 'EVE Online', label }))
 
 const BINDINGS = [
@@ -47,7 +47,7 @@ const BINDINGS = [
 const VALUES = [
     ['eve.security', 'EVE: system security', false], ['eve.system', 'EVE: system', true], ['eve.region', 'EVE: region', true],
     ['eve.dpsIn', 'EVE: damage taken /s', false], ['eve.dpsOut', 'EVE: damage dealt /s', false], ['eve.mined', 'EVE: units mined (session)', false],
-    ['eve.wallet', 'EVE: wallet ISK', false], ['eve.ship', 'EVE: ship type', true],
+    ['eve.wallet', 'EVE: wallet ISK', false], ['eve.ship', 'EVE: ship type', true], ['eve.character', 'EVE: character', true],
 ]
 
 export class EveModule extends EventEmitter {
@@ -60,12 +60,12 @@ export class EveModule extends EventEmitter {
     actionTypes = {}
     hasBoot = true
 
-    // What we know
-    character = null; system = null; sysInfo = null
-    hits = []        // { at, dir: 'in' | 'out', amount, who, weapon }
-    mined = 0; minedLog = []   // { at, amount, ore }
-    notifications = []
-    docked = null; ship = null; wallet = null; skillQueue = []
+    // Characters (an account has several, and several clients can run at
+    // once): each one's own state, by name. `pilot` is the one the devices
+    // follow: the one picked in Games, or with "auto" the last one active in
+    // the logs (or online, from ESI).
+    pilots = new Map()
+    pilot = null
     server = null
 
     constructor({ settings, log }) {
@@ -78,12 +78,61 @@ export class EveModule extends EventEmitter {
         this.logs.on('line', l => this.onLine(l))
     }
 
+    // The followed character's state, for apps, values and situations
+    get character() { return this.pilot?.name ?? null }
+    get system() { return this.pilot?.system ?? null }
+    get sysInfo() { return this.pilot?.sysInfo ?? null }
+    get hits() { return this.pilot?.hits ?? [] }
+    get mined() { return this.pilot?.mined ?? 0 }
+    get minedLog() { return this.pilot?.minedLog ?? [] }
+    get notifications() { return this.pilot?.notifications ?? [] }
+    get docked() { return this.pilot?.docked ?? null }
+    get ship() { return this.pilot?.ship ?? null }
+    get wallet() { return this.pilot?.wallet ?? null }
+    get skillQueue() { return this.pilot?.skillQueue ?? [] }
+
+    pilotNamed(name, id = null) {
+        if (!name) return null
+        let p = this.pilots.get(name)
+        if (!p) {
+            p = { name, id, system: null, sysInfo: null, hits: [], mined: 0, minedLog: [], notifications: [], docked: null, ship: null, wallet: null, skillQueue: [], active: 0, online: null }
+            this.pilots.set(name, p)
+        }
+        if (id) p.id = id
+        return p
+    }
+
+    // "auto" or a character name
+    choice() { return this.settings.get('eve')?.follow ?? 'auto' }
+
+    // Pick the followed character again; tell everyone when it changes
+    choose() {
+        const choice = this.choice()
+        const all = [...this.pilots.values()]
+        let next = choice !== 'auto' ? this.pilots.get(choice) ?? this.pilotNamed(choice) : null
+        if (!next) next = all.filter(p => p.active).sort((a, b) => b.active - a.active)[0] ?? all.find(p => p.online) ?? all[0] ?? null
+        if (next === this.pilot) return
+        const before = this.pilot
+        this.pilot = next
+        if (before && next) {
+            this.fire(['eve.character'], { character: next.name })
+            this.emit('toast', { text: next.name.toUpperCase(), sub: next.system ? `now following · ${next.system}` : 'now following', level: 'info' })
+        }
+        this.contextsChanged()
+        this.changed()
+    }
+
+    async setFollow(follow) {
+        await this.esi.saveConf({ follow })
+        this.choose()
+    }
+
     async start() {
         this.logs.start()
         this.refreshServer()
-        this.slow = setInterval(() => { this.refreshServer(); this.refreshPilot(true) }, 60000)
-        this.fast = setInterval(() => { this.refreshPilot(false); this.tickCombat() }, 5000)
-        this.refreshPilot(true)
+        this.slow = setInterval(() => { this.refreshServer(); this.refreshPilots(true) }, 60000)
+        this.fast = setInterval(() => { this.refreshPilots(false); this.tickCombat() }, 5000)
+        this.refreshPilots(true)
     }
 
     stop() {
@@ -97,8 +146,12 @@ export class EveModule extends EventEmitter {
         this.debounce = setTimeout(() => { this.emit('state'); this.emit('apps') }, 150)
     }
 
-    fire(ids, data, initial = false) {
-        this.emit('triggers', { ids, data: { event: ids[0], ...data }, initial })
+    // Game triggers come from the followed character only, so an alt's
+    // fight or jump doesn't drive your pages (in "auto" it becomes the
+    // followed one first)
+    fire(ids, data, initial = false, from = this.pilot) {
+        if (from !== this.pilot) return
+        this.emit('triggers', { ids, data: { event: ids[0], character: from?.name, ...data }, initial })
     }
 
     get contexts() {
@@ -120,51 +173,58 @@ export class EveModule extends EventEmitter {
         this.emit('contexts', this.contexts)
     }
 
-    isWormhole() { return /^J\d{6}$/.test(this.system ?? '') || this.system === 'Thera' }
-    inCombat() { return this.hits.some(h => Date.now() - h.at < COMBAT_WINDOW_MS) }
-    dps(dir) {
-        const recent = this.hits.filter(h => h.dir === dir && Date.now() - h.at < 10000)
+    isWormhole(p = this.pilot) { return /^J\d{6}$/.test(p?.system ?? '') || p?.system === 'Thera' }
+    inCombat(p = this.pilot) { return (p?.hits ?? []).some(h => Date.now() - h.at < COMBAT_WINDOW_MS) }
+    dps(dir, p = this.pilot) {
+        const recent = (p?.hits ?? []).filter(h => h.dir === dir && Date.now() - h.at < 10000)
         return Math.round(recent.reduce((n, h) => n + h.amount, 0) / 10)
     }
 
     async onLine(l) {
-        if (l.character) this.character = l.character
+        const p = this.pilotNamed(l.character)
+        if (!p) return
+        // Something the player did (not the history read at startup) makes
+        // this the active character
+        if (!l.initial) p.active = Date.now()
+        else p.active ||= 1
+        this.choose()
+        const followed = p === this.pilot
         if (l.kind === 'system') {
-            if (l.text === this.system) return
-            this.system = l.text
-            try { this.sysInfo = await this.esi.systemInfo(l.text) } catch { this.sysInfo = null }
-            const c = this.isWormhole() ? 'wormhole' : secClass(this.sysInfo?.security)
-            this.fire(['eve.system', ...(c ? [`eve.${c}`] : [])], { system: l.text, security: this.sysInfo?.security, region: this.sysInfo?.region }, Boolean(l.initial))
-            if (!l.initial) this.emit('toast', { text: l.text.toUpperCase(), sub: this.sysInfo ? `${this.sysInfo.security.toFixed(1)} · ${this.sysInfo.region}` : '', level: (this.sysInfo?.security ?? 1) < 0.45 ? 'alert' : 'info' })
+            if (l.text === p.system) return
+            p.system = l.text
+            try { p.sysInfo = await this.esi.systemInfo(l.text) } catch { p.sysInfo = null }
+            const c = this.isWormhole(p) ? 'wormhole' : secClass(p.sysInfo?.security)
+            this.fire(['eve.system', ...(c ? [`eve.${c}`] : [])], { system: l.text, security: p.sysInfo?.security, region: p.sysInfo?.region }, Boolean(l.initial), p)
+            if (!l.initial && followed) this.emit('toast', { text: l.text.toUpperCase(), sub: p.sysInfo ? `${p.sysInfo.security.toFixed(1)} · ${p.sysInfo.region}` : '', level: (p.sysInfo?.security ?? 1) < 0.45 ? 'alert' : 'info' })
             this.contextsChanged()
             return this.changed()
         }
         if (l.kind === 'combat') {
             const m = /^(\d+) (to|from) (.+?) - (.+?)(?: - (.+))?$/.exec(l.text)
             if (!m) return
-            const wasInCombat = this.inCombat()
+            const wasInCombat = this.inCombat(p)
             const hit = { at: Date.now(), amount: Number(m[1]), dir: m[2] === 'from' ? 'in' : 'out', who: m[3], weapon: m[4], quality: m[5] ?? '' }
-            this.hits.push(hit)
-            this.hits = this.hits.filter(h => Date.now() - h.at < 60000)
-            this.fire([hit.dir === 'in' ? 'eve.hit.in' : 'eve.hit.out', ...(wasInCombat ? [] : ['eve.combat.start'])], hit)
-            if (!wasInCombat) { this.contextsChanged(); this.emit('toast', { text: 'COMBAT', sub: `${hit.dir === 'in' ? 'under fire from' : 'engaging'} ${hit.who}`, level: 'alert' }) }
+            p.hits.push(hit)
+            p.hits = p.hits.filter(h => Date.now() - h.at < 60000)
+            this.fire([hit.dir === 'in' ? 'eve.hit.in' : 'eve.hit.out', ...(wasInCombat ? [] : ['eve.combat.start'])], hit, false, p)
+            if (!wasInCombat) { this.contextsChanged(); if (followed) this.emit('toast', { text: 'COMBAT', sub: `${hit.dir === 'in' ? 'under fire from' : 'engaging'} ${hit.who}`, level: 'alert' }) }
             return this.changed()
         }
         if (l.kind === 'mining') {
             const m = /(\d[\d,]*) units? of (.+?)\*?\.?$/.exec(l.text)
             if (!m) return
             const amount = Number(m[1].replace(/,/g, ''))
-            this.mined += amount
-            this.minedLog.push({ at: Date.now(), amount, ore: m[2] })
-            this.minedLog = this.minedLog.filter(x => Date.now() - x.at < 600000)
-            this.fire(['eve.mining'], { amount, ore: m[2] })
+            p.mined += amount
+            p.minedLog.push({ at: Date.now(), amount, ore: m[2] })
+            p.minedLog = p.minedLog.filter(x => Date.now() - x.at < 600000)
+            this.fire(['eve.mining'], { amount, ore: m[2] }, false, p)
             return this.changed()
         }
         if (l.kind === 'notify' || l.kind === 'info') {
-            this.notifications.unshift({ at: Date.now(), text: l.text })
-            this.notifications = this.notifications.slice(0, 20)
-            this.fire([`eve.${l.kind}`], { text: l.text })
-            if (l.kind === 'notify') this.emit('toast', { text: 'NOTIFY', sub: l.text.slice(0, 80), level: 'info' })
+            p.notifications.unshift({ at: Date.now(), text: l.text })
+            p.notifications = p.notifications.slice(0, 20)
+            this.fire([`eve.${l.kind}`], { text: l.text }, false, p)
+            if (l.kind === 'notify' && followed) this.emit('toast', { text: 'NOTIFY', sub: l.text.slice(0, 80), level: 'info' })
             return this.changed()
         }
     }
@@ -179,33 +239,38 @@ export class EveModule extends EventEmitter {
         try { this.server = await this.esi.get('/status/', { ttl: 50000 }); this.changed() } catch {}
     }
 
-    // With an SSO login: where the character is, ship, wallet, skill queue
-    async refreshPilot(slow) {
-        if (!this.esi.loggedIn()) return
-        const id = this.esi.conf().characterId
+    // Every logged-in character: online, where it is, ship, wallet, skill queue
+    async refreshPilots(slow) {
+        for (const { id, name } of this.esi.characters()) await this.refreshPilot(this.pilotNamed(name, id), slow)
+        this.choose()
+    }
+
+    async refreshPilot(p, slow) {
+        const auth = p.id
         try {
-            const loc = await this.esi.get(`/characters/${id}/location/`, { auth: true, ttl: 4000 })
+            if (slow || p.online === null) p.online = (await this.esi.get(`/characters/${auth}/online/`, { auth, ttl: 50000 })).online
+            const loc = await this.esi.get(`/characters/${auth}/location/`, { auth, ttl: 4000 })
             const docked = Boolean(loc.station_id || loc.structure_id)
-            if (this.docked !== null && docked !== this.docked) this.fire([docked ? 'eve.docked' : 'eve.undocked'], { station: loc.station_id ?? loc.structure_id })
-            this.docked = docked
-            if (!this.system || this.sysInfo?.id !== loc.solar_system_id) {
-                this.sysInfo = await this.esi.systemById(loc.solar_system_id)
-                this.system = this.sysInfo.name
+            if (p.docked !== null && docked !== p.docked) this.fire([docked ? 'eve.docked' : 'eve.undocked'], { station: loc.station_id ?? loc.structure_id }, false, p)
+            p.docked = docked
+            if (!p.system || p.sysInfo?.id !== loc.solar_system_id) {
+                p.sysInfo = await this.esi.systemById(loc.solar_system_id)
+                p.system = p.sysInfo.name
             }
-            const ship = await this.esi.get(`/characters/${id}/ship/`, { auth: true, ttl: 4000 })
-            if (this.ship && ship.ship_item_id !== this.ship.ship_item_id) this.fire(['eve.ship'], { ship: ship.ship_name })
+            const ship = await this.esi.get(`/characters/${auth}/ship/`, { auth, ttl: 4000 })
+            if (p.ship && ship.ship_item_id !== p.ship.ship_item_id) this.fire(['eve.ship'], { ship: ship.ship_name }, false, p)
             const type = await this.esi.get(`/universe/types/${ship.ship_type_id}/`, { ttl: 864e5 })
-            this.ship = { ...ship, type: type.name }
+            p.ship = { ...ship, type: type.name }
             if (slow) {
-                this.wallet = await this.esi.get(`/characters/${id}/wallet/`, { auth: true, ttl: 50000 })
-                const queue = await this.esi.get(`/characters/${id}/skillqueue/`, { auth: true, ttl: 50000 })
+                p.wallet = await this.esi.get(`/characters/${auth}/wallet/`, { auth, ttl: 50000 })
+                const queue = await this.esi.get(`/characters/${auth}/skillqueue/`, { auth, ttl: 50000 })
                 const names = await this.namesFor(queue.slice(0, 3).map(q => q.skill_id))
-                this.skillQueue = queue.slice(0, 3).map(q => ({ ...q, name: names[q.skill_id] ?? `Skill ${q.skill_id}` }))
+                p.skillQueue = queue.slice(0, 3).map(q => ({ ...q, name: names[q.skill_id] ?? `Skill ${q.skill_id}` }))
             }
-            this.contextsChanged()
+            if (p === this.pilot) this.contextsChanged()
             this.changed()
         } catch (err) {
-            if (slow) this.log(`EVE: ${err.message}`)
+            if (slow) this.log(`EVE (${p.name}): ${err.message}`)
         }
     }
 
@@ -213,6 +278,12 @@ export class EveModule extends EventEmitter {
         if (!ids.length) return {}
         const res = await this.esi.post('/universe/names/', ids).catch(() => [])
         return Object.fromEntries(res.map(r => [r.id, r.name]))
+    }
+
+    async logout(id) {
+        await this.esi.logout(id)
+        for (const p of this.pilots.values()) if (p.id === id) { p.online = null; p.wallet = null; p.skillQueue = [] }
+        this.changed()
     }
 
     // ---- interface ----
@@ -235,15 +306,22 @@ export class EveModule extends EventEmitter {
         case 'eve.mined': return this.mined
         case 'eve.wallet': return this.wallet
         case 'eve.ship': return this.ship?.type ?? null
+        case 'eve.character': return this.character
         }
         return null
     }
     async runAction() {}
     playBoot(controller) { return playBoot(controller, this) }
 
-    // For the Modules panel
+    // For the Games view
     async setupInfo() {
         const conf = this.esi.conf()
-        return { logDir: await this.logs.findDir(), searched: LOG_DIRS, clientId: conf.clientId ?? '', character: conf.character ?? null, watch: conf.watch ?? ['Tritanium', 'Skill Extractor', 'Large Skill Injector'] }
+        const logged = this.esi.characters()
+        const names = new Set([...this.pilots.keys(), ...logged.map(c => c.name)])
+        const characters = [...names].map(name => {
+            const p = this.pilots.get(name), login = logged.find(c => c.name === name)
+            return { name, id: login?.id ?? p?.id ?? null, loggedIn: Boolean(login), system: p?.system ?? null, online: p?.online ?? null, active: p?.active ?? 0, followed: p === this.pilot }
+        })
+        return { logDir: await this.logs.findDir(), searched: LOG_DIRS, clientId: conf.clientId ?? '', follow: this.choice(), characters, watch: conf.watch ?? ['Tritanium', 'Skill Extractor', 'Large Skill Injector'] }
     }
 }

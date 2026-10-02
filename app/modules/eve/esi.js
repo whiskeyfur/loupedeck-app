@@ -3,8 +3,9 @@
 //
 // SSO uses the PKCE flow for desktop apps: you register a free app at
 // developers.eveonline.com (callback http://localhost:7482/callback) and give
-// the app its Client ID; no secret is needed or stored. Tokens are kept in the
-// app's local settings, never in the repo.
+// the app its Client ID; no secret is needed or stored. Any number of
+// characters can be logged in (an account has several); their tokens are kept
+// in the app's local settings (eve.characters), never in the repo.
 import http from 'node:http'
 import crypto from 'node:crypto'
 
@@ -18,20 +19,33 @@ const b64url = buf => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, 
 
 export class Esi {
     cache = new Map()
+    access = {} // character id -> { token, expires }
 
     constructor(settings) {
         this.settings = settings
     }
 
-    conf() { return this.settings.get('eve') ?? {} }
-    async saveConf(patch) { await this.settings.set('eve', { ...this.conf(), ...patch }) }
+    conf() {
+        const c = this.settings.get('eve') ?? {}
+        // Before several characters: one login at the top level
+        if (c.refreshToken && c.characterId) return { ...c, characters: { ...c.characters, [c.characterId]: { name: c.character, refreshToken: c.refreshToken } } }
+        return c
+    }
+    async saveConf(patch) {
+        const { refreshToken, characterId, character, ...rest } = this.conf()
+        await this.settings.set('eve', { ...rest, ...patch })
+    }
 
-    async get(path, { auth = false, ttl = 60000 } = {}) {
+    // Logged-in characters: [{ id, name }]
+    characters() { return Object.entries(this.conf().characters ?? {}).map(([id, c]) => ({ id: Number(id), name: c.name })) }
+
+    // auth: the character id whose login to use
+    async get(path, { auth = null, ttl = 60000 } = {}) {
         const key = path
         const hit = this.cache.get(key)
         if (hit && Date.now() - hit.at < ttl) return hit.data
         const headers = { 'User-Agent': 'loupedeck-app (EVE module)' }
-        if (auth) headers.Authorization = `Bearer ${await this.token()}`
+        if (auth) headers.Authorization = `Bearer ${await this.token(auth)}`
         const res = await fetch(ESI + path, { headers, signal: AbortSignal.timeout(15000) })
         if (!res.ok) throw new Error(`ESI ${path}: HTTP ${res.status}`)
         const data = await res.json()
@@ -79,7 +93,7 @@ export class Esi {
 
     // ---- SSO ----
 
-    loggedIn() { return Boolean(this.conf().refreshToken) }
+    loggedIn(id = null) { return id ? Boolean(this.conf().characters?.[id]) : this.characters().length > 0 }
 
     // Start a login: returns the URL to open in the browser. Resolves `done`
     // when EVE redirects back to the local callback.
@@ -99,8 +113,7 @@ export class Esi {
                 server.close()
                 if (!ok) return reject(new Error('EVE login was cancelled or didn\'t match'))
                 try {
-                    await this.tokenRequest({ grant_type: 'authorization_code', code: u.searchParams.get('code'), client_id: clientId, code_verifier: verifier })
-                    resolve(this.conf().character)
+                    resolve(await this.tokenRequest({ grant_type: 'authorization_code', code: u.searchParams.get('code'), client_id: clientId, code_verifier: verifier }))
                 } catch (err) { reject(err) }
             })
             server.on('error', reject)
@@ -117,17 +130,25 @@ export class Esi {
         // The access token is a JWT naming the character
         const claims = JSON.parse(Buffer.from(t.access_token.split('.')[1], 'base64url').toString())
         const characterId = Number(String(claims.sub).split(':').pop())
-        this.access = { token: t.access_token, expires: Date.now() + (t.expires_in - 30) * 1000 }
-        await this.saveConf({ refreshToken: t.refresh_token, characterId, character: claims.name })
+        this.access[characterId] = { token: t.access_token, expires: Date.now() + (t.expires_in - 30) * 1000 }
+        await this.saveConf({ characters: { ...this.conf().characters, [characterId]: { name: claims.name, refreshToken: t.refresh_token } } })
+        return claims.name
     }
 
-    async token() {
-        if (this.access && Date.now() < this.access.expires) return this.access.token
-        const { refreshToken, clientId } = this.conf()
-        if (!refreshToken) throw new Error('not logged in to EVE')
-        await this.tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId })
-        return this.access.token
+    async token(id) {
+        const a = this.access[id]
+        if (a && Date.now() < a.expires) return a.token
+        const { characters, clientId } = this.conf()
+        const c = characters?.[id]
+        if (!c) throw new Error('that character isn\'t logged in to EVE')
+        await this.tokenRequest({ grant_type: 'refresh_token', refresh_token: c.refreshToken, client_id: clientId })
+        return this.access[id].token
     }
 
-    async logout() { this.access = null; await this.saveConf({ refreshToken: null, characterId: null, character: null }) }
+    async logout(id) {
+        delete this.access[id]
+        const characters = { ...this.conf().characters }
+        delete characters[id]
+        await this.saveConf({ characters })
+    }
 }

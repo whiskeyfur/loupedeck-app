@@ -543,22 +543,34 @@ async function renderModules(box) {
     logDir.addEventListener('change', async () => { await api.eveConf({ logDir: logDir.value.trim() || null }); renderInspector() })
     box.append(h('div', { class: 'row' }, logDir))
     box.append(h('p', { class: 'hint' }, 'Logs give the system you\'re in (Local chat), combat hits and mining. Logging in with EVE adds docked or in space, your ship, wallet and skill queue.'))
-    if (eve.character) {
-        box.append(h('div', { class: 'row' }, h('span', {}, `Logged in as ${eve.character}`), h('button', { onclick: async () => { await api.eveLogout(); renderInspector() } }, 'Log out')))
-    } else {
-        const clientId = h('input', { type: 'text', value: eve.clientId, placeholder: 'Client ID of your EVE application', style: 'flex:1' })
-        clientId.addEventListener('change', () => api.eveConf({ clientId: clientId.value.trim() }))
-        const login = h('button', { class: 'primary', onclick: async () => {
-            await api.eveConf({ clientId: clientId.value.trim() })
-            login.disabled = true
-            login.textContent = 'Waiting for the browser…'
-            const res = await api.eveLogin()
-            if (!res.ok) log(`EVE login: ${res.error}`)
-            renderInspector()
-        } }, 'Log in with EVE')
-        box.append(h('div', { class: 'row' }, clientId, login),
-            h('p', { class: 'hint' }, 'One-time setup: at developers.eveonline.com create an application with "Authentication & API Access", callback URL http://localhost:7482/callback, and the location, ship, wallet and skill queue scopes. Paste its Client ID here (no secret is needed).'))
+    // Characters: every one seen in the logs or logged in. The devices follow
+    // one: picked here, or the last one active.
+    box.append(h('h3', {}, 'Characters'))
+    const follow = h('select', { onchange: async e => { await api.eveConf({ follow: e.target.value }); renderInspector() } },
+        h('option', { value: 'auto', selected: eve.follow === 'auto' }, 'Auto: the last one active'),
+        eve.characters.map(c => h('option', { value: c.name, selected: eve.follow === c.name }, c.name)))
+    box.append(h('div', { class: 'row' }, h('span', {}, 'Follow'), follow),
+        h('p', { class: 'hint' }, 'Pages, lamps, triggers and apps follow this character. With Auto, whichever character just jumped, fought or mined becomes the followed one, so switching clients switches the deck; pick one to stay on it.'))
+    if (!eve.characters.length) box.append(h('p', { class: 'hint' }, 'None yet: characters appear here once they play (from the logs) or log in.'))
+    for (const c of eve.characters) {
+        box.append(h('div', { class: 'row' },
+            h('strong', {}, c.name), c.followed && h('span', { class: 'hint ok' }, 'followed'),
+            h('span', { class: 'hint' }, [c.system, c.online === true ? 'online' : c.online === false ? 'offline' : '', c.loggedIn ? 'logged in' : 'logs only'].filter(Boolean).join(' · ')),
+            c.loggedIn && h('button', { onclick: async () => { await api.eveLogout(c.id); renderInspector() } }, 'Log out')))
     }
+    const clientId = h('input', { type: 'text', value: eve.clientId, placeholder: 'Client ID of your EVE application', style: 'flex:1' })
+    clientId.addEventListener('change', () => api.eveConf({ clientId: clientId.value.trim() }))
+    const login = h('button', { class: 'primary', onclick: async () => {
+        await api.eveConf({ clientId: clientId.value.trim() })
+        login.disabled = true
+        login.textContent = 'Waiting for the browser…'
+        const res = await api.eveLogin()
+        if (!res.ok) log(`EVE login: ${res.error}`)
+        else log(`EVE: logged in ${res.character}`)
+        renderInspector()
+    } }, eve.characters.some(c => c.loggedIn) ? 'Log in another character' : 'Log in with EVE')
+    box.append(h('div', { class: 'row' }, clientId, login),
+        h('p', { class: 'hint' }, 'Log in each character you want ship, wallet and skills for: EVE\'s login page lets you pick the character, so log in once per character. One-time setup: at developers.eveonline.com create an application with "Authentication & API Access", callback URL http://localhost:7482/callback, and the location, ship, wallet and skill queue scopes. Paste its Client ID here (no secret is needed).'))
     const watch = h('input', { type: 'text', value: eve.watch.join(', '), style: 'width:100%' })
     watch.addEventListener('change', () => api.eveConf({ watch: watch.value.split(',').map(x => x.trim()).filter(Boolean) }))
     box.append(h('h3', {}, 'Jita prices app'), h('div', { class: 'row' }, watch), h('p', { class: 'hint' }, 'Item names to show, separated by commas (exact names as in game).'))

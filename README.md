@@ -218,6 +218,12 @@ boot animations, EDDN/EDSM/Inara.
   `http://localhost:7482/callback` and the location, ship, wallet and skill
   queue scopes, then paste its Client ID in Games. The login token stays in
   `settings.json`.
+- **Several characters**: each character (from the logs, or logged in) has
+  its own state. The devices follow one: picked in Games, or with Auto the
+  last one that jumped, fought or mined, so switching clients switches the
+  deck. Triggers only come from the followed character; "Switched character"
+  is a trigger of its own. Log in each character you want ship, wallet and
+  skills for; the Pilot app flips between them.
 - Situations for auto pages (in combat, docked, in space, high-sec, low-sec,
   null-sec, wormhole), game triggers (new system, security class, combat
   start/end, hits, mining, notifications, dock/undock, ship change), lamps

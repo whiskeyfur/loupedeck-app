@@ -201,17 +201,22 @@ ipcMain.handle('modules:info', () => modulesInfo())
 ipcMain.handle('modules:set', (_e, id, on) => modules.setEnabled(id, on))
 ipcMain.handle('game:set', (_e, choice) => modules.setChoice(choice))
 ipcMain.handle('eve:setup', () => eve().setupInfo())
-ipcMain.handle('eve:conf', async (_e, patch) => { await eve().esi.saveConf(patch); if ('logDir' in patch) eve().logs.restart() })
+ipcMain.handle('eve:conf', async (_e, patch) => {
+    const { follow, ...rest } = patch
+    if (Object.keys(rest).length) await eve().esi.saveConf(rest)
+    if ('logDir' in rest) eve().logs.restart()
+    if (follow !== undefined) await eve().setFollow(follow)
+})
 ipcMain.handle('eve:login', async () => {
     try {
         const { url, done } = eve().esi.login()
         shell.openExternal(url)
         const who = await done
-        eve().refreshPilot(true)
+        eve().refreshPilots(true)
         return { ok: true, character: who }
     } catch (err) { return { ok: false, error: err.message } }
 })
-ipcMain.handle('eve:logout', () => eve().esi.logout())
+ipcMain.handle('eve:logout', (_e, id) => eve().logout(id))
 handle('control:update', (c, id, data, page) => c.updateControl(id, data, page))
 handle('page:set', (c, i) => c.setPage(i))
 handle('page:add', (c, mode) => c.addPage(mode))
