@@ -430,6 +430,13 @@ function save(rebuild = false) {
     const id = selected
     clearTimeout(saveTimers[id])
     const page = profile.page
+    // A key of a button app: its edits are the app's press actions
+    const bapp = isPaged(id) && (profile.pages[page].buttonApps ?? []).find(r => r.keys.includes(id))
+    if (bapp) {
+        saveTimers[id] = setTimeout(() => api.setButtonAppActions(page, bapp.id, bapp.actions?.press ?? []), 150)
+        if (rebuild) renderInspector()
+        return
+    }
     const payload = isPaged(id) ? profile.pages[page].keys[id] : data(id)
     if (!payload) return // inherited keys aren't edited in place
     saveTimers[id] = setTimeout(() => api.updateControl(id, payload, page), 150)
@@ -452,6 +459,13 @@ function renderInspector() {
                 bappResize(bapp),
                 h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => api.removeButtonApp(profile.page, bapp.id) }, `Remove ${bapp.title ?? bapp.type}`))),
             c.display && h('div', { class: 'preview-big' }, h('img', { src: previews[selected]?.[0] ?? '' })))
+        // What a press on it does (any of its keys), besides what the app itself does
+        const list = ((bapp.actions ??= {}).press ??= [])
+        box.append(h('h3', {}, 'When pressed'),
+            h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'Do'),
+                h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); save(true) } } },
+                    h('option', { value: '' }, '+ Add action'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))),
+            ...(list.length ? list.map((a, k) => actionRow(a, list, k)) : [h('div', { class: 'empty' }, 'Nothing extra')]))
         return
     }
     if (inherited(selected)) {

@@ -163,7 +163,12 @@ For each control you can:
   temperature, power; NVIDIA via nvidia-smi or AMD via sysfs), **VRAM**,
   **Memory**, **Disk** (root, space free), **Network** (down/up),
   **Temperatures** (CPU, plus a liquid cooler's coolant if it reports one)
-  and **Load & uptime**; the arcs turn amber at 70% and red at 90%. On a phone or tablet,
+  and **Load & uptime**; the arcs turn amber at 70% and red at 90%.
+  Any button app can run actions when pressed: select one of its keys and
+  use **When pressed**. The stat apps come set up to open the matching tool
+  (CPU, Memory and Load: System Monitor's processes; GPU and VRAM:
+  nvidia-settings; Disk: Disk Usage Analyzer; Network and Temperatures:
+  System Monitor's resources), which you can change or remove. On a phone or tablet,
   display apps go on the **screen space** instead (no buttons needed): drop
   one on the cells that aren't buttons and it's drawn there seamlessly; drag
   it to move it, select it to resize or remove it. (It uses spare keys of the

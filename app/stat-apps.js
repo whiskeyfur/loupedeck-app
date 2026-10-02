@@ -41,42 +41,53 @@ class StatApp {
     }
 }
 
+// What a press opens by default (changeable per app in the editor)
+const MONITOR = proc => [{ type: 'command', command: `gnome-system-monitor ${proc}` }]
+
 class CpuApp extends StatApp {
+    static defaultActions = MONITOR('-p')
     static title = 'CPU'
     static description = 'CPU load, with its temperature'
     read() { const d = this.d; return ['CPU', d.cpu ?? null, d.cpu != null ? `${Math.round(d.cpu)}%` : '–', d.cpuTemp != null ? `${Math.round(d.cpuTemp)}°C` : `${d.cores ?? ''} cores`] }
 }
 class GpuApp extends StatApp {
+    static defaultActions = [{ type: 'command', command: 'nvidia-settings' }]
     static title = 'GPU'
     static description = 'GPU load, with its temperature and power'
     read() { const d = this.d; return ['GPU', d.gpu ?? null, d.gpu != null ? `${Math.round(d.gpu)}%` : 'n/a', [d.gpuTemp != null ? `${Math.round(d.gpuTemp)}°C` : '', d.gpuPower ? `${Math.round(d.gpuPower)}W` : ''].filter(Boolean).join(' ')] }
 }
 class VramApp extends StatApp {
+    static defaultActions = [{ type: 'command', command: 'nvidia-settings' }]
     static title = 'VRAM'
     static description = 'Graphics memory in use'
     read() { const d = this.d, pct = d.gpuMemTotal ? 100 * d.gpuMemUsed / d.gpuMemTotal : null; return ['VRAM', pct, pct != null ? `${Math.round(pct)}%` : 'n/a', d.gpuMemTotal ? `${bytes(d.gpuMemUsed)}/${bytes(d.gpuMemTotal)}` : ''] }
 }
 class MemApp extends StatApp {
+    static defaultActions = MONITOR('-p')
     static title = 'Memory'
     static description = 'RAM in use (and swap)'
     read() { const d = this.d; return ['RAM', d.mem ?? null, d.mem != null ? `${Math.round(d.mem)}%` : '–', d.memTotal ? `${bytes(d.memUsed)}/${bytes(d.memTotal)}` : ''] }
 }
 class DiskApp extends StatApp {
+    static defaultActions = [{ type: 'command', command: 'baobab' }]
     static title = 'Disk'
     static description = 'The root disk: space used'
     read() { const d = this.d; return ['DISK', d.disk ?? null, d.disk != null ? `${Math.round(d.disk)}%` : '–', d.diskTotal ? `${bytes(d.diskTotal - d.diskUsed)} free` : ''] }
 }
 class NetApp extends StatApp {
+    static defaultActions = MONITOR('-r')
     static title = 'Network'
     static description = 'Download and upload rates'
     read() { const d = this.d; return ['NET', null, `↓${rate(d.netDown).replace(' ', '')}`, `↑ ${rate(d.netUp)}`] }
 }
 class TempApp extends StatApp {
+    static defaultActions = MONITOR('-r')
     static title = 'Temperatures'
     static description = 'CPU temperature, with the coolant (liquid cooler) or GPU'
     read() { const d = this.d; return ['TEMP', d.cpuTemp != null ? d.cpuTemp : null, d.cpuTemp != null ? `${Math.round(d.cpuTemp)}°` : '–', d.coolant != null ? `coolant ${d.coolant.toFixed(1)}°` : d.gpuTemp != null ? `gpu ${Math.round(d.gpuTemp)}°` : ''] }
 }
 class LoadApp extends StatApp {
+    static defaultActions = MONITOR('-p')
     static title = 'Load & uptime'
     static description = 'Load average (1 minute) and how long the computer has been up'
     read() {

@@ -27,7 +27,7 @@ export const buttonAppDef = type => {
     const r = REGISTRY[type]
     if (!r) return null
     const A = r.App
-    return { App: A, module: r.module, title: A.title, description: A.description, min: A.min, max: A.max, size: A.size ?? A.min, live: Boolean(A.live), display: Boolean(A.display) }
+    return { App: A, module: r.module, title: A.title, description: A.description, min: A.min, max: A.max, size: A.size ?? A.min, live: Boolean(A.live), display: Boolean(A.display), defaultActions: A.defaultActions ?? [] }
 }
 
 // Character -> key combo for the virtual keyboard (US layout)

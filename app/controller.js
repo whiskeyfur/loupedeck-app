@@ -514,7 +514,7 @@ export class Controller extends EventEmitter {
         if (keys.length !== cols * rows || keys.some(k => !this.controlIds.has(k) || !isPaged(k))) return 'those aren\'t all buttons'
         if (cols < def.min[0] || rows < def.min[1]) return `${def.title} needs at least ${def.min[0]} × ${def.min[1]} buttons`
         if ((pg.buttonApps ?? []).some(r => r.keys.some(k => keys.includes(k)))) return 'another button app is already there'
-        ;(pg.buttonApps ??= []).push({ id: newPage('').id, type, title: def.title, cols, rows, keys })
+        ;(pg.buttonApps ??= []).push({ id: newPage('').id, type, title: def.title, cols, rows, keys, actions: { press: structuredClone(def.defaultActions ?? []) } })
         this.saveProfile()
         await this.pagesChanged()
         if (pageIndex === this.profile.page) for (const k of keys) await this.pushToDevice(k)
@@ -532,7 +532,7 @@ export class Controller extends EventEmitter {
         const used = new Set((pg.buttonApps ?? []).flatMap(r => r.keys))
         const keys = this.controls.filter(c => c.kind === 'key').map(c => c.id).reverse().filter(k => !used.has(k)).slice(0, cells.length).reverse()
         if (keys.length < cells.length) return `not enough keys for ${cols} × ${rows}: make the grid bigger (right-click the tab, Grid size…)`
-        ;(pg.buttonApps ??= []).push({ id: newPage('').id, type, title: def.title, cols, rows, keys, cells })
+        ;(pg.buttonApps ??= []).push({ id: newPage('').id, type, title: def.title, cols, rows, keys, cells, actions: { press: structuredClone(def.defaultActions ?? []) } })
         this.saveProfile()
         await this.pagesChanged()
         this.sendWidgets()
@@ -547,6 +547,14 @@ export class Controller extends EventEmitter {
         const items = (this.profile.pages[this.profile.page]?.buttonApps ?? []).filter(r => r.cells)
             .flatMap(r => r.keys.map((k, i) => ({ key: Number(k.slice(3)), cell: r.cells[i] })))
         this.device.sendWidgets(items)
+    }
+
+    // The actions a button app runs when pressed (set in the editor)
+    setButtonAppActions(pageIndex, appId, actions) {
+        const record = this.profile.pages[pageIndex]?.buttonApps?.find(r => r.id === appId)
+        if (!record) return
+        record.actions = { press: Array.isArray(actions) ? actions : [] }
+        this.saveProfile()
     }
 
     async removeButtonApp(pageIndex, appId) {
@@ -1080,6 +1088,9 @@ export class Controller extends EventEmitter {
             const r = ba.app.press(ba.index)
             if (r.send) { const err = await this.keyboard.send({ keys: r.send, mode: 'tap', hold: 30 }); if (err) this.log(`Keyboard app: ${err}`) }
             if (r.action) await this.runSequence(id, [r.action], `${buttonAppDef(ba.record.type)?.title ?? 'Button app'}`)
+            // Actions set on the app in the editor (a stat app opening a system monitor…)
+            const own = ba.record.actions?.press ?? []
+            if (own.length) await this.runSequence(id, own, `${ba.record.title ?? ba.record.type}`)
             if (r.redraw) for (const k of ba.record.keys) this.pushToDevice(k)
             if (r.redraw) this.pagesChanged()
             return
