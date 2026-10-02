@@ -67,6 +67,43 @@ function category(id) {
     return 'Ship'
 }
 
+// Two-state game toggles: short label for the key plus the two state names,
+// in the order the game starts in. Anything else with "Toggle" in its name
+// (minus the cycles listed in NOT_TOGGLES) gets a generic OFF/ON pair.
+const TOGGLES = {
+    LandingGearToggle: ['GEAR', 'UP', 'DOWN'],
+    ToggleCargoScoop: ['SCOOP', 'CLOSED', 'OPEN'],
+    ToggleCargoScoop_Buggy: ['SCOOP', 'CLOSED', 'OPEN'],
+    ShipSpotLightToggle: ['LIGHTS', 'OFF', 'ON'],
+    HeadlightsBuggyButton: ['LIGHTS', 'OFF', 'ON'],
+    DeployHardpointToggle: ['WEAPONS', 'STOWED', 'DEPLOYED'],
+    ToggleFlightAssist: ['FLIGHT ASSIST', 'ON', 'OFF'],
+    ToggleButtonUpInput: ['SILENT RUN', 'OFF', 'ON'],
+    ToggleDriveAssist: ['DRIVE ASSIST', 'ON', 'OFF'],
+    AutoBreakBuggyButton: ['HANDBRAKE', 'OFF', 'ON'],
+    ToggleBuggyTurretButton: ['TURRET', 'OFF', 'ON'],
+    PlayerHUDModeToggle: ['HUD', 'COMBAT', 'ANALYSIS'],
+    OrbitLinesToggle: ['ORBIT LINES', 'ON', 'OFF'],
+    DisableRotationCorrectToggle: ['ROT CORRECT', 'ON', 'OFF'],
+    ToggleReverseThrottleInput: ['REVERSE', 'OFF', 'ON'],
+    BuggyToggleReverseThrottleInput: ['REVERSE', 'OFF', 'ON'],
+    HumanoidToggleNightVisionButton: ['NIGHT VISION', 'OFF', 'ON'],
+    HumanoidToggleFlashlightButton: ['TORCH', 'OFF', 'ON'],
+    HumanoidToggleShieldsButton: ['SHIELDS', 'OFF', 'ON'],
+    PhotoCameraToggle: ['CAMERA', 'OFF', 'ON'],
+    HeadLookToggle: ['HEAD LOOK', 'OFF', 'ON'],
+}
+const NOT_TOGGLES = new Set(['UI_Toggle', 'MultiCrewToggleMode', 'CommanderCreator_Rotation_MouseToggle', 'WeaponColourToggle', 'EngineColourToggle', 'StoreToggle', 'HumanoidToggleToolModeButton'])
+
+function toggleInfo(id, name) {
+    if (TOGGLES[id]) {
+        const [label, off, on] = TOGGLES[id]
+        return { label, states: [off, on] }
+    }
+    if (!/Toggle/.test(id) || NOT_TOGGLES.has(id)) return null
+    return { label: name.replace(/\b(Toggle|Buggy)\b/g, '').replace(/\s+/g, ' ').trim().toUpperCase(), states: ['OFF', 'ON'] }
+}
+
 function friendlyName(id) {
     return id.replace(/^Humanoid(?=[A-Z])/, '').replace(/Button(?=$|_)/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/\s+/g, ' ').trim()
 }
@@ -77,7 +114,8 @@ export function parseBinds(xml) {
     for (const m of xml.matchAll(re)) {
         const [, id, pTag, pBody, sTag, sBody] = m
         const binding = keyboardBinding(pTag, pBody) || keyboardBinding(sTag, sBody)
-        actions[id] = { id, name: friendlyName(id), category: category(id), combo: binding?.combo ?? null, label: binding?.label ?? null }
+        const name = friendlyName(id)
+        actions[id] = { id, name, category: category(id), combo: binding?.combo ?? null, label: binding?.label ?? null, toggle: toggleInfo(id, name) }
     }
     return actions
 }

@@ -174,6 +174,28 @@ function renderInspector() {
     if (c.triggers.includes('release')) box.append(h('p', { class: 'hint' }, 'To hold a game key while the control is held: set Press to "Key down" and Release to "Key up" (Send keys or Elite Dangerous).'))
 }
 
+// Picking a game toggle (landing gear, lights…) on a control that only has one
+// state gives it the toggle's two states, each sending the key and flipping
+// to the other state.
+function makeToggleStates(a) {
+    const act = elite.actions[a.action]
+    const ctl = profile.controls[selected]
+    if (!act?.toggle || ctl.states.length !== 1) return
+    const c = byId[selected]
+    const base = ctl.states[0]
+    const press = base.actions.press ?? []
+    if (!press.includes(a)) return
+    if (!press.some(x => x.type === 'state')) press.push({ type: 'state', op: 'next', index: 0, target: '' })
+    const label = act.toggle.label.replace(' ', '\n')
+    const fontSize = c.kind === 'dial' ? 34 : c.kind === 'knob' ? 13 : 16
+    const [off, on] = act.toggle.states
+    Object.assign(base, { name: off[0] + off.slice(1).toLowerCase(), text: c.display ? `${label}\n${off}` : base.text, fontSize: c.display ? fontSize : base.fontSize })
+    const second = structuredClone(base)
+    Object.assign(second, { name: on[0] + on.slice(1).toLowerCase(), text: c.display ? `${label}\n${on}` : base.text, bg: '#8a5a00', fg: '#ffffff' })
+    if (c.led) { base.led = '#000000'; second.led = '#ffa000' }
+    ctl.states.push(second)
+}
+
 function newAction(type) {
     if (type === 'elite') return { type, action: '', mode: 'tap', hold: 60 }
     if (type === 'key') return { type, keys: '', mode: 'tap', hold: 60 }
@@ -198,16 +220,17 @@ function actionRow(a, list, i) {
         const groups = {}
         for (const act of Object.values(elite.actions)) (groups[act.category] ??= []).push(act)
         const chosen = elite.actions[a.action]
+        const toggleNote = chosen?.toggle ? ` · toggle (${chosen.toggle.states.join(' / ')})` : ''
         const status = !a.action ? 'Pick a game action' : !chosen ? 'Not in your current bindings' : chosen.combo ? `Sends ${chosen.label}` : chosen.label ? `Bound to ${chosen.label}, which can't be sent` : 'No keyboard key bound in the game'
         return h('div', { class: 'action' }, typeLabel,
-            h('select', { class: 'elite', onchange: set('action', String, true) },
+            h('select', { class: 'elite', onchange: e => { a.action = e.target.value; makeToggleStates(a); save(true) } },
                 h('option', { value: '' }, '— choose action —'),
                 Object.entries(groups).map(([cat, acts]) => h('optgroup', { label: cat },
-                    acts.sort((x, y) => x.name.localeCompare(y.name)).map(act => h('option', { value: act.id, selected: a.action === act.id }, `${act.name}${act.combo ? `  [${act.label}]` : '  (no key)'}`))))),
+                    acts.sort((x, y) => x.name.localeCompare(y.name)).map(act => h('option', { value: act.id, selected: a.action === act.id }, `${act.toggle ? '⇄ ' : ''}${act.name}${act.combo ? `  [${act.label}]` : '  (no key)'}`))))),
             h('select', { onchange: set('mode', String, true) }, ['tap', 'down', 'up'].map(m => h('option', { value: m, selected: a.mode === m }, { tap: 'Tap', down: 'Key down', up: 'Key up' }[m]))),
             a.mode === 'tap' && h('span', { class: 'hint' }, 'hold'), a.mode === 'tap' && h('input', { type: 'number', min: 0, value: a.hold ?? 60, oninput: set('hold', Number) }), a.mode === 'tap' && h('span', { class: 'hint' }, 'ms'),
             remove,
-            h('div', { class: `hint ${chosen?.combo ? '' : 'warn'}`, style: 'width:100%' }, `${status} · bindings: ${elite.source}`))
+            h('div', { class: `hint ${chosen?.combo ? '' : 'warn'}`, style: 'width:100%' }, `${status}${toggleNote} · bindings: ${elite.source}`))
     }
     if (a.type === 'command') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'text', value: a.command, placeholder: 'shell command', oninput: set('command') }), remove)
     if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'number', min: 0, value: a.ms, oninput: set('ms', Number) }), h('span', { class: 'hint' }, 'ms'), remove)

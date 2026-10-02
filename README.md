@@ -42,6 +42,9 @@ For each control you can:
     (`Options/Bindings`), falling back to the built-in "KeyboardMouseOnly"
     preset until you've saved custom controls, and re-read whenever they change.
     Actions bound only to a joystick or mouse show "(no key)" and can't be sent.
+    Game toggles (landing gear, lights, cargo scoop…) are marked ⇄; picking one
+    on a single-state control gives it two states (e.g. GEAR UP / GEAR DOWN)
+    that send the key and flip to each other.
   - *Change state*: next, previous or a specific state, on this or another control.
   - *Run command*: any shell command.
   - *Wait*: pause between actions.
