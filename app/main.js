@@ -43,7 +43,8 @@ const keyboard = new VirtualKeyboard()
 const settings = new Settings(path.join(app.getPath('userData'), 'settings.json'))
 const modules = new Modules({ settings, log: message => send('log', { device: '*', message }) })
 modules.setMaxListeners(0) // every device controller listens
-// The Galleon keyboard backlight was flaky in use; switched off for now.
+// The Galleon keyboard backlight is deliberately left out: it worked, but response
+// times suffered while it was in use.
 // Set to true to bring back "Galleon keyboard backlight" in the Brightness action.
 const BACKLIGHT_ENABLED = false
 const backlight = BACKLIGHT_ENABLED ? new GalleonBacklight() : null
