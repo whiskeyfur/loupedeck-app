@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { openCT } from '../src/device.js'
-import { CONTROLS, CONTROL_BY_ID, STRIP_SLOTS, defaultProfile, defaultState } from './controls.js'
+import { CONTROLS, CONTROL_BY_ID, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile } from './controls.js'
 import { renderState } from './render.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
@@ -53,15 +53,11 @@ export class Controller extends EventEmitter {
     // ---- profile ----
 
     async loadProfile() {
-        const fresh = defaultProfile()
         try {
-            const saved = JSON.parse(await readFile(this.profilePath, 'utf8'))
-            // Fill in any controls missing from an older profile
-            for (const c of CONTROLS) if (!saved.controls?.[c.id]?.states?.length) (saved.controls ??= {})[c.id] = fresh.controls[c.id]
-            return saved
+            return upgradeProfile(JSON.parse(await readFile(this.profilePath, 'utf8')))
         } catch (err) {
             if (err.code !== 'ENOENT') this.log(`Couldn't read profile (${err.message}); starting fresh`)
-            return fresh
+            return defaultProfile()
         }
     }
 
@@ -75,20 +71,27 @@ export class Controller extends EventEmitter {
         }, 300)
     }
 
-    updateControl(id, data) {
-        const c = this.profile.controls[id]
+    data(id) {
+        return controlData(this.profile, id)
+    }
+
+    // page: the page the editor was showing, so an edit never lands on another page
+    updateControl(id, data, page = this.profile.page) {
+        const c = controlData(this.profile, id, page)
+        if (!c) return
         c.states = data.states.length ? data.states : [defaultState(CONTROL_BY_ID[id])]
         c.current = Math.min(Math.max(0, data.current ?? c.current), c.states.length - 1)
         this.saveProfile()
+        if (isPaged(id) && page !== this.profile.page) return
         return this.refresh(id)
     }
 
     setCurrent(id, index) {
-        const c = this.profile.controls[id]
+        const c = this.data(id)
         const n = c.states.length
         c.current = ((index % n) + n) % n
         this.saveProfile()
-        this.emit('current', { id, current: c.current })
+        this.emit('current', { id, current: c.current, page: this.profile.page })
         return this.refresh(id)
     }
 
@@ -98,8 +101,50 @@ export class Controller extends EventEmitter {
         return this.device?.setBrightness(value)
     }
 
+    // ---- pages ----
+
+    pageInfo() {
+        return { page: this.profile.page, pages: this.profile.pages }
+    }
+
+    async setPage(index) {
+        const n = this.profile.pages.length
+        this.profile.page = ((index % n) + n) % n
+        this.saveProfile()
+        await this.pagesChanged()
+        for (const id of PAGED_IDS) this.pushToDevice(id)
+        return this.drawQueue
+    }
+
+    addPage(copyCurrent = false) {
+        const page = copyCurrent ? structuredClone(this.profile.pages[this.profile.page]) : newPage('')
+        page.name = `Page ${this.profile.pages.length + 1}`
+        this.profile.pages.push(page)
+        return this.setPage(this.profile.pages.length - 1)
+    }
+
+    renamePage(index, name) {
+        if (!this.profile.pages[index]) return
+        this.profile.pages[index].name = String(name).trim() || `Page ${index + 1}`
+        this.saveProfile()
+        return this.pagesChanged()
+    }
+
+    deletePage(index) {
+        if (this.profile.pages.length < 2 || !this.profile.pages[index]) return
+        this.profile.pages.splice(index, 1)
+        return this.setPage(Math.min(this.profile.page, this.profile.pages.length - 1))
+    }
+
+    // Tell the editor about pages, with previews for the keys now showing
+    async pagesChanged() {
+        const previews = {}
+        for (const id of PAGED_IDS) previews[id] = await this.preview(id)
+        this.emit('pages', { ...this.pageInfo(), previews })
+    }
+
     currentState(id) {
-        const c = this.profile.controls[id]
+        const c = this.data(id)
         return c.states[c.current] ?? c.states[0]
     }
 
@@ -107,7 +152,7 @@ export class Controller extends EventEmitter {
 
     async preview(id) {
         const control = CONTROL_BY_ID[id]
-        const states = this.profile.controls[id].states
+        const states = this.data(id).states
         if (!control.display) return states.map(() => null)
         return Promise.all(states.map(async s => (await renderState(s, control.display.w, control.display.h)).toDataURL()))
     }
@@ -248,8 +293,15 @@ export class Controller extends EventEmitter {
             if (!a.command?.trim()) return
             spawn('sh', ['-c', a.command], { detached: true, stdio: 'ignore' }).on('error', e => this.log(`Command failed: ${e.message}`)).unref()
             break
+        case 'page': {
+            const n = this.profile.pages.length
+            if (a.op === 'next') await this.setPage(this.profile.page + 1)
+            else if (a.op === 'prev') await this.setPage(this.profile.page - 1)
+            else await this.setPage(Math.min(Number(a.index) || 0, n - 1))
+            break
+        }
         case 'state': {
-            const c = this.profile.controls[a.target || id]
+            const c = this.data(a.target || id)
             if (!c) throw new Error(`no control ${a.target}`)
             const target = a.target || id
             if (a.op === 'next') await this.setCurrent(target, c.current + 1)

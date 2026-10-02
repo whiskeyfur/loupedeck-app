@@ -2,7 +2,11 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('api', {
     init: () => ipcRenderer.invoke('init'),
-    updateControl: (id, data) => ipcRenderer.invoke('control:update', id, data),
+    updateControl: (id, data, page) => ipcRenderer.invoke('control:update', id, data, page),
+    setPage: i => ipcRenderer.invoke('page:set', i),
+    addPage: copy => ipcRenderer.invoke('page:add', copy),
+    renamePage: (i, name) => ipcRenderer.invoke('page:rename', i, name),
+    deletePage: i => ipcRenderer.invoke('page:delete', i),
     setCurrent: (id, index) => ipcRenderer.invoke('control:current', id, index),
     test: (id, trigger) => ipcRenderer.invoke('control:test', id, trigger),
     setBrightness: v => ipcRenderer.invoke('brightness', v),

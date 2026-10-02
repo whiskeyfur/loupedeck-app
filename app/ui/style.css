@@ -72,3 +72,15 @@ button.recording { border-color: var(--danger); color: var(--danger); }
 select.elite { flex: 1; min-width: 220px; }
 .hint.warn { color: var(--accent); }
 input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
+#stage { flex-direction: column; gap: 14px; overflow: hidden; }
+#pages { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 640px; }
+#pages .hint { flex-basis: 100%; }
+.tab { border-radius: 8px 8px 2px 2px; padding: 6px 14px; font-size: 13px; }
+.tab.active { border-color: var(--accent); color: var(--accent); background: #2a2214; }
+.tab-edit { width: 120px; }
+.tab-btn { font-size: 12px; }
+.preview-big { display: flex; justify-content: center; margin: 4px 0 10px; }
+.preview-big img { width: 144px; height: auto; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); image-rendering: pixelated; }
+.preview-big img.round { border-radius: 50%; }
+.row.symbols { flex-wrap: wrap; gap: 3px; margin-top: -2px; }
+.sym { padding: 2px 6px; font-size: 14px; min-width: 26px; }

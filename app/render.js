@@ -9,36 +9,95 @@ async function getImage(src) {
     return imageCache.get(src)
 }
 
+export const FONTS = {
+    sans: 'DejaVu Sans', narrow: 'Nimbus Sans Narrow', serif: 'DejaVu Serif', mono: 'JetBrains Mono',
+}
+
+function roundedRect(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2))
+    ctx.beginPath()
+    ctx.moveTo(x + r, y)
+    ctx.arcTo(x + w, y, x + w, y + h, r)
+    ctx.arcTo(x + w, y + h, x, y + h, r)
+    ctx.arcTo(x, y + h, x, y, r)
+    ctx.arcTo(x, y, x + w, y, r)
+    ctx.closePath()
+}
+
+// State look fields (all optional):
+//   bg, bg2 (gradient to), fg, text, fontSize, font, bold, halign, valign, outline,
+//   image, fit, imgScale (%), imgOpacity (%), borderWidth, borderColor, radius,
+//   barColor, barPos (top/bottom/left/right), barSize
 export async function renderState(state, w, h) {
     const canvas = createCanvas(w, h)
     const ctx = canvas.getContext('2d')
-    ctx.fillStyle = state.bg || '#000000'
+    ctx.fillStyle = '#000000'
+    ctx.fillRect(0, 0, w, h)
+
+    // Background, clipped to the rounded frame
+    const radius = Number(state.radius) || 0
+    ctx.save()
+    roundedRect(ctx, 0, 0, w, h, radius)
+    ctx.clip()
+    if (state.bg2) {
+        const g = ctx.createLinearGradient(0, 0, 0, h)
+        g.addColorStop(0, state.bg || '#000000')
+        g.addColorStop(1, state.bg2)
+        ctx.fillStyle = g
+    } else ctx.fillStyle = state.bg || '#000000'
     ctx.fillRect(0, 0, w, h)
 
     const img = state.image ? await getImage(state.image) : null
     if (img) {
-        const scale = (state.fit === 'cover' ? Math.max : Math.min)(w / img.width, h / img.height)
+        const zoom = (Number(state.imgScale) || 100) / 100
+        const scale = (state.fit === 'cover' ? Math.max : Math.min)(w / img.width, h / img.height) * zoom
         const iw = img.width * scale, ih = img.height * scale
+        ctx.globalAlpha = (state.imgOpacity ?? 100) / 100
         ctx.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih)
+        ctx.globalAlpha = 1
     }
 
-    const text = (state.text || '').trim()
-    if (text) {
+    // Indicator bar, e.g. a lit strip showing a toggle is on
+    if (state.barPos && state.barPos !== 'none') {
+        const size = Number(state.barSize) || Math.round(Math.min(w, h) / 10)
+        ctx.fillStyle = state.barColor || '#00ff66'
+        const rects = { top: [0, 0, w, size], bottom: [0, h - size, w, size], left: [0, 0, size, h], right: [w - size, 0, size, h] }
+        ctx.fillRect(...rects[state.barPos])
+    }
+    ctx.restore()
+
+    const borderWidth = Number(state.borderWidth) || 0
+    if (borderWidth > 0) {
+        ctx.lineWidth = borderWidth
+        ctx.strokeStyle = state.borderColor || '#ffffff'
+        roundedRect(ctx, borderWidth / 2, borderWidth / 2, w - borderWidth, h - borderWidth, Math.max(0, radius - borderWidth / 2))
+        ctx.stroke()
+    }
+
+    const text = (state.text || '').replace(/\s+$/, '')
+    if (text.trim()) {
         const lines = text.split('\n')
         const size = state.fontSize || 20
-        ctx.font = `bold ${size}px sans-serif`
-        ctx.textAlign = 'center'
+        ctx.font = `${state.bold === false ? '' : 'bold '}${size}px "${FONTS[state.font] || FONTS.sans}"`
+        const halign = state.halign || 'center'
+        ctx.textAlign = halign
         ctx.textBaseline = 'middle'
         const lineH = size * 1.15
-        const top = h / 2 - (lineH * (lines.length - 1)) / 2
+        const block = lineH * lines.length
+        const pad = Math.max(4, borderWidth + 3)
+        const valign = state.valign || 'middle'
+        const top = valign === 'top' ? pad + lineH / 2 : valign === 'bottom' ? h - pad - block + lineH / 2 : h / 2 - (lineH * (lines.length - 1)) / 2
+        const x = halign === 'left' ? pad : halign === 'right' ? w - pad : w / 2
+        const outline = state.outline ?? Boolean(img)
         lines.forEach((line, i) => {
-            if (img) {
+            if (outline) {
                 ctx.lineWidth = Math.max(2, size / 6)
-                ctx.strokeStyle = 'rgba(0,0,0,0.8)'
-                ctx.strokeText(line, w / 2, top + i * lineH)
+                ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+                ctx.lineJoin = 'round'
+                ctx.strokeText(line, x, top + i * lineH)
             }
             ctx.fillStyle = state.fg || '#ffffff'
-            ctx.fillText(line, w / 2, top + i * lineH)
+            ctx.fillText(line, x, top + i * lineH)
         })
     }
     return canvas

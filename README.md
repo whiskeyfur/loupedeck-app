@@ -31,6 +31,13 @@ For each control you can:
 - **States**: add alternate looks. Touch keys and the big dial get text, colors and
   an image; knobs get a label on the side strip next to them; round buttons get an
   LED color. "● live" marks the state currently on the device.
+- **Pages**: tabs above the device picture. Each page has its own 12 touch
+  keys; knobs, the dial and the buttons are shared by all pages. Double-click a
+  tab to rename it; "Duplicate" copies the current page.
+- **Look** per state: text with a symbol palette, font, bold, outline, text
+  position, background with optional fade, border and rounded corners, an
+  indicator strip (e.g. a lit bar when a toggle is on), and an image with size
+  and opacity.
 - **Actions** per state and per trigger (press, release, turn right, turn left):
   - *Send keys*: a combo such as `ctrl+shift+g` (or click Record and press it).
     Sent through a virtual uinput keyboard, so games under Proton see real key
@@ -45,6 +52,7 @@ For each control you can:
     Game toggles (landing gear, lights, cargo scoop…) are marked ⇄; picking one
     on a single-state control gives it two states (e.g. GEAR UP / GEAR DOWN)
     that send the key and flip to each other.
+  - *Switch page*: next, previous or a named page.
   - *Change state*: next, previous or a specific state, on this or another control.
   - *Run command*: any shell command.
   - *Wait*: pause between actions.

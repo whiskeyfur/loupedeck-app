@@ -43,10 +43,43 @@ export function defaultState(control, n = 1) {
     return s
 }
 
+// Touch keys belong to pages; every other control is shared by all pages
+export const isPaged = id => /^key\d+$/.test(id)
+export const PAGED_IDS = CONTROLS.filter(c => isPaged(c.id)).map(c => c.id)
+
+export function newPage(name) {
+    return { name, keys: Object.fromEntries(PAGED_IDS.map(id => [id, { current: 0, states: [defaultState(CONTROL_BY_ID[id])] }])) }
+}
+
+// The stored data ({ current, states }) for a control, on the given page
+export function controlData(profile, id, page = profile.page) {
+    return isPaged(id) ? profile.pages[page]?.keys[id] : profile.controls[id]
+}
+
 export function defaultProfile() {
     return {
-        version: 1,
+        version: 2,
         brightness: 0.8,
-        controls: Object.fromEntries(CONTROLS.map(c => [c.id, { current: 0, states: [defaultState(c)] }])),
+        page: 0,
+        pages: [newPage('Page 1')],
+        controls: Object.fromEntries(CONTROLS.filter(c => !isPaged(c.id)).map(c => [c.id, { current: 0, states: [defaultState(c)] }])),
     }
+}
+
+// Bring an older or partial profile up to the current shape
+export function upgradeProfile(saved) {
+    const fresh = defaultProfile()
+    saved.controls ??= {}
+    if (!saved.pages?.length) {
+        // Version 1 kept the touch keys with the other controls: they become page 1
+        const page = newPage('Page 1')
+        for (const id of PAGED_IDS) if (saved.controls[id]?.states?.length) page.keys[id] = saved.controls[id]
+        saved.pages = [page]
+    }
+    for (const id of PAGED_IDS) delete saved.controls[id]
+    for (const page of saved.pages) for (const id of PAGED_IDS) if (!page.keys?.[id]?.states?.length) (page.keys ??= {})[id] = newPage('').keys[id]
+    for (const c of CONTROLS) if (!isPaged(c.id) && !saved.controls[c.id]?.states?.length) saved.controls[c.id] = fresh.controls[c.id]
+    saved.page = Math.min(Math.max(0, saved.page ?? 0), saved.pages.length - 1)
+    saved.version = 2
+    return saved
 }

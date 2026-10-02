@@ -18,13 +18,18 @@ for (const [id, [col, row]] of Object.entries(SQUARES)) {
 const STRIP_SLOTS = { knobTL: [0, 0], knobCL: [0, 1], knobBL: [0, 2], knobTR: [1, 0], knobCR: [1, 1], knobBR: [1, 2] }
 const ROUND_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8']
 
+const SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕']
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
-const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', command: 'Run command', state: 'Change state', delay: 'Wait' }
+const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', page: 'Switch page', state: 'Change state', command: 'Run command', delay: 'Wait' }
 
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
 let elite = { source: '', actions: {} }
 const knobRotation = {}
+
+// Touch keys live on pages; everything else is shared
+const isPaged = id => /^key\d+$/.test(id)
+const data = id => isPaged(id) ? profile.pages[profile.page].keys[id] : profile.controls[id]
 
 const h = (tag, props = {}, ...children) => {
     const el = document.createElement(tag)
@@ -62,7 +67,7 @@ function buildDevice() {
 
 function updateDevice() {
     for (const c of controls) {
-        const ctl = profile.controls[c.id]
+        const ctl = data(c.id)
         for (const el of document.querySelectorAll(`#ct [data-id="${c.id}"]`)) {
             el.classList.toggle('selected', selected === c.id && !el.dataset.strip)
             const img = el.querySelector('img')
@@ -93,6 +98,34 @@ function flash(id, trigger) {
     }
 }
 
+// ---------- pages ----------
+
+function renderTabs() {
+    const bar = document.getElementById('pages')
+    bar.innerHTML = ''
+    profile.pages.forEach((pg, i) => {
+        const tab = h('button', { class: `tab${i === profile.page ? ' active' : ''}`, title: 'Click to show · double-click to rename', onclick: () => i !== profile.page && api.setPage(i) }, pg.name || `Page ${i + 1}`)
+        tab.addEventListener('dblclick', () => {
+            const input = h('input', { type: 'text', value: pg.name || '', class: 'tab-edit' })
+            const done = () => api.renamePage(i, input.value)
+            input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') renderTabs() })
+            input.addEventListener('blur', done)
+            tab.replaceWith(input)
+            input.focus()
+            input.select()
+        })
+        bar.append(tab)
+    })
+    bar.append(
+        h('button', { class: 'tab-btn', title: 'Add an empty page', onclick: () => api.addPage(false) }, '+ Page'),
+        h('button', { class: 'tab-btn', title: 'Add a copy of this page', onclick: () => api.addPage(true) }, 'Duplicate'),
+        profile.pages.length > 1 && h('button', { class: 'tab-btn danger', title: 'Delete this page', onclick: () => {
+            if (confirm(`Delete "${profile.pages[profile.page].name}" and its key settings?`)) api.deletePage(profile.page)
+        } }, 'Delete page'),
+        h('span', { class: 'hint' }, 'Pages hold the 12 touch keys; knobs, dial and buttons are shared. Use a "Switch page" action to change pages from the device.'),
+    )
+}
+
 // ---------- inspector ----------
 
 async function refreshElite() {
@@ -102,7 +135,7 @@ async function refreshElite() {
 async function select(id) {
     await refreshElite()
     selected = id
-    editing = profile.controls[id].current
+    editing = data(id).current
     renderInspector()
     updateDevice()
 }
@@ -111,7 +144,8 @@ const saveTimers = {}
 function save(rebuild = false) {
     const id = selected
     clearTimeout(saveTimers[id])
-    saveTimers[id] = setTimeout(() => api.updateControl(id, profile.controls[id]), 150)
+    const page = profile.page
+    saveTimers[id] = setTimeout(() => api.updateControl(id, isPaged(id) ? profile.pages[page].keys[id] : data(id), page), 150)
     if (rebuild) renderInspector()
 }
 
@@ -119,7 +153,7 @@ function renderInspector() {
     const box = document.getElementById('inspector')
     box.innerHTML = ''
     if (!selected) return
-    const c = byId[selected], ctl = profile.controls[selected]
+    const c = byId[selected], ctl = data(selected)
     editing = Math.min(editing, ctl.states.length - 1)
     const st = ctl.states[editing]
     const kindText = { key: 'Touch key · 90×90 image', knob: 'Knob · label shown on the side strip', dial: 'Big dial · round 240×240 screen', round: 'Round button · color LED', square: 'Square button' }[c.kind]
@@ -141,20 +175,55 @@ function renderInspector() {
     // State look
     const field = (label, input) => h('div', { class: 'row' }, h('label', {}, label), input)
     const bind = (key, el, cast = v => v) => { el.addEventListener('input', () => { st[key] = cast(el.value); save() }); return el }
+    const check = (key, el, dflt) => { el.checked = st[key] ?? dflt; el.addEventListener('change', () => { st[key] = el.checked; save() }); return el }
+    const opts = (key, pairs, dflt, rebuild = false) => {
+        const el = h('select', {}, pairs.map(([v, t]) => h('option', { value: v, selected: (st[key] ?? dflt) === v }, t)))
+        el.addEventListener('change', () => { st[key] = el.value; save(rebuild) })
+        return el
+    }
+    const num = (key, dflt, min, max) => bind(key, h('input', { type: 'number', min, max, value: st[key] ?? dflt }), Number)
+    const color = (key, dflt) => bind(key, h('input', { type: 'color', value: st[key] || dflt }))
     box.append(h('h3', {}, 'Look'))
+    if (c.display) box.append(h('div', { class: 'preview-big' }, h('img', { 'data-preview': editing, src: previews[selected]?.[editing] ?? '', class: c.kind === 'dial' ? 'round' : '' })))
     box.append(field('Name', bind('name', h('input', { type: 'text', value: st.name || '' }))))
     if (c.display) {
-        box.append(field('Text', bind('text', h('textarea', { rows: 2 }, st.text || ''))))
-        box.append(h('div', { class: 'row' },
-            h('label', {}, 'Text'), bind('fontSize', h('input', { type: 'number', min: 6, max: 120, value: st.fontSize || 20 }), Number), 'px',
-            bind('fg', h('input', { type: 'color', value: st.fg || '#ffffff' })),
-            h('span', { class: 'hint' }, 'Background'), bind('bg', h('input', { type: 'color', value: st.bg || '#000000' })),
-        ))
+        const textArea = bind('text', h('textarea', { rows: 2 }, st.text || ''))
+        box.append(field('Text', textArea))
+        box.append(h('div', { class: 'row symbols' }, h('label', {}, ''), SYMBOLS.map(sym => h('button', { class: 'sym', title: 'Insert symbol', onclick: () => {
+            const pos = textArea.selectionStart ?? textArea.value.length
+            textArea.value = textArea.value.slice(0, pos) + sym + textArea.value.slice(textArea.selectionEnd ?? pos)
+            st.text = textArea.value
+            save()
+            textArea.focus()
+            textArea.selectionStart = textArea.selectionEnd = pos + sym.length
+        } }, sym))))
+        box.append(h('div', { class: 'row' }, h('label', {}, 'Font'),
+            opts('font', [['sans', 'Sans'], ['narrow', 'Narrow'], ['serif', 'Serif'], ['mono', 'Mono']], 'sans'),
+            num('fontSize', 20, 6, 120), 'px', color('fg', '#ffffff'),
+            h('label', { class: 'inline' }, check('bold', h('input', { type: 'checkbox' }), true), 'Bold'),
+            h('label', { class: 'inline' }, check('outline', h('input', { type: 'checkbox' }), Boolean(st.image)), 'Outline')))
+        box.append(h('div', { class: 'row' }, h('label', {}, 'Text position'),
+            opts('halign', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], 'center'),
+            opts('valign', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], 'middle')))
+        const gradient = h('input', { type: 'checkbox' })
+        gradient.checked = Boolean(st.bg2)
+        gradient.addEventListener('change', () => { st.bg2 = gradient.checked ? (st.bg2 || '#000000') : null; save(true) })
+        box.append(h('div', { class: 'row' }, h('label', {}, 'Background'), color('bg', '#000000'),
+            h('label', { class: 'inline' }, gradient, 'Fade to'), st.bg2 && color('bg2', '#000000')))
+        box.append(h('div', { class: 'row' }, h('label', {}, 'Border'), num('borderWidth', 0, 0, 20), 'px', color('borderColor', '#ffffff'),
+            h('span', { class: 'hint' }, 'Corners'), num('radius', 0, 0, 120), 'px'))
+        box.append(h('div', { class: 'row' }, h('label', {}, 'Indicator'),
+            opts('barPos', [['none', 'None'], ['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']], 'none', true),
+            (st.barPos ?? 'none') !== 'none' && color('barColor', '#00ff66'),
+            (st.barPos ?? 'none') !== 'none' && h('span', { class: 'hint' }, 'size'),
+            (st.barPos ?? 'none') !== 'none' && num('barSize', Math.round(c.display.h / 10), 1, 120)))
         box.append(h('div', { class: 'row' }, h('label', {}, 'Image'),
             h('button', { onclick: async () => { const img = await api.pickImage(); if (img) { st.image = img; save(true) } } }, st.image ? 'Replace…' : 'Choose…'),
             st.image && h('button', { onclick: () => { st.image = null; save(true) } }, 'Clear'),
-            st.image && bind('fit', h('select', {}, h('option', { value: 'contain', selected: st.fit !== 'cover' }, 'Fit inside'), h('option', { value: 'cover', selected: st.fit === 'cover' }, 'Fill'))),
-        ))
+            st.image && opts('fit', [['contain', 'Fit inside'], ['cover', 'Fill']], 'contain')))
+        if (st.image) box.append(h('div', { class: 'row' }, h('label', {}, ''),
+            h('span', { class: 'hint' }, 'Size'), num('imgScale', 100, 10, 300), '%',
+            h('span', { class: 'hint' }, 'Opacity'), num('imgOpacity', 100, 0, 100), '%'))
     }
     if (c.led) box.append(field('LED color', bind('led', h('input', { type: 'color', value: st.led || '#000000' }))))
 
@@ -204,7 +273,7 @@ function fillEliteOptions(select, query, current) {
 // to the other state.
 function makeToggleStates(a) {
     const act = elite.actions[a.action]
-    const ctl = profile.controls[selected]
+    const ctl = data(selected)
     if (!act?.toggle || ctl.states.length !== 1) return
     const c = byId[selected]
     const base = ctl.states[0]
@@ -225,6 +294,7 @@ function newAction(type) {
     if (type === 'elite') return { type, action: '', mode: 'tap', hold: 60 }
     if (type === 'key') return { type, keys: '', mode: 'tap', hold: 60 }
     if (type === 'command') return { type, command: '' }
+    if (type === 'page') return { type, op: 'next', index: 0 }
     if (type === 'state') return { type, op: 'next', index: 0, target: '' }
     return { type, ms: 100 }
 }
@@ -262,12 +332,18 @@ function actionRow(a, list, i) {
     }
     if (a.type === 'command') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'text', value: a.command, placeholder: 'shell command', oninput: set('command') }), remove)
     if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'number', min: 0, value: a.ms, oninput: set('ms', Number) }), h('span', { class: 'hint' }, 'ms'), remove)
+    if (a.type === 'page') {
+        return h('div', { class: 'action' }, typeLabel,
+            h('select', { onchange: set('op', String, true) }, [['next', 'Next page'], ['prev', 'Previous page'], ['set', 'Go to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
+            a.op === 'set' && h('select', { onchange: set('index', Number) }, profile.pages.map((pg, k) => h('option', { value: k, selected: Number(a.index) === k }, pg.name || `Page ${k + 1}`))),
+            remove)
+    }
     if (a.type === 'state') {
         const target = byId[a.target || selected]
-        const n = profile.controls[target.id].states.length
+        const n = data(target.id).states.length
         return h('div', { class: 'action' }, typeLabel,
             h('select', { onchange: set('op', String, true) }, [['next', 'Next'], ['prev', 'Previous'], ['set', 'Set to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
-            a.op === 'set' && h('select', { onchange: set('index', Number) }, Array.from({ length: n }, (_, k) => h('option', { value: k, selected: Number(a.index) === k }, profile.controls[target.id].states[k].name || `State ${k + 1}`))),
+            a.op === 'set' && h('select', { onchange: set('index', Number) }, Array.from({ length: n }, (_, k) => h('option', { value: k, selected: Number(a.index) === k }, data(target.id).states[k].name || `State ${k + 1}`))),
             h('span', { class: 'hint' }, 'on'),
             h('select', { onchange: set('target', String, true) }, h('option', { value: '' }, 'this control'), controls.filter(o => o.id !== selected).map(o => h('option', { value: o.id, selected: a.target === o.id }, o.label))),
             remove)
@@ -349,6 +425,16 @@ byId = Object.fromEntries(controls.map(c => [c.id, c]))
 profile = init.profile
 previews = init.previews
 buildDevice()
+renderTabs()
+
+// Shrink the device picture to fit the window
+function fitDevice() {
+    const stage = document.getElementById('stage'), ct = document.getElementById('ct')
+    const tabs = document.getElementById('pages').offsetHeight
+    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 48) / 650, (stage.clientWidth - 32) / 640)
+}
+new ResizeObserver(fitDevice).observe(document.getElementById('stage'))
+new ResizeObserver(fitDevice).observe(document.getElementById('pages'))
 showStatus(init.status)
 await refreshElite()
 window.addEventListener('focus', async () => { await refreshElite(); if (selected) renderInspector() })
@@ -362,10 +448,27 @@ api.on('log', ({ message }) => log(message))
 api.on('preview', ({ id, images }) => {
     previews[id] = images
     updateDevice()
-    if (id === selected) images.forEach((src, i) => { const t = document.querySelector(`#inspector img[data-thumb="${i}"]`); if (t && src) t.src = src })
+    if (id === selected) images.forEach((src, i) => {
+        const t = document.querySelector(`#inspector img[data-thumb="${i}"]`)
+        if (t && src) t.src = src
+        const big = document.querySelector(`#inspector img[data-preview="${i}"]`)
+        if (big && src) big.src = src
+    })
 })
-api.on('current', ({ id, current }) => {
-    profile.controls[id].current = current
+api.on('pages', ({ page, pages, previews: keyPreviews }) => {
+    profile.page = page
+    profile.pages = pages
+    Object.assign(previews, keyPreviews)
+    renderTabs()
+    updateDevice()
+    if (selected) {
+        if (isPaged(selected)) editing = data(selected).current
+        renderInspector()
+    }
+})
+api.on('current', ({ id, current, page }) => {
+    if (isPaged(id) && page !== profile.page) return
+    data(id).current = current
     updateDevice()
     if (id === selected) { editing = current; renderInspector() }
 })
