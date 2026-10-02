@@ -224,7 +224,7 @@ const webServer = new WebServer({
         const entry = registry.find(e => e.id === id), c = devices[id]
         if (!entry || !c) return socket.close()
         if (hello.screen) { entry.screen = hello.screen; saveRegistry() }
-        const orientation = (entry.screen?.w ?? 0) > (entry.screen?.h ?? 0) ? 'landscape' : 'portrait'
+        const orientation = Controller.orientationOf(entry.screen)
         const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {}, buttons: entry.buttons ?? {}, screenRect: entry.screenRect ?? null })
         socket.on('input', m => {
             // Turned, or the browser bars came or went: the editor's picture follows
@@ -232,7 +232,7 @@ const webServer = new WebServer({
                 if ((m.screen?.angle ?? 0) !== (entry.screen?.angle ?? 0)) send('log', { device: id, message: `${entry.name} turned to ${m.screen.angle}°` })
                 entry.screen = m.screen
                 saveRegistry()
-                c.setOrientation(m.screen.w > m.screen.h ? 'landscape' : 'portrait').then(() => { send('web:layout', { device: id }); c.runApps() })
+                c.setOrientation(Controller.orientationOf(m.screen)).then(() => { send('web:layout', { device: id }); c.runApps() })
             }
             // Which cells are buttons, for a screen size (set up on the device)
             if (m.t === 'buttons' && /^\d+x\d+(@\d+)?$/.test(m.size)) {

@@ -116,7 +116,7 @@ export class Controller extends EventEmitter {
         this.profile = await this.loadProfile()
         await this.setGame(this.modules.active, true)
         // A tablet last seen the other way round starts on that orientation's profile
-        if (this.entry.web && this.entry.screen) await this.setOrientation(this.entry.screen.w > this.entry.screen.h ? 'landscape' : 'portrait')
+        if (this.entry.web && this.entry.screen) await this.setOrientation(Controller.orientationOf(this.entry.screen))
         this.startApps()
         // Countdown apps (missions, carrier) redraw every few seconds
         this.liveTimer = setInterval(async () => {
@@ -177,15 +177,23 @@ export class Controller extends EventEmitter {
         await rename(tmp, file)
     }
 
-    // Phones and tablets keep a profile per orientation: the buttons sit in
-    // different places each way round (and dead areas fall differently), so
-    // turning the device switches to that orientation's own pages and keys.
-    // The first time a way round is used, it starts as a copy of the other.
+    // Which of the four ways up a phone or tablet's screen report is:
+    // 'portrait', 'portrait-flipped', 'landscape', 'landscape-flipped'
+    static orientationOf(screen) {
+        if (!screen) return 'portrait'
+        const base = screen.w > screen.h ? 'landscape' : 'portrait'
+        return screen.angle === 180 || screen.angle === 270 ? `${base}-flipped` : base
+    }
+
+    // Phones and tablets keep a profile per way up (all four): the buttons sit
+    // in different places each way (and dead areas fall differently), so
+    // turning the device switches to that way's own pages and keys. The first
+    // time a way is used, it starts as a copy of the one before.
     async setOrientation(orientation) {
         if (!this.entry.web || !this.profile || orientation === this.orientation) return
         this.orientation = orientation
         const base = this.basePath ??= this.profilePath
-        const file = orientation === 'landscape' ? base.replace(/\.json$/, '-landscape.json') : base
+        const file = orientation === 'portrait' ? base : base.replace(/\.json$/, `-${orientation}.json`)
         if (file === this.profilePath) return
         // Finish the old one's save, then load (or start) the new one
         clearTimeout(this.saveTimer)

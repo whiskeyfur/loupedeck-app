@@ -204,14 +204,14 @@ grid starts at 4 columns on a phone (6 or 8 on a tablet) with as many rows as
 fit, and "Grid size…" on the device tab's right-click menu changes it. Keys
 are drawn at the screen's real resolution.
 
-Each way round has its **own profile** (pages, keys, button apps): turning
-the device tells the app, which switches to that orientation's profile (the
-first time, a copy of the other one), since the buttons and dead areas sit
+Each of the **four ways up** (portrait, portrait upside down, landscape,
+landscape the other way) has its **own profile** (pages, keys, button apps):
+turning the device tells the app, which switches to that way's profile (the
+first time, a copy of the one before), since the buttons and dead areas sit
 in different places. The editor shows which one you're editing next to the
-page tabs. Upside down counts too: the page reports which way up it is, and
-turned round 180° a set-up is reused turned round (the same physical cells,
-so dead areas stay avoided) unless you set that way up separately; it shares
-the pages of the same orientation. Without a set-up, the keys are laid out the other way (4×9 in
+page tabs. Button set-ups are per way up too; turned round 180°, a set-up
+not done for that way is reused turned round (same physical cells, so dead
+areas stay avoided). Without a set-up, the keys are laid out the other way (4×9 in
 portrait becomes 9×4 in landscape). **Set up buttons** (at the bottom of its screen,
 or right-click its tab in the app): the screen shows the cell grid; tap the
 cells you want as buttons (they number themselves in order) and Save.

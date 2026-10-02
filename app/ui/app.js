@@ -267,8 +267,9 @@ function renderTabs() {
     bar.innerHTML = ''
     const game = pageGame()
     const gamePages = profile.pages.filter(p => pageModule(p) === game).length
-    const turned = webConf?.screen ? ` · ${webConf.screen.w > webConf.screen.h ? 'landscape' : 'portrait'}` : ''
-    bar.append(h('span', { class: 'game-tag', title: `These are the pages for this game${turned ? ', for the way the device is turned now (each way round has its own pages and keys)' : ''}. Pick the game at the top (Auto follows the running game).` }, moduleName(game) + turned))
+    const s = webConf?.screen, flipped = s && (s.angle === 180 || s.angle === 270)
+    const turned = s ? ` · ${s.w > s.h ? 'landscape' : 'portrait'}${flipped ? ' upside down' : ''}` : ''
+    bar.append(h('span', { class: 'game-tag', title: `These are the pages for this game${turned ? ', for the way up the device is now (each of the four ways up has its own pages and keys)' : ''}. Pick the game at the top (Auto follows the running game).` }, moduleName(game) + turned))
     profile.pages.forEach((pg, i) => {
         if (pageModule(pg) !== game) return
         const parent = profile.pages.find(p => p.id === pg.parent)
