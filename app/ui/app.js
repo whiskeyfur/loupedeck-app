@@ -443,6 +443,7 @@ function renderInspector() {
         box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, `On ${pageName(profile.page)}`),
             h('div', { class: 'inherit-note' },
                 h('p', {}, `Part of the ${bapp.title ?? bapp.type} button app (${bapp.cols} × ${bapp.rows} buttons) on this page. Its keys are run by the app.`),
+                bappResize(bapp),
                 h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => api.removeButtonApp(profile.page, bapp.id) }, `Remove ${bapp.title ?? bapp.type}`))),
             c.display && h('div', { class: 'preview-big' }, h('img', { src: previews[selected]?.[0] ?? '' })))
         return
@@ -591,7 +592,7 @@ async function renderApps(box) {
     const bapps = await api.buttonAppList()
     box.append(h('h2', {}, 'Button apps'), h('div', { class: 'sub' }, 'Apps made of buttons: the keyboard, plus ones for the game of the page showing. Drag one onto the device picture: it takes the block of buttons starting where you drop it, on the page showing. Select one of its keys to remove it.'))
     box.append(h('div', { class: 'row bapps' }, Object.entries(bapps).map(([type, a]) => {
-        const tile = h('div', { class: 'bapp-tile', draggable: 'true', title: a.description }, h('strong', {}, a.title), h('span', { class: 'hint' }, `${a.min[0]} × ${a.min[1]} buttons or more`))
+        const tile = h('div', { class: 'bapp-tile', draggable: 'true', title: a.description }, h('strong', {}, a.title), h('span', { class: 'hint' }, `${a.min[0]} × ${a.min[1]} buttons (bigger after, up to ${a.max[0]} × ${a.max[1]})`))
         tile.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-button-app', type); e.dataTransfer.effectAllowed = 'copy'; draggingApp = { type, ...a } })
         tile.addEventListener('dragend', () => { draggingApp = null; markBlock(null) })
         return tile
@@ -1317,25 +1318,41 @@ async function loadDevice(dev, selectId) {
 // ---------- dropping a button app onto the picture ----------
 
 let draggingApp = null
+
+// Resize a button app in place (same top-left key), if the buttons are there
+function bappResize(bapp) {
+    const cols = h('input', { type: 'number', min: 1, value: bapp.cols, style: 'width:60px' })
+    const rows = h('input', { type: 'number', min: 1, value: bapp.rows, style: 'width:60px' })
+    const apply = async () => {
+        const list = await api.buttonAppList()
+        const def = list[bapp.type] ?? { min: [1, 1], max: [20, 20], title: bapp.title }
+        const want = [Math.min(def.max[0], Math.max(def.min[0], Number(cols.value) | 0)), Math.min(def.max[1], Math.max(def.min[1], Number(rows.value) | 0))]
+        const b = blockAt(bapp.keys[0], { ...def, type: bapp.type }, want, bapp.keys)
+        if (!b) return log(`No room for ${want[0]} × ${want[1]} buttons there`)
+        await api.removeButtonApp(profile.page, bapp.id)
+        const err = await api.addButtonApp(profile.page, bapp.type, b.cols, b.rows, b.keys)
+        if (err) log(err)
+    }
+    return h('div', { class: 'row' }, h('span', {}, 'Size'), cols, h('span', { class: 'hint' }, '×'), rows, h('button', { onclick: apply }, 'Resize'))
+}
 // The block of keys starting at a key: as many columns and rows as fit (up to
 // the app's maximum, at least its minimum), all real buttons not used by
 // another button app. Keys found by where they sit in the picture, so it
 // works for any device, including a tablet set up with its own cells.
-function blockAt(startId, app) {
+// size: [cols, rows] wanted (default: the app's smallest); ignore: keys that
+// may be reused (the app's own, when resizing it)
+function blockAt(startId, app, size = app.min, ignore = []) {
     const L = lay(), keys = controls.filter(c => c.kind === 'key' && L.pos[c.id]).map(c => ({ id: c.id, ...L.pos[c.id] }))
     const base = keys.find(k => k.id === startId)
     if (!base) return null
-    const taken = new Set((profile.pages[profile.page].buttonApps ?? []).flatMap(r => r.keys))
+    const taken = new Set((profile.pages[profile.page].buttonApps ?? []).flatMap(r => r.keys).filter(k => !ignore.includes(k)))
     const right = keys.filter(k => Math.abs(k.y - base.y) < 2 && k.x > base.x + 1).map(k => k.x - base.x)
     const down = keys.filter(k => Math.abs(k.x - base.x) < 2 && k.y > base.y + 1).map(k => k.y - base.y)
     const sx = right.length ? Math.min(...right) : base.w, sy = down.length ? Math.min(...down) : base.h
     const at = (i, j) => keys.find(k => Math.abs(k.x - (base.x + i * sx)) < sx / 3 && Math.abs(k.y - (base.y + j * sy)) < sy / 3)
     const fits = (c, r) => { const ids = []; for (let j = 0; j < r; j++) for (let i = 0; i < c; i++) { const k = at(i, j); if (!k || taken.has(k.id)) return null; ids.push(k.id) } return ids }
-    for (let r = app.max[1]; r >= app.min[1]; r--) for (let c = app.max[0]; c >= app.min[0]; c--) {
-        const ids = fits(c, r)
-        if (ids) return { cols: c, rows: r, keys: ids }
-    }
-    return null
+    const ids = fits(size[0], size[1])
+    return ids ? { cols: size[0], rows: size[1], keys: ids } : null
 }
 function markBlock(ids, ok = true) {
     for (const el of document.querySelectorAll('#ct .ctl.key')) el.classList.toggle(ok ? 'drop-ok' : 'drop-bad', Boolean(ids?.includes(el.dataset.id)))
@@ -1363,7 +1380,7 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
         draggingApp = null
         markBlock(null)
         const b = id && blockAt(id, app)
-        if (!b) return log(`${app.title} needs a block of at least ${app.min[0]} × ${app.min[1]} free buttons starting where you drop it`)
+        if (!b) return log(`${app.title} needs a block of ${app.min[0]} × ${app.min[1]} free buttons starting where you drop it`)
         const err = await api.addButtonApp(profile.page, app.type, b.cols, b.rows, b.keys)
         if (err) log(`${app.title}: ${err}`)
         else log(`${app.title} added: ${b.cols} × ${b.rows} buttons on ${pageName(profile.page)}`)
