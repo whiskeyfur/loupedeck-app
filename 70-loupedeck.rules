@@ -1,3 +1,6 @@
-# Let the logged-in user open Loupedeck serial devices (CT, Live, Live S)
-# without root, and keep ModemManager from probing them as modems.
+# Let the logged-in user open Loupedeck serial devices (CT, Live, Live S) and
+# the Loupedeck-made Razer Stream Controllers without root, and keep
+# ModemManager from probing them as modems.
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2ec2", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d06", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
