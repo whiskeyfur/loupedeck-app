@@ -21,8 +21,11 @@ import { toastFor, FLAG_TOASTS } from './alerts.js'
 import { playBoot } from './boot.js'
 import { ELITE_APPS } from './apps.js'
 import { registerApps } from '../../microapps.js'
+import { registerButtonApps } from '../../button-apps.js'
+import { ELITE_BUTTON_APPS } from './button-apps.js'
 
 registerApps('elite', ELITE_APPS)
+registerButtonApps('elite', ELITE_BUTTON_APPS)
 
 const VALUES = [['fuel', 'Fuel %'], ['fuelTons', 'Fuel (t)'], ['hull', 'Hull %'], ['cargo', 'Cargo %'], ['cargoTons', 'Cargo (t)'], ['jumps', 'Jumps left'], ['credits', 'Credits'], ['missions', 'Active missions'], ['system', 'System'], ['station', 'Station'], ['legal', 'Legal state']]
 const TEXT_VALUES = ['system', 'station', 'legal']
@@ -44,7 +47,7 @@ export class EliteModule extends EventEmitter {
         this.status = new EliteStatus()
         this.game = new GameState(this.status)
         this.market = new MarketData(this.status)
-        this.shared = { market: this.market, game: this.game, settings }
+        this.shared = { market: this.market, game: this.game, settings, status: this.status }
         this.status.on('triggers', t => {
             this.emit('triggers', t)
             if (!t.initial) for (const id of t.ids) if (FLAG_TOASTS[id]) this.emit('toast', FLAG_TOASTS[id])

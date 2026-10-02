@@ -57,6 +57,14 @@ export async function renderState(state, w, h) {
         ctx.globalAlpha = 1
     }
 
+    // A meter filling up from the bottom (button apps, like Elite's power pips)
+    if (state.fillLevel > 0) {
+        ctx.fillStyle = state.fillColor || '#00ff66'
+        ctx.globalAlpha = 0.55
+        ctx.fillRect(0, h * (1 - Math.min(1, state.fillLevel)), w, h * Math.min(1, state.fillLevel))
+        ctx.globalAlpha = 1
+    }
+
     // Indicator bar, e.g. a lit strip showing a toggle is on
     if (state.barPos && state.barPos !== 'none') {
         const size = Number(state.barSize) || Math.round(Math.min(w, h) / 10)

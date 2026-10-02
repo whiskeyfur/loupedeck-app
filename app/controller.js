@@ -12,7 +12,7 @@ import { createApp, renderApp, renderToast, isLive, appList, appModule } from '.
 import { VirtualKeyboard } from './keyboard.js'
 import { coreBoot } from './boot.js'
 import { focusMatches } from './focus.js'
-import { createButtonApp, BUTTON_APPS } from './button-apps.js'
+import { createButtonApp, buttonAppDef } from './button-apps.js'
 
 const RETRY_MS = 3000
 
@@ -80,7 +80,7 @@ export class Controller extends EventEmitter {
         const on = (emitter, ev, fn) => { emitter.on(ev, fn); this.unlisten.push(() => emitter.off(ev, fn)) }
         for (const m of modules.list()) {
             on(m, 'triggers', t => { if (modules.enabled(m.id)) this.runRules(t) })
-            on(m, 'state', () => this.syncBindings())
+            on(m, 'state', () => { this.syncBindings(); this.refreshButtonApps(m.id) })
             on(m, 'apps', () => this.scheduleApps())
             on(m, 'toast', t => { if (m.id === this.game) this.toast(t) })
             on(m, 'contexts', contexts => {
@@ -396,10 +396,30 @@ export class Controller extends EventEmitter {
             const index = record.keys.indexOf(id)
             if (index < 0) continue
             this.buttonApps ??= {}
-            const app = (this.buttonApps[record.id] ??= createButtonApp(record))
+            const def = buttonAppDef(record.type)
+            const app = (this.buttonApps[record.id] ??= createButtonApp(record, this.modules.get(def?.module)?.shared ?? { settings: this.settings }))
             return app ? { record, app, index } : null
         }
         return null
+    }
+
+    // A game's state changed: redraw that game's live button apps on the page
+    // showing (only keys whose look changed)
+    refreshButtonApps(module) {
+        if (!this.profile) return
+        for (const record of this.profile.pages[this.profile.page]?.buttonApps ?? []) {
+            const def = buttonAppDef(record.type)
+            if (!def?.live || def.module !== module) continue
+            for (const k of record.keys) {
+                const ba = this.buttonAppKey(k)
+                const look = JSON.stringify(ba?.app.state(ba.index))
+                this.buttonAppLooks ??= {}
+                if (this.buttonAppLooks[k] === look) continue
+                this.buttonAppLooks[k] = look
+                this.pushToDevice(k)
+                this.preview(k).then(images => this.emit('preview', { id: k, images }))
+            }
+        }
     }
 
     // The app key's look, its text sized to the key
@@ -410,12 +430,12 @@ export class Controller extends EventEmitter {
 
     async addButtonApp(pageIndex, type, cols, rows, keys) {
         const pg = this.profile.pages[pageIndex]
-        const def = BUTTON_APPS[type]
+        const def = buttonAppDef(type)
         if (!pg || !def) return 'unknown app'
         if (keys.length !== cols * rows || keys.some(k => !this.controlIds.has(k) || !isPaged(k))) return 'those aren\'t all buttons'
         if (cols < def.min[0] || rows < def.min[1]) return `${def.title} needs at least ${def.min[0]} × ${def.min[1]} buttons`
         if ((pg.buttonApps ?? []).some(r => r.keys.some(k => keys.includes(k)))) return 'another button app is already there'
-        ;(pg.buttonApps ??= []).push({ id: newPage('').id, type, cols, rows, keys })
+        ;(pg.buttonApps ??= []).push({ id: newPage('').id, type, title: def.title, cols, rows, keys })
         this.saveProfile()
         await this.pagesChanged()
         if (pageIndex === this.profile.page) for (const k of keys) await this.pushToDevice(k)
@@ -949,6 +969,7 @@ export class Controller extends EventEmitter {
             if (trig !== 'press') return
             const r = ba.app.press(ba.index)
             if (r.send) { const err = await this.keyboard.send({ keys: r.send, mode: 'tap', hold: 30 }); if (err) this.log(`Keyboard app: ${err}`) }
+            if (r.action) await this.runSequence(id, [r.action], `${buttonAppDef(ba.record.type)?.title ?? 'Button app'}`)
             if (r.redraw) for (const k of ba.record.keys) this.pushToDevice(k)
             if (r.redraw) this.pagesChanged()
             return

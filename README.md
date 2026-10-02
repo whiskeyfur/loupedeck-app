@@ -145,7 +145,12 @@ For each control you can:
   needs at least 8 × 3 buttons: it types into the app in focus, with letters
   (QWERTY rows when 10 or more wide), then numbers and symbols in layers, and
   Shift, the layer key, Space, Backspace and Enter on the bottom row. Select
-  one of its keys to remove it. Code: `app/button-apps.js`.
+  one of its keys to remove it. Games add their own: **Power distribution**
+  (Elite, 4 columns × 1 to 4 rows) shows the SYS / ENG / WEP pips from
+  Status.json as bars (taller blocks give taller bars); pressing a column
+  diverts power there and RST balances it. The list shows the keyboard plus
+  the apps of the page's game. Code: `app/button-apps.js`, and each game's
+  `modules/<game>/button-apps.js`.
 - **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, or all of them. (The Galleon keyboard's backlight brightness was deliberately left out: it worked, but the device's response times suffered while it was in use. The code is still in `src/galleon-backlight.js`, switched off by `BACKLIGHT_ENABLED` in `app/main.js`.)
 - **Game triggers** (header button): "when this happens in Elite → run
   actions". Triggers cover every Status.json flag turning on/off (52), the

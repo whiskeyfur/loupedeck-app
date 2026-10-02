@@ -2,14 +2,27 @@
 // a screen strip). Dragged onto the device picture in the editor; stored on
 // the page as { id, type, cols, rows, keys: [key ids, row by row] }.
 //
+// Each app class has static title, description, min and max [cols, rows],
+// optional static live (redrawn when its game's state changes); instances
+// get (record, shared) and answer state(i) (the look of slot i, a key state)
+// and press(i) -> { send: key combo, action: a game action, redraw }.
+// Game modules register their own (modules/<game>/button-apps.js); the
+// keyboard here works everywhere.
+//
 // Keyboard: types into whatever has focus, through the virtual keyboard.
 // Letters, then numbers and symbols, spread over as many layers as the block
 // needs; the bottom row has Shift (one letter), the layer key, Space,
 // Backspace and Enter.
 
-export const BUTTON_APPS = {
-    keyboard: { title: 'Keyboard', description: 'Types letters, numbers and symbols into the app in focus', min: [8, 3], max: [14, 6] },
+const REGISTRY = {} // type -> { App, module }
+export function registerButtonApps(module, apps) {
+    for (const [type, App] of Object.entries(apps)) REGISTRY[type] = { App, module }
 }
+// The ones for a game ('core' ones always), as the editor lists them
+export const buttonAppList = (modules = null) => Object.fromEntries(Object.entries(REGISTRY)
+    .filter(([, r]) => r.module === 'core' || !modules || modules.includes(r.module))
+    .map(([type, r]) => [type, { title: r.App.title, description: r.App.description, min: r.App.min, max: r.App.max, module: r.module }]))
+export const buttonAppDef = type => REGISTRY[type] ? { ...REGISTRY[type], ...REGISTRY[type].App } : null
 
 // Character -> key combo for the virtual keyboard (US layout)
 const SHIFTED = { '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0', '_': 'minus', '+': 'equal', '?': 'slash', ':': 'semicolon', '"': 'apostrophe', '<': 'comma', '>': 'dot', '{': 'leftbrace', '}': 'rightbrace', '|': 'backslash', '~': 'grave' }
@@ -28,6 +41,10 @@ const QWERTY = 'qwertyuiopasdfghjklzxcvbnm', ABC = 'abcdefghijklmnopqrstuvwxyz'
 const NUMBERS = '1234567890', SYMBOLS = ".,?!'\"-/:;()@&=+_*#%$<>[]{}|~^`\\"
 
 export class KeyboardApp {
+    static title = 'Keyboard'
+    static description = 'Types letters, numbers and symbols into the app in focus'
+    static min = [8, 3]
+    static max = [14, 6]
     layer = 0
     shift = false
 
@@ -93,6 +110,9 @@ export class KeyboardApp {
     }
 }
 
-export function createButtonApp(record) {
-    return record.type === 'keyboard' ? new KeyboardApp(record) : null
+registerButtonApps('core', { keyboard: KeyboardApp })
+
+export function createButtonApp(record, shared = {}) {
+    const r = REGISTRY[record.type]
+    return r ? new r.App(record, shared) : null
 }

@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('api', {
     duplicatePage: i => call('page:duplicate', i),
     addButtonApp: (page, type, cols, rows, keys) => call('bapp:add', page, type, cols, rows, keys),
     removeButtonApp: (page, appId) => call('bapp:remove', page, appId),
-    buttonAppList: () => ipcRenderer.invoke('bapp:list'),
+    buttonAppList: () => call('bapp:list'),
     lastFocus: () => ipcRenderer.invoke('focus:last'),
     setAutoPages: on => call('autopages', on),
     updateRules: rules => call('rules:update', rules),

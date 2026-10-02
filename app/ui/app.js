@@ -442,8 +442,8 @@ function renderInspector() {
     if (bapp) {
         box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, `On ${pageName(profile.page)}`),
             h('div', { class: 'inherit-note' },
-                h('p', {}, `Part of the ${bapp.type} button app (${bapp.cols} × ${bapp.rows} buttons) on this page. Its keys are run by the app.`),
-                h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => api.removeButtonApp(profile.page, bapp.id) }, `Remove the ${bapp.type}`))),
+                h('p', {}, `Part of the ${bapp.title ?? bapp.type} button app (${bapp.cols} × ${bapp.rows} buttons) on this page. Its keys are run by the app.`),
+                h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => api.removeButtonApp(profile.page, bapp.id) }, `Remove ${bapp.title ?? bapp.type}`))),
             c.display && h('div', { class: 'preview-big' }, h('img', { src: previews[selected]?.[0] ?? '' })))
         return
     }
@@ -589,7 +589,7 @@ async function renderApps(box) {
     const info = await api.appsInfo()
     // Button apps: dragged onto the device picture, where they take a block of keys
     const bapps = await api.buttonAppList()
-    box.append(h('h2', {}, 'Button apps'), h('div', { class: 'sub' }, 'Apps made of buttons. Drag one onto the device picture: it takes the block of buttons starting where you drop it, on the page showing. Right-click or select one of its keys to remove it.'))
+    box.append(h('h2', {}, 'Button apps'), h('div', { class: 'sub' }, 'Apps made of buttons: the keyboard, plus ones for the game of the page showing. Drag one onto the device picture: it takes the block of buttons starting where you drop it, on the page showing. Select one of its keys to remove it.'))
     box.append(h('div', { class: 'row bapps' }, Object.entries(bapps).map(([type, a]) => {
         const tile = h('div', { class: 'bapp-tile', draggable: 'true', title: a.description }, h('strong', {}, a.title), h('span', { class: 'hint' }, `${a.min[0]} × ${a.min[1]} buttons or more`))
         tile.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-button-app', type); e.dataTransfer.effectAllowed = 'copy'; draggingApp = { type, ...a } })
