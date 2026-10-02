@@ -66,7 +66,12 @@ function send(channel, data) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
 
-const deviceList = () => registry.map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting' }))
+// Phones and tablets (web/server.js) are locked out for now: no web server,
+// no pairing, and paired ones are kept in devices.json but not shown. Set
+// WEB_DEVICES to true to bring them back.
+const WEB_DEVICES = false
+const shown = e => WEB_DEVICES || !e.web
+const deviceList = () => registry.filter(shown).map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting' }))
 const broadcastDevices = () => send('devices', deviceList())
 
 async function saveRegistry() {
@@ -286,6 +291,7 @@ const webServer = new WebServer({
     },
 })
 ipcMain.handle('web:pair', async () => {
+    if (!WEB_DEVICES) return { error: 'Phones and tablets are switched off for now' }
     if (!webServer.server?.listening) return { error: `The phone/tablet server isn't running (port ${webServer.port} may be in use)` }
     return webServer.newPairing()
 })
@@ -498,9 +504,9 @@ app.whenReady().then(async () => {
     let running = ''
     modules.on('detected', () => { const now = [...modules.running].join(); if (now !== running) { running = now; send('modules', modulesInfo()) } })
     await loadRegistry()
-    for (const entry of registry) await addController(entry)
+    for (const entry of registry.filter(shown)) await addController(entry)
     setInterval(() => discover(), 3000)
-    await webServer.start().catch(err => send('log', { device: '*', message: `Phone/tablet server not started: ${err.message}` }))
+    if (WEB_DEVICES) await webServer.start().catch(err => send('log', { device: '*', message: `Phone/tablet server not started: ${err.message}` }))
     win = new BrowserWindow({
         width: 1280, height: 860, minWidth: 1000, minHeight: 700,
         title: 'Loupedeck', backgroundColor: '#0d1014', autoHideMenuBar: true,

@@ -1240,7 +1240,7 @@ function renderDeviceTabs() {
             const id = await api.addVirtual(model)
             if (id) loadDevice(id)
         }]),
-        ['Phone or tablet…', () => pairPhone()],
+        webDevicesOn && ['Phone or tablet…', () => pairPhone()],
         ['Virtual button grid…', async () => {
             const size = await askGrid()
             if (!size) return
@@ -1273,6 +1273,8 @@ async function pairPhone() {
     pairedHook = id => { if (!closed) { close(); loadDevice(id) } }
 }
 let pairedHook = null
+// Phones and tablets are switched off for now (WEB_DEVICES in main.js)
+const webDevicesOn = false
 // Devices offering the (set-aside) tilt select option, by id
 const webTilt = {}
 

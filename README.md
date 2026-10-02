@@ -205,6 +205,10 @@ the scripts below.
 
 ## Phones and tablets
 
+**Locked out for now** (`WEB_DEVICES` in `app/main.js` and `webDevicesOn` in
+`app/ui/app.js`): no web server, no pairing, and paired devices are kept in
+`devices.json` but not shown. What follows is how it works when switched on.
+
 "+ Virtual → Phone or tablet…" shows a QR code: scan it with an iPhone,
 iPad or Android device on the same network (or open the address it shows and
 type the code) and the device becomes a grid of buttons, with its own tab,
