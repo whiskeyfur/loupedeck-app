@@ -27,6 +27,7 @@ const KEY_MAP = {
     PageDown: 'pagedown', Home: 'home', End: 'end', Insert: 'insert', Delete: 'delete',
     Numpad_Add: 'kpplus', Numpad_Subtract: 'kpminus', Numpad_Multiply: 'kpasterisk', Numpad_Divide: 'kpslash',
     Numpad_Decimal: 'kpdot', Numpad_Enter: 'kpenter', Numpad_Equals: 'kpequal', Numpad_Comma: 'kpcomma',
+    Yen: 'yen', Kana: 'katakanahiragana', Convert: 'henkan', NoConvert: 'muhenkan', Kanji: 'zenkakuhankaku', AT: 'ro',
     Mute: 'mute', VolumeDown: 'volumedown', VolumeUp: 'volumeup', PlayPause: 'playpause', NextTrack: 'nextsong', PrevTrack: 'previoussong',
 }
 
