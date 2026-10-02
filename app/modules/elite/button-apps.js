@@ -78,6 +78,7 @@ class DisplayApp {
 export class PowerTriangleApp extends DisplayApp {
     static title = 'Power triangle'
     static description = 'Display: SYS / ENG / WEP as a triangle, the shields as a ring around it'
+    static size = [3, 3] // dropped at this size; resize from min to max
     static min = [2, 2]
     static max = [8, 8]
     data() { return { pips: this.s?.Pips ?? null, shields: flag(this.s, 3), ship: flag(this.s, 24) } }
@@ -129,6 +130,7 @@ const SCOOPABLE = /^[KGBFOAM]/
 export class RouteMapApp extends DisplayApp {
     static title = 'Route map'
     static description = 'Display: the jumps ahead, star classes, where you can scoop fuel, jumps left'
+    static size = [6, 2] // dropped at this size; resize from min to max
     static min = [3, 1]
     static max = [14, 6]
     data() { return { system: this.g?.system ?? null, route: (this.g?.route ?? []).map(r => [r.system, r.starClass]) } }
@@ -168,6 +170,7 @@ export class RouteMapApp extends DisplayApp {
 export class FuelApp extends DisplayApp {
     static title = 'Fuel tank'
     static description = 'Display: main tank and reservoir, red when low, shows fuel scooping'
+    static size = [1, 3] // dropped at this size; resize from min to max
     static min = [1, 2]
     static max = [4, 8]
     data() {
@@ -204,6 +207,7 @@ const LAMPS = [
 export class StatusLightsApp extends DisplayApp {
     static title = 'Status lights'
     static description = 'Display: gear, hardpoints, scoop, lights, silent running, FA off, mass lock, FSD, heat, danger…'
+    static size = [4, 3] // dropped at this size; resize from min to max
     static min = [2, 2]
     static max = [8, 8]
     data() { return { on: LAMPS.map(([, bit]) => flag(this.s, bit)), any: Boolean(this.s?.Flags) } }
@@ -232,6 +236,7 @@ export class StatusLightsApp extends DisplayApp {
 export class HullApp extends DisplayApp {
     static title = 'Hull & shields'
     static description = 'Display: hull integrity gauge, shields up or down'
+    static size = [2, 2] // dropped at this size; resize from min to max
     static min = [1, 1]
     static max = [6, 6]
     data() { return { hull: this.g?.hullPercent?.() ?? null, shields: flag(this.s, 3) } }

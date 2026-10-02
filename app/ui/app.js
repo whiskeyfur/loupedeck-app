@@ -597,7 +597,7 @@ async function renderApps(box) {
     const bapps = await api.buttonAppList()
     box.append(h('h2', {}, 'Button apps'), h('div', { class: 'sub' }, 'Apps made of buttons: the keyboard, plus ones for the game of the page showing. Drag one onto the device picture: it takes the block of buttons starting where you drop it, on the page showing. Select one of its keys to remove it.'))
     box.append(h('div', { class: 'row bapps' }, Object.entries(bapps).map(([type, a]) => {
-        const tile = h('div', { class: 'bapp-tile', draggable: 'true', title: a.description }, h('strong', {}, a.title), h('span', { class: 'hint' }, `${a.min[0]} × ${a.min[1]} buttons (bigger after, up to ${a.max[0]} × ${a.max[1]})`))
+        const tile = h('div', { class: 'bapp-tile', draggable: 'true', title: a.description }, h('strong', {}, a.title), h('span', { class: 'hint' }, `${(a.size ?? a.min).join(' × ')} buttons (resize ${a.min.join('×')} to ${a.max.join('×')})`))
         tile.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-button-app', type); e.dataTransfer.effectAllowed = 'copy'; draggingApp = { type, ...a } })
         tile.addEventListener('dragend', () => { draggingApp = null; markBlock(null) })
         return tile
@@ -1447,7 +1447,7 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
         const id = keyUnder(e)
         markBlock(null)
         if (!id) return
-        const b = blockAt(id, draggingApp)
+        const b = blockAt(id, draggingApp, draggingApp.size ?? draggingApp.min) ?? blockAt(id, draggingApp)
         if (b) markBlock(b.keys)
         else markBlock([id], false)
     })
@@ -1458,8 +1458,8 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
         const app = draggingApp, id = keyUnder(e)
         draggingApp = null
         markBlock(null)
-        const b = id && blockAt(id, app)
-        if (!b) return log(`${app.title} needs a block of ${app.min[0]} × ${app.min[1]} free buttons starting where you drop it`)
+        const b = id && (blockAt(id, app, app.size ?? app.min) ?? blockAt(id, app))
+        if (!b) return log(`${app.title} needs a block of ${(app.size ?? app.min).join(' × ')} free buttons (at least ${app.min[0]} × ${app.min[1]}) starting where you drop it`)
         const err = await api.addButtonApp(profile.page, app.type, b.cols, b.rows, b.keys)
         if (err) log(`${app.title}: ${err}`)
         else log(`${app.title} added: ${b.cols} × ${b.rows} buttons on ${pageName(profile.page)}`)

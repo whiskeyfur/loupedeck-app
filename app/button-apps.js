@@ -21,7 +21,7 @@ export function registerButtonApps(module, apps) {
 // The ones for a game ('core' ones always), as the editor lists them
 export const buttonAppList = (modules = null) => Object.fromEntries(Object.entries(REGISTRY)
     .filter(([, r]) => r.module === 'core' || !modules || modules.includes(r.module))
-    .map(([type, r]) => [type, { title: r.App.title, description: r.App.description, min: r.App.min, max: r.App.max, module: r.module }]))
+    .map(([type, r]) => [type, { title: r.App.title, description: r.App.description, min: r.App.min, max: r.App.max, size: r.App.size ?? r.App.min, module: r.module }]))
 export const buttonAppDef = type => REGISTRY[type] ? { ...REGISTRY[type], ...REGISTRY[type].App } : null
 
 // Character -> key combo for the virtual keyboard (US layout)
