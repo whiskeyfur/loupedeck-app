@@ -202,7 +202,7 @@ handle('rules:test', (c, trigger) => c.runRules({ ids: [trigger], initial: false
 handle('control:current', (c, id, index) => c.setCurrent(id, index))
 handle('control:test', (c, id, trigger) => c.trigger(id, trigger))
 handle('brightness', (c, v) => c.setBrightness(v))
-handle('boot:play', async c => { await c.playBoot(); await c.syncAll() })
+handle('boot:play', async (c, mode) => { await c.playBoot(mode); await c.syncAll() })
 handle('boot:set', (c, on) => c.setBootAnimation(on))
 handle('calibrate:start', c => c.startCalibration().then(() => null, err => err.message))
 handle('calibrate:finish', (c, save) => c.finishCalibration(save))

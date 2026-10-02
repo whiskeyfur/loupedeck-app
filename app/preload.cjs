@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld('api', {
     setCurrent: (id, index) => call('control:current', id, index),
     test: (id, trigger) => call('control:test', id, trigger),
     setBrightness: v => call('brightness', v),
-    playBoot: () => call('boot:play'),
+    playBoot: mode => call('boot:play', mode),
     setBootAnimation: on => call('boot:set', on),
     startCalibration: () => call('calibrate:start'),
     finishCalibration: save => call('calibrate:finish', save),
