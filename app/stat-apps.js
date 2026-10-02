@@ -26,18 +26,21 @@ class StatApp {
     read() { return ['', null, '–', ''] }
     state() { return { display: true, sig: JSON.stringify(this.read()) } }
     press() { return {} }
+    // Drawn inside a margin: on Loupedeck-style touch screens the dividers
+    // between keys cover the edges of each key's picture
     draw(ctx, w, h, t) {
         const [label, pct, value, sub] = this.read()
         ctx.fillStyle = t.bg; ctx.fillRect(0, 0, w, h)
-        const cx = w / 2, cy = h * 0.54, r = Math.min(w, h) * 0.38
-        ctx.lineCap = 'round'; ctx.lineWidth = Math.max(3, r * 0.14)
+        const m = Math.min(w, h) * 0.13, iw = w - 2 * m, ih = h - 2 * m
+        const cx = w / 2, cy = m + ih * 0.52, r = Math.min(iw, ih) * 0.33
+        ctx.lineCap = 'round'; ctx.lineWidth = Math.max(3, r * 0.16)
         ctx.strokeStyle = t.dim; ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke()
         if (pct != null) { ctx.strokeStyle = level(pct, t); ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * Math.max(0.01, Math.min(1, pct / 100)))); ctx.stroke() }
         ctx.lineCap = 'butt'
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-        ctx.fillStyle = t.main; fit(ctx, label, HUD, h * 0.15, w * 0.9); ctx.fillText(label, cx, h * 0.11)
-        ctx.fillStyle = t.hot; fit(ctx, value, HUD, r * 0.62, r * 1.5); ctx.fillText(value, cx, cy)
-        if (sub) { ctx.fillStyle = t.accent ?? t.hot; fit(ctx, sub, MONO, h * 0.11, w * 0.92, 'normal'); ctx.fillText(sub, cx, h * 0.9) }
+        ctx.fillStyle = t.main; fit(ctx, label, HUD, ih * 0.15, iw * 0.9); ctx.fillText(label, cx, m + ih * 0.08)
+        ctx.fillStyle = t.hot; fit(ctx, value, HUD, r * 0.66, r * 1.55); ctx.fillText(value, cx, cy)
+        if (sub) { ctx.fillStyle = t.accent ?? t.hot; fit(ctx, sub, MONO, ih * 0.12, iw * 0.98, 'normal'); ctx.fillText(sub, cx, m + ih * 0.93) }
     }
 }
 
