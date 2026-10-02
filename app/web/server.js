@@ -7,7 +7,7 @@ import http from 'node:http'
 import crypto from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer } from 'ws'
 import QRCode from 'qrcode'
@@ -46,7 +46,11 @@ export class WebServer {
     }
 
     async start() {
-        const page = () => readFile(path.join(here, 'page.html'))
+        // The page carries a version (its file's change time) so an open page
+        // that's older than the file can be told to reload
+        const pageFile = path.join(here, 'page.html')
+        const page = async () => (await readFile(pageFile, 'utf8')).replace('__PAGE_VERSION__', await this.pageVersion())
+        this.pageVersion = async () => String(Math.round((await stat(pageFile)).mtimeMs))
         const icons = { 180: icon(180), 512: icon(512) }
         this.server = http.createServer(async (req, res) => {
             const u = new URL(req.url, 'http://x')
@@ -104,6 +108,8 @@ export class WebServer {
             try { msg = JSON.parse(raw) } catch { return }
             if (ready) return socket.emit('input', msg)
             if (msg.t !== 'hello') return
+            // An old copy of the page: have it reload (it then says hello again)
+            if (msg.version && msg.version !== await this.pageVersion()) { reply({ t: 'reload' }); return socket.close() }
             let id = msg.key ? this.findClient(hashKey(msg.key)) : null
             let key = msg.key
             if (!id && msg.pair) {

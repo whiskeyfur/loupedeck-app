@@ -63,6 +63,8 @@
 <div id="cal"></div>
 <div id="tip" class="tipbox"></div>
 <script>
+// Which version of this page this is; the app asks an older open page to reload
+const PAGE_VERSION = '__PAGE_VERSION__'
 const params = new URLSearchParams(location.search)
 const store = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} } }
 let key = params.get('key') || store.get('ldkey')
@@ -316,9 +318,10 @@ addEventListener('gesturestart', e => e.preventDefault())
 
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
-  ws.onopen = () => { retry = 500; ws.send(JSON.stringify({ t: 'hello', key, pair, screen: screenInfo(), name: deviceName() })); pair = null }
+  ws.onopen = () => { retry = 500; ws.send(JSON.stringify({ t: 'hello', key, pair, screen: screenInfo(), name: deviceName(), version: PAGE_VERSION })); pair = null }
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data)
+    if (m.t === 'reload') { location.reload(); return }
     if (m.t === 'paired') remember(m.key)
     else if (m.t === 'denied') { ws.onclose = null; askCode(m.why) }
     else if (m.t === 'layout') { show(''); layout = m; lastRect = ''; build() }
