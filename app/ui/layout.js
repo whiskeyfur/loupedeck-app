@@ -106,10 +106,20 @@ export function layoutFor(model, calibration) {
 // for the screen size it's at now, buttons on the cells chosen, the biggest
 // block of the rest as screen space (where an app shows), filler elsewhere.
 // Without a set-up for that size, the plain grid.
+// The set-up for the screen's size and angle (see confNow in web/page.html)
+function webConf(web) {
+    if (!web?.screen) return null
+    const b = web.buttons ?? {}, size = `${Math.round(web.screen.w)}x${Math.round(web.screen.h)}`, a = web.screen.angle ?? 0
+    const flip = c => c && { ...c, cells: c.cells.map(i => c.cols * c.rows - 1 - i) }
+    if (b[`${size}@${a}`]) return b[`${size}@${a}`]
+    if (b[`${size}@${(a + 180) % 360}`]) return flip(b[`${size}@${(a + 180) % 360}`])
+    const old = b[size], oldAngle = web.screen.w > web.screen.h ? 90 : 0
+    return old ? (a === oldAngle ? old : a === (oldAngle + 180) % 360 ? flip(old) : null) : null
+}
+
 export function webLayout(model, web) {
     const m = modelInfo(model)
-    const size = web?.screen ? `${Math.round(web.screen.w)}x${Math.round(web.screen.h)}` : null
-    const conf = web?.buttons?.[size]
+    const conf = webConf(web)
     if (!conf) {
         // The plain grid, turned the way the device is
         const landscape = web?.screen && web.screen.w > web.screen.h

@@ -78,8 +78,14 @@ function remember(k) {
   history.replaceState(null, '', `/?key=${encodeURIComponent(k)}`)
   document.getElementById('manifest').href = `/manifest.webmanifest?start=${encodeURIComponent(`/?key=${k}`)}`
 }
+// Which way up the device is: 0, 90, 180 or 270 degrees from its natural way
+// (upside down is 180, so dead areas end up on the other side)
+function angle() {
+  const a = screen.orientation?.angle ?? window.orientation ?? 0
+  return ((Math.round(a / 90) * 90) % 360 + 360) % 360
+}
 function screenInfo() {
-  return { w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, standalone }
+  return { w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, standalone, angle: angle() }
 }
 function deviceName() {
   const ua = navigator.userAgent
@@ -112,7 +118,19 @@ function safeBox() {
   if (m?.classList.contains('show')) box.h = Math.max(50, m.getBoundingClientRect().top - box.y - 6)
   return box
 }
-const sizeKey = () => `${innerWidth}x${innerHeight}`
+const sizeKey = () => `${innerWidth}x${innerHeight}@${angle()}`
+// The button set-up for the way the device is now. Upside down from a set-up
+// is that set-up turned round (the same physical cells), so it only needs
+// doing once per orientation; set-ups from before angles count as the
+// natural way up.
+function confNow() {
+  const b = layout?.buttons ?? {}, size = `${innerWidth}x${innerHeight}`, a = angle()
+  const flip = c => c && { ...c, cells: c.cells.map(i => c.cols * c.rows - 1 - i) }
+  if (b[`${size}@${a}`]) return b[`${size}@${a}`]
+  if (b[`${size}@${(a + 180) % 360}`]) return flip(b[`${size}@${(a + 180) % 360}`])
+  const old = b[size], oldAngle = innerWidth > innerHeight ? 90 : 0
+  return old ? (a === oldAngle ? old : a === (oldAngle + 180) % 360 ? flip(old) : null) : null
+}
 function deadRects() {
   const d = layout?.dead?.[sizeKey()]
   if (!d) return []
@@ -199,7 +217,7 @@ function build() {
 // areas found by the old calibration).
 function fit() {
   if (!layout) return
-  const conf = layout.buttons?.[sizeKey()]
+  const conf = confNow()
   const fill = document.getElementById('fill'), app = document.getElementById('appimg')
   let placed, rect = null
   fill.replaceChildren()
@@ -245,7 +263,7 @@ function calStart() {
   if (!layout) return
   const el = document.getElementById('cal')
   const g = cellGrid()
-  const conf = layout.buttons?.[sizeKey()]
+  const conf = confNow()
   cal = { c: g.c, r: g.r, on: new Set(conf ? conf.cells : []) }
   const draw = () => [...el.querySelectorAll('.cell')].forEach((d, i) => { d.classList.toggle('ok', cal.on.has(i)); d.textContent = cal.on.has(i) ? String([...cal.on].sort((a, b) => a - b).indexOf(i) + 1) : '' })
   el.replaceChildren(...g.cells.map((sl, i) => {
@@ -320,6 +338,10 @@ function connect() {
   }
 }
 
+// Turning it upside down keeps the same size, so listen for the turn itself
+const turned = () => { lastRect = ''; fit(); if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'screen', screen: screenInfo() })) }
+screen.orientation?.addEventListener('change', () => setTimeout(turned, 200))
+addEventListener('orientationchange', () => setTimeout(turned, 200))
 addEventListener('resize', () => { if (cal) calStart(); fit(); if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'screen', screen: screenInfo() })) })
 
 // The menu: full screen (iPad Safari and Android allow it from a tap;

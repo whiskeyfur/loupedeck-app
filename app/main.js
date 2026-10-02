@@ -234,7 +234,7 @@ const webServer = new WebServer({
                 c.setOrientation(m.screen.w > m.screen.h ? 'landscape' : 'portrait').then(() => send('web:layout', { device: id }))
             }
             // Which cells are buttons, for a screen size (set up on the device)
-            if (m.t === 'buttons' && /^\d+x\d+$/.test(m.size)) {
+            if (m.t === 'buttons' && /^\d+x\d+(@\d+)?$/.test(m.size)) {
                 entry.buttons = { ...entry.buttons }
                 if (m.clear) delete entry.buttons[m.size]
                 else entry.buttons[m.size] = { cols: m.cols | 0, rows: m.rows | 0, cells: (m.cells ?? []).filter(Number.isInteger).slice(0, 2000) }

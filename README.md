@@ -208,7 +208,10 @@ Each way round has its **own profile** (pages, keys, button apps): turning
 the device tells the app, which switches to that orientation's profile (the
 first time, a copy of the other one), since the buttons and dead areas sit
 in different places. The editor shows which one you're editing next to the
-page tabs. Without a set-up, the keys are laid out the other way (4×9 in
+page tabs. Upside down counts too: the page reports which way up it is, and
+turned round 180° a set-up is reused turned round (the same physical cells,
+so dead areas stay avoided) unless you set that way up separately; it shares
+the pages of the same orientation. Without a set-up, the keys are laid out the other way (4×9 in
 portrait becomes 9×4 in landscape). **Set up buttons** (at the bottom of its screen,
 or right-click its tab in the app): the screen shows the cell grid; tap the
 cells you want as buttons (they number themselves in order) and Save.
