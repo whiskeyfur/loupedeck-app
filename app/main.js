@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { VirtualKeyboard } from './keyboard.js'
@@ -175,6 +175,35 @@ ipcMain.handle('device:openWindow', async (_e, id) => {
     if (vdevs[id]) return vdevs[id].win.focus()
     await devices[id]?.connectVirtual()
 })
+// Duplicate any unit into a new virtual one of the same model, with a copy
+// of its profile
+ipcMain.handle('device:duplicate', async (_e, id) => {
+    const src = registry.find(e => e.id === id), c = devices[id]
+    if (!src || !c?.profile) return null
+    const newId = `v${src.model.replace(/\W/g, '')}-${Date.now().toString(36)}`
+    const entry = { id: newId, model: src.model, name: `${src.name} (virtual copy)`, serial: null, virtual: true, profile: `profile-${newId}.json` }
+    await writeFile(path.join(userData, entry.profile), JSON.stringify({ ...structuredClone(c.profile), model: src.model }, null, 2))
+    registry.push(entry)
+    await saveRegistry()
+    await addController(entry)
+    broadcastDevices()
+    return newId
+})
+// Delete a virtual unit: like forgetting it, and its profile file is set
+// aside as profile-….json.deleted-<time> (not erased)
+ipcMain.handle('device:delete', async (_e, id) => {
+    const entry = registry.find(e => e.id === id)
+    if (!entry?.virtual || registry.length < 2) return false
+    vdevs[id]?.win.close()
+    await devices[id]?.stop()
+    delete devices[id]
+    registry = registry.filter(e => e !== entry)
+    await saveRegistry()
+    const file = path.join(userData, entry.profile)
+    await rename(file, `${file}.deleted-${new Date().toISOString().replace(/[:.]/g, '-')}`).catch(() => {})
+    broadcastDevices()
+    return true
+})
 // Forget a unit: it disappears from the app (its profile file is kept). A
 // plugged-in real unit would just be re-added, so those can't be forgotten.
 ipcMain.handle('device:forget', async (_e, id) => {
@@ -258,6 +287,7 @@ handle('control:current', (c, id, index) => c.setCurrent(id, index))
 handle('control:test', (c, id, trigger) => c.trigger(id, trigger))
 handle('brightness', (c, v) => c.setBrightness(v))
 handle('boot:play', async (c, mode) => { await c.playBoot(mode); await c.syncAll() })
+ipcMain.handle('device:boot', async (_e, id) => { const c = devices[id]; if (!c?.device) return false; await c.playBoot(); await c.syncAll(); return true })
 handle('boot:set', (c, on) => c.setBootAnimation(on))
 handle('calibrate:start', c => c.startCalibration().then(() => null, err => err.message))
 handle('calibrate:finish', (c, save) => c.finishCalibration(save))

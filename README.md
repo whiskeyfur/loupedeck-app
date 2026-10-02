@@ -5,7 +5,10 @@ Stream Controller (USB `1532:0d06`, a rebadged Loupedeck Live) from Linux.
 Any number of each can be plugged in at once: units are told apart by serial
 number, listed in `devices.json`, and get their own tab and profile file.
 New units are added automatically as "Loupedeck CT #2" and so on; double-click
-a tab to rename it, right-click it to forget a unit that's unplugged.
+a tab to rename it. Right-click a device tab for Rename, Play boot animation,
+Duplicate into a virtual device (same model, copy of its profile), Show/Open
+window and Delete (virtual devices; the profile is set aside as
+`.deleted-<time>`, not erased), or Forget (an unplugged real unit).
 
 Supported models: Loupedeck CT, Loupedeck Live, Loupedeck Live S, Razer Stream
 Controller, Razer Stream Controller X, the older Loupedeck+, every Elgato Stream

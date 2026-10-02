@@ -1156,16 +1156,26 @@ function renderDeviceTabs() {
         tab.addEventListener('dblclick', () => renameDeviceTab(tab, d))
         tab.addEventListener('contextmenu', e => {
             e.preventDefault()
-            popup(tab, [
+            const away = () => { if (d.id === currentDevice) loadDevice(deviceList.find(x => x.id !== d.id).id) }
+            // Defer past the right-click so no native menu or grab is still active
+            setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
                 ['Rename', () => renameDeviceTab(tab, d)],
+                connected && ['Play boot animation', () => api.bootDevice(d.id)],
+                ['Duplicate into a virtual device', async () => { const id = await api.duplicateDevice(d.id); if (id) loadDevice(id) }],
                 d.virtual && [connected ? 'Show window' : 'Open window', () => api.openWindow(d.id)],
-                (d.virtual || !connected) && deviceList.length > 1 && ['Forget this device', async () => {
-                    if (await ask(`Forget "${d.name}"? It disappears from the app; its profile file is kept.`, 'Forget')) {
-                        await api.forgetDevice(d.id)
-                        if (d.id === currentDevice) loadDevice(deviceList.find(x => x.id !== d.id).id)
+                d.virtual && deviceList.length > 1 && ['Delete', async () => {
+                    if (await ask(`Delete "${d.name}"? Its window closes and it leaves the app. Its profile is set aside (renamed .deleted), not erased.`, 'Delete')) {
+                        await api.deleteDevice(d.id)
+                        away()
                     }
                 }],
-            ])
+                !d.virtual && !connected && deviceList.length > 1 && ['Forget this device', async () => {
+                    if (await ask(`Forget "${d.name}"? It disappears from the app until it's plugged in again; its profile file is kept.`, 'Forget')) {
+                        await api.forgetDevice(d.id)
+                        away()
+                    }
+                }],
+            ]), 0)
         })
         return tab
     })
