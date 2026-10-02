@@ -551,7 +551,7 @@ function filterRow(rule) {
     const fields = JOURNAL_FIELDS[rule.trigger.slice(8)] ?? []
     const f = rule.filter
     const known = fields.find(x => x.f === f.field)
-    const custom = f.field && !known
+    const custom = Boolean(f.field) && !known
     const fieldSel = h('select', { onchange: e => { f.field = e.target.value === '__custom' ? (f.field || ' ') : e.target.value; f.value = ''; save(true) } },
         h('option', { value: '', selected: !f.field }, 'any (no condition)'),
         fields.map(x => h('option', { value: x.f, selected: x.f === f.field, title: x.d }, x.f)),
