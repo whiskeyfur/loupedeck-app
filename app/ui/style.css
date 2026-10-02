@@ -64,3 +64,8 @@ button.recording { border-color: var(--danger); color: var(--danger); }
 .action:first-of-type { border-top: none; }
 .action .x { margin-left: auto; }
 .empty { color: var(--muted); font-size: 12px; padding: 4px 0; }
+/* Screen tiles sit edge to edge, so draw their highlights inside the tile */
+.key, .strip { position: absolute; }
+.key.selected, .strip.selected { outline-offset: -2px; z-index: 2; }
+.key.hit, .key.held, .strip.hit, .strip.held { box-shadow: inset 0 0 0 3px var(--accent2); z-index: 1; }
+.key.held { transform: none; }
