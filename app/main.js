@@ -232,7 +232,7 @@ const webServer = new WebServer({
                 if ((m.screen?.angle ?? 0) !== (entry.screen?.angle ?? 0)) send('log', { device: id, message: `${entry.name} turned to ${m.screen.angle}°` })
                 entry.screen = m.screen
                 saveRegistry()
-                c.setOrientation(m.screen.w > m.screen.h ? 'landscape' : 'portrait').then(() => send('web:layout', { device: id }))
+                c.setOrientation(m.screen.w > m.screen.h ? 'landscape' : 'portrait').then(() => { send('web:layout', { device: id }); c.runApps() })
             }
             // Which cells are buttons, for a screen size (set up on the device)
             if (m.t === 'buttons' && /^\d+x\d+(@\d+)?$/.test(m.size)) {

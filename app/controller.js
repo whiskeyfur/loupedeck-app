@@ -799,7 +799,8 @@ export class Controller extends EventEmitter {
             const id = this.gameApps()[s.id]
             const module = appModule(id)
             if (!id || (module !== 'core' && !this.modules.enabled(module))) continue
-            this.apps[s.id] = createApp(id, this.modules.get(module)?.shared ?? { settings: this.settings })
+            // Core apps get this device's details (the orientation app)
+            this.apps[s.id] = createApp(id, this.modules.get(module)?.shared ?? { settings: this.settings, device: () => ({ name: this.name, web: Boolean(this.entry.web), screen: this.entry.screen ?? null, orientation: this.orientation ?? null }) })
         }
     }
 
