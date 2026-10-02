@@ -194,9 +194,10 @@ are drawn at the screen's real resolution.
 
 Rotating the device lays the same keys out the other way (4×9 in portrait
 becomes 9×4 in landscape). **Dead areas**: if part of the touch screen
-doesn't work, tap an empty part of its screen (or touch it with three
-fingers) for its menu → "Calibrate dead areas" (or right-click its tab in
-the app → "Calibrate dead areas…"): the
+doesn't work, tap "Calibrate dead areas" at the bottom of its screen (the
+buttons stay there, with Full screen where the browser allows it; the keys
+are laid out above them), or right-click its tab in the app → "Calibrate
+dead areas…": the
 screen fills with red cells, you rub a finger over all of it, and whatever
 stays red is avoided (keys move around it, as big as still fits). Dead areas
 are kept per orientation and screen size, so calibrate each way round, the

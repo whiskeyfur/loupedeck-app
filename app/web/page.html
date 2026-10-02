@@ -43,8 +43,8 @@
 <body>
 <div id="deck"><div id="grid"></div></div>
 <div id="dim"></div>
-<!-- Tap empty space (or three fingers anywhere) for this menu -->
-<div id="menu" class="bar"><button id="fs">Full screen</button><button id="calbtn">Calibrate dead areas</button><button id="menux">✕</button></div>
+<!-- Always there (the keys fit above it), except while calibrating -->
+<div id="menu" class="bar"><button id="fs">Full screen</button><button id="calbtn">Calibrate dead areas</button></div>
 <!-- During calibration, at top and bottom in case one of them sits on a dead area -->
 <div class="bar calbar top"><button data-cal="save">Save</button><button data-cal="clear">Clear saved</button><button data-cal="cancel">Cancel</button></div>
 <div class="bar calbar bottom"><button data-cal="save">Save</button><button data-cal="clear">Clear saved</button><button data-cal="cancel">Cancel</button></div>
@@ -96,6 +96,9 @@ function safeBox() {
   box.w = innerWidth - box.x - parseFloat(cs.paddingRight)
   box.h = innerHeight - box.y - parseFloat(cs.paddingBottom)
   probe.style.padding = '0'
+  // Keep the keys clear of the menu at the bottom
+  const m = document.getElementById('menu')
+  if (m?.classList.contains('show')) box.h = Math.max(50, m.getBoundingClientRect().top - box.y - 6)
   return box
 }
 const sizeKey = () => `${innerWidth}x${innerHeight}`
@@ -235,7 +238,7 @@ function connect() {
     else if (m.t === 'denied') { ws.onclose = null; askCode(m.why) }
     else if (m.t === 'layout') { show(''); layout = m; build() }
     else if (m.t === 'dead') { if (layout) { layout.dead = m.dead; fit() } }
-    else if (m.t === 'calibrate') { if (m.cmd === 'start') calStart(); else calEnd(m.cmd === 'done') }
+    else if (m.t === 'calibrate') { if (m.cmd === 'start') calStart(); else calEnd(m.cmd === 'done'); showMenu() }
     else if (m.t === 'key') { const img = grid.children[m.i]?.firstChild; if (img) img.src = m.img }
     else if (m.t === 'brightness') document.getElementById('dim').style.opacity = String(Math.max(0, Math.min(0.92, 1 - m.v)))
     else if (m.t === 'vibrate') navigator.vibrate?.(30)
@@ -251,35 +254,26 @@ addEventListener('resize', () => { if (cal) calStart(); fit(); if (ws?.readyStat
 
 // The menu: full screen (iPad Safari and Android allow it from a tap;
 // iPhone doesn't, use Share → Add to Home Screen there) and calibration.
-// Shown for a while at start; tap empty space or use three fingers to bring
-// it back.
+// It stays on screen; the keys are laid out above it.
 const menu = document.getElementById('menu'), fs = document.getElementById('fs')
 const isFull = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement)
 const canFull = !standalone && (document.fullscreenEnabled || document.webkitFullscreenEnabled)
-let menuTimer
 function showMenu() {
-  if (cal) return
   fs.style.display = canFull && !isFull() ? '' : 'none'
-  menu.classList.add('show')
-  clearTimeout(menuTimer)
-  menuTimer = setTimeout(() => menu.classList.remove('show'), 8000)
+  menu.classList.toggle('show', !cal)
+  fit()
 }
-fs.onclick = () => { (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement); menu.classList.remove('show') }
-document.getElementById('menux').onclick = () => menu.classList.remove('show')
-document.getElementById('calbtn').onclick = () => { menu.classList.remove('show'); calStart() }
+fs.onclick = () => (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement)
+document.addEventListener('fullscreenchange', showMenu)
+document.addEventListener('webkitfullscreenchange', showMenu)
+document.getElementById('calbtn').onclick = () => { calStart(); showMenu() }
 for (const b of document.querySelectorAll('[data-cal]')) b.onclick = () => {
   const what = b.dataset.cal
   if (what === 'clear' && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'dead-clear' }))
   calEnd(what === 'save')
+  showMenu()
 }
-const fingers = new Set()
-addEventListener('pointerdown', e => {
-  fingers.add(e.pointerId)
-  if (fingers.size >= 3) showMenu()
-  else if (!e.target.closest('.key, .bar')) showMenu()
-})
-for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => fingers.delete(e.pointerId))
-setTimeout(showMenu, 600)
+showMenu()
 
 // Keep the screen on while the page shows
 async function wake() { try { await navigator.wakeLock?.request('screen') } catch {} }
