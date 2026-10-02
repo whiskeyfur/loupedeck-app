@@ -147,7 +147,7 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 .sym-search { padding: 2px 8px; font-size: 12px; }
 .sym-dialog { width: min(640px, 92vw); }
 .sym-dialog input[type=text] { width: 100%; box-sizing: border-box; }
-.sym-results { display: flex; flex-wrap: wrap; gap: 3px; max-height: 50vh; overflow-y: auto; margin: 6px 0; }
+.sym-results { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; height: 50vh; overflow-y: auto; margin: 6px 0; }
 .sym-results .sym { font-size: 18px; min-width: 34px; }
 .row.symbols { align-items: flex-start; }
 .row.symbols > label { align-self: stretch; display: flex; }
