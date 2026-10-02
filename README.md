@@ -69,11 +69,16 @@ For each control you can:
   turn the first dial to move the left line and the second dial for the right
   one until they continue the key lines, then press a dial or any key to save.
   The editor picture then sizes and places the screen to match.
-- **Boot animation** (header: "Boot animation", "▶ Boot"): when a device
-  connects, its screen powers on like a CRT, types a ship-systems boot log
-  ("POWER PLANT .... ONLINE"), an Elite-style emblem glitches in with your ship's
-  name, and the keys decrypt one by one from scrolling ciphertext to their real
-  images, ending with "WELCOME, CMDR <name>" from the game's journal. Adapted from
+- **Boot animation** (header: "Boot animation", "▶ Boot"): plays when a device
+  connects and whenever you board your ship, deploy the SRV, launch a fighter or
+  step out on foot, with a log for that vehicle (ship systems, SRV drive train,
+  suit seals…) and names from the journal (ship and ident, SRV type, suit).
+  On a deck with its own screen (the Galleon) the screen powers on like a CRT,
+  types the boot log, an Elite-style emblem glitches in and "WELCOME, CMDR …"
+  types out while the keys decrypt from ciphertext. On the Loupedeck/Razer touch
+  screens, whose dividers would cut through a full-screen picture, each key
+  boots as its own tile and reports in, the side strips fill like power bars and
+  then read "WELCOME / CMDR …", and the CT's dial shows the emblem. Adapted from
   galleon-deck's boot animation, in Elite HUD orange. Any press or turn skips it.
 - **Elite state** (per control): bind a key, knob, dial or round button to a
   game state, e.g. Gear. Its states become the game's (Up / Down), the label

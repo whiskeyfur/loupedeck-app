@@ -17,20 +17,57 @@ const FPS = 20
 const CIPHER = '0123456789ABCDEF#$%&*+=/<>?!'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-// The commander and ship from the newest journal that mentions them
+// What the journals say about the player: commander, ship (type, name,
+// ident), and the last SRV and suit used. Newest journals first.
 async function pilot() {
     const dir = path.join(os.homedir(), '.steam/debian-installation/steamapps/compatdata/359320/pfx/drive_c/users/steamuser/Saved Games/Frontier Developments/Elite Dangerous')
+    const out = {}
     try {
         const logs = (await readdir(dir)).filter(f => /^Journal\..*\.log$/.test(f)).sort().reverse()
         for (const f of logs.slice(0, 10)) {
-            const load = (await readFile(path.join(dir, f), 'utf8')).split('\n').reverse().find(l => l.includes('"event":"LoadGame"'))
-            if (load) {
-                const e = JSON.parse(load)
-                return { cmdr: e.Commander, ship: e.ShipName || e.Ship_Localised || e.Ship }
+            for (const line of (await readFile(path.join(dir, f), 'utf8')).split('\n').reverse()) {
+                if (!line.includes('"event"')) continue
+                let e
+                try { e = JSON.parse(line) } catch { continue }
+                if (e.event === 'LoadGame' && !out.cmdr) {
+                    out.cmdr = e.Commander
+                    out.ship ??= (e.ShipName?.trim() || e.Ship_Localised || e.Ship)
+                }
+                if (e.event === 'Loadout' && !out.ship) out.ship = e.ShipName?.trim() || undefined
+                if (e.event === 'Loadout' && !out.ident) out.ident = e.ShipIdent?.trim() || undefined
+                if (e.event === 'LaunchSRV' && !out.srv) out.srv = e.SRVType_Localised || e.SRVType
+                if (e.event === 'SuitLoadout' && !out.suit) out.suit = e.SuitName_Localised || e.SuitName
             }
+            if (out.cmdr) break
         }
     } catch {}
-    return {}
+    return out
+}
+
+// The boot log and emblem for what the player just got into
+function bootScript(vehicle, p, deckName) {
+    const deck = ['DECK ' + deckName.toUpperCase(), 'LINKED']
+    if (vehicle === 'srv') return {
+        title: 'SRV LINK ESTABLISHED', emblem: 'SRV', sub: (p.srv ?? 'SCARAB').toUpperCase(),
+        lines: [['DRIVE TRAIN', 'ONLINE'], ['WHEEL ASSEMBLY', 'NOMINAL'], ['TURRET', 'READY'], ['LIFE SUPPORT', 'NOMINAL'], ['SENSORS', 'ACTIVE'], deck],
+        extra: [['FUEL CELLS', 'CHARGED'], ['HEADLIGHTS', 'READY'], ['WAVE SCANNER', 'ONLINE'], ['HULL', 'INTACT'], ['COMMS', 'OPEN'], ['NAV', 'LOCKED']],
+    }
+    if (vehicle === 'foot') return {
+        title: 'SUIT LINK ESTABLISHED', emblem: 'SUIT', sub: (p.suit ?? 'FLIGHT SUIT').toUpperCase(),
+        lines: [['SUIT SEALS', 'ENGAGED'], ['OXYGEN', 'NOMINAL'], ['SHIELD', 'CHARGED'], ['BATTERY', '100%'], ['HELMET HUD', 'ONLINE'], deck],
+        extra: [['PROFILE ANALYSER', 'READY'], ['ENERGYLINK', 'READY'], ['COMMS', 'OPEN'], ['NIGHT VISION', 'STANDBY'], ['TORCH', 'READY'], ['NAV', 'LOCKED']],
+    }
+    if (vehicle === 'fighter') return {
+        title: 'FIGHTER LINK ESTABLISHED', emblem: 'SLF', sub: 'SHIP-LAUNCHED FIGHTER',
+        lines: [['TELEPRESENCE', 'STABLE'], ['THRUSTERS', 'ONLINE'], ['WEAPONS', 'ARMED'], ['SENSORS', 'ACTIVE'], deck],
+        extra: [['SHIELDS', 'ONLINE'], ['MOTHERSHIP LINK', 'OK'], ['COMMS', 'OPEN'], ['ORDERS', 'READY'], ['FUEL', 'NOMINAL'], ['NAV', 'LOCKED'], ['HULL', 'INTACT']],
+    }
+    const ship = p.ship ? p.ship.toUpperCase() : null
+    return {
+        title: 'COCKPIT LINK ESTABLISHED', emblem: 'ELITE', sub: ship ? `${ship}${p.ident ? '  ' + p.ident.toUpperCase() : ''}` : 'DANGEROUS',
+        lines: [['POWER PLANT', 'ONLINE'], ['LIFE SUPPORT', 'NOMINAL'], ['SENSORS', 'ACTIVE'], [ship ? `VESSEL ${ship}` : 'VESSEL', ship ? 'READY' : 'STANDBY'], deck],
+        extra: [['THRUSTERS', 'NOMINAL'], ['FRAME SHIFT DRIVE', 'READY'], ['SHIELDS', 'ONLINE'], ['POWER DIST.', 'BALANCED'], ['COMMS', 'OPEN'], ['NAV', 'LOCKED'], ['CARGO', 'SECURED']],
+    }
 }
 
 function scanlines(ctx, w, h) {
@@ -59,6 +96,12 @@ function glitch(src, amount) {
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
     return out
+}
+
+function copy(src) {
+    const c = createCanvas(src.width, src.height)
+    c.getContext('2d').drawImage(src, 0, 0)
+    return c
 }
 
 // The lock-in flash: the real key, washed with hot orange light
@@ -154,7 +197,7 @@ class KeyDecrypt {
         const grid = 6, cell = size / grid
         this.reveal[index] ??= [...Array(grid * grid).keys()].sort(() => Math.random() - 0.5)
         const n = Math.floor(grid * grid * frac), fresh = Math.max(1, Math.round(grid * grid / this.length))
-        const c = this.cipher(size)
+        const c = this.base ? copy(this.base(index)) : this.cipher(size)
         const ctx = c.getContext('2d')
         this.reveal[index].slice(0, n).forEach((cellIndex, i) => {
             const x = (cellIndex % grid) * cell, y = Math.floor(cellIndex / grid) * cell
@@ -170,7 +213,8 @@ class KeyDecrypt {
         for (const k of this.keys) {
             if (this.done.has(k.index)) continue
             const startAt = this.start === null ? Infinity : this.start + this.order.indexOf(k.index) * this.gap
-            if (f < startAt) { if (f % 2 === 0) out[k.index] = this.cipher(k.size); continue }
+            // Waiting keys scroll ciphertext, unless they start from a tile (Loupedecks)
+            if (f < startAt) { if (f % 2 === 0 && !this.base) out[k.index] = this.cipher(k.size); continue }
             const t = f - startAt
             if (t < this.length) out[k.index] = this.resolving(k, (t + 1) / this.length)
             else if (t === this.length) out[k.index] = flash(this.real(k.index))
@@ -195,7 +239,7 @@ export function* panelFrames(w, h, keys, info) {
         yield [c, keys.frame(kf++)]
     }
     // 2. Systems coming online, typed out
-    const title = 'COCKPIT LINK ESTABLISHED'
+    const title = info.title
     const longest = Math.max(...info.lines.map(([label]) => label.length))
     const rows = info.lines.map(([label, status]) => [`> ${label} `.padEnd(longest + 6, '.') + ' ', status])
     const total = title.length + rows.reduce((n, [a, b]) => n + a.length + b.length, 0)
@@ -236,7 +280,7 @@ export function* panelFrames(w, h, keys, info) {
         yield [c, keys.frame(kf++)]
     }
     // 3. The emblem glitches in; keys start decrypting
-    const logo = emblem(w, h, 'ELITE', info.ship ? info.ship.toUpperCase() : 'DANGEROUS')
+    const logo = emblem(w, h, info.emblem, info.sub)
     keys.start = kf
     let last
     for (let f = 0; f < 30; f++) {
@@ -262,54 +306,173 @@ export function* panelFrames(w, h, keys, info) {
     }
 }
 
-// Play on a controller's device. Resolves when done or skipped
-// (controller.bootSkip set by any input).
-export async function playBoot(controller) {
+// A system tile for one key: an orange HUD frame, the system's name and,
+// once it reports in, its status in blue
+function tile(size, label, status, cursor) {
+    const c = createCanvas(size, size), ctx = c.getContext('2d')
+    ctx.fillStyle = BG
+    ctx.fillRect(0, 0, size, size)
+    ctx.strokeStyle = ORANGE
+    ctx.lineWidth = Math.max(1.5, size / 45)
+    const m = size * 0.06, cut = size * 0.14
+    ctx.beginPath()
+    ctx.moveTo(m + cut, m); ctx.lineTo(size - m, m); ctx.lineTo(size - m, size - m - cut); ctx.lineTo(size - m - cut, size - m); ctx.lineTo(m, size - m); ctx.lineTo(m, m + cut); ctx.closePath()
+    ctx.stroke()
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const words = label.split(' ')
+    const lines = words.length > 1 && label.length > 9 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [label]
+    ctx.fillStyle = HOT
+    lines.forEach((l, i) => { fitFont(ctx, l, HUD, size * 0.17, size * 0.8); ctx.fillText(l, size / 2, size * (0.36 + i * 0.18) - (lines.length - 1) * size * 0.05) })
+    if (status) { ctx.fillStyle = status === 'OFFLINE' ? '#ff4040' : BLUE; fitFont(ctx, status, MONO, size * 0.13, size * 0.8, 'normal'); ctx.fillText(status, size / 2, size * 0.76) }
+    else if (cursor) { ctx.fillStyle = ORANGE; ctx.fillRect(size / 2 - size * 0.04, size * 0.7, size * 0.08, size * 0.12) }
+    scanlines(ctx, size, size)
+    return c
+}
+
+// A side strip (60 px wide): a power bar filling up, or a word written up it
+function strip(w, h, level, text) {
+    const c = createCanvas(w, h), ctx = c.getContext('2d')
+    ctx.fillStyle = BG
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = DIM
+    ctx.lineWidth = 2
+    ctx.strokeRect(w * 0.3, h * 0.05, w * 0.4, h * 0.9)
+    const segs = 12
+    for (let i = 0; i < segs; i++) {
+        if (i / segs >= level) break
+        ctx.fillStyle = i > segs * 0.8 ? HOT : ORANGE
+        const sh = (h * 0.9) / segs
+        ctx.fillRect(w * 0.33, h * 0.95 - (i + 1) * sh + 2, w * 0.34, sh - 4)
+    }
+    if (text) {
+        ctx.save()
+        ctx.translate(w / 2, h / 2)
+        ctx.rotate(-Math.PI / 2)
+        ctx.fillStyle = BG
+        ctx.fillRect(-h * 0.45, -w * 0.32, h * 0.9, w * 0.64)
+        ctx.fillStyle = ORANGE
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        fitFont(ctx, text, HUD, w * 0.5, h * 0.85)
+        ctx.fillText(text, 0, 0)
+        ctx.restore()
+    }
+    return c
+}
+
+// Touch-screen devices (Loupedecks, Razers): the screen is split into keys by
+// physical dividers, so instead of one panel each key boots as its own tile:
+// power on, report in one by one, then decrypt to its real image. The side
+// strips show power bars then the welcome; the CT's dial screen shows the emblem.
+function* tileFrames(keys, info, opts) {
+    const n = keys.keys.length
+    const systems = [...info.lines, ...info.extra].slice(0, n)
+    while (systems.length < n) systems.push(['SUBSYSTEM ' + (systems.length + 1), 'OK'])
+    const order = keys.keys.map(k => k.index)
+    const tiles = {}
+    // 1. Each key powers on like a CRT
+    for (let f = 0; f < 8; f++) {
+        const t = (f + 1) / 8, out = {}
+        for (const k of keys.keys) {
+            const c = createCanvas(k.size, k.size), ctx = c.getContext('2d')
+            ctx.fillStyle = '#000'; ctx.fillRect(0, 0, k.size, k.size)
+            const lw = k.size * Math.min(1, t * 2), lh = t <= 0.5 ? 2 : Math.max(2, k.size * (t - 0.5) * 2)
+            ctx.fillStyle = t <= 0.5 ? '#fff' : t < 0.85 ? HOT : BG
+            ctx.fillRect((k.size - lw) / 2, (k.size - lh) / 2, lw, lh)
+            out[k.index] = c
+        }
+        yield { keys: out, strips: { level: 0 }, dial: { phase: 'off' } }
+    }
+    // 2. The systems report in, one key at a time
+    const per = 2, settle = 3
+    for (let f = 0; f < n * per + settle + 4; f++) {
+        const out = {}
+        order.forEach((index, i) => {
+            const k = keys.keys[i], [label, status] = systems[i]
+            const age = f - i * per
+            if (age < 0) return
+            if (age === 0 || age === settle) out[index] = tiles[index] = tile(k.size, label, age >= settle ? status : '', age < settle)
+        })
+        yield { keys: out, strips: { level: Math.min(1, f / (n * per)) }, dial: { phase: 'ring', t: f } }
+    }
+    // 3. Decrypt from the tiles to the real keys; the emblem and welcome appear
+    keys.base = index => tiles[index]
+    keys.start = 0
+    const welcome = info.cmdr ? `CMDR ${info.cmdr.toUpperCase()}` : 'ONLINE'
+    for (let f = 0; keys.done.size < n && f < 200; f++) {
+        yield { keys: keys.frame(f), strips: { level: 1, left: 'WELCOME', right: welcome }, dial: { phase: 'emblem', g: Math.max(0, 1 - f / 20) } }
+    }
+    for (let f = 0; f < 12; f++) yield { keys: {}, strips: { level: 1, left: 'WELCOME', right: welcome }, dial: { phase: 'emblem', g: 0 } }
+}
+
+// Play on a controller's device. vehicle: 'ship' | 'srv' | 'foot' | 'fighter'
+// (what the player just got into) or undefined (the device just connected).
+// Resolves when done or skipped (controller.bootSkip, set by any input).
+export async function playBoot(controller, vehicle) {
     const device = controller.device
     if (!device) return
-    const info = { ...(await pilot()) }
-    info.lines = [
-        ['POWER PLANT', 'ONLINE'],
-        ['LIFE SUPPORT', 'NOMINAL'],
-        ['SENSORS', 'ACTIVE'],
-        [info.ship ? `VESSEL ${info.ship.toUpperCase()}` : 'VESSEL', info.ship ? 'READY' : 'STANDBY'],
-        [`DECK ${controller.name.toUpperCase()}`, 'LINKED'],
-    ]
+    const p = await pilot()
+    const info = { ...bootScript(vehicle ?? 'ship', p, controller.name), cmdr: p.cmdr }
     // Keys on the page showing now, and how they'll look when it's done
     const keyControls = controller.controls.filter(c => c.kind === 'key' && c.display)
     const finals = {}
     const { renderState } = await import('./render.js')
     for (const c of keyControls) finals[c.index ?? Number(c.id.slice(3))] = await renderState(controller.currentState(c.id), c.display.w, c.display.h)
     const keys = new KeyDecrypt(keyControls.map(c => ({ index: c.index ?? Number(c.id.slice(3)), size: c.display.w })), i => finals[i])
+    const drawKeys = async updates => {
+        for (const [i, img] of Object.entries(updates)) {
+            const pic = img === 'real' ? finals[i] : img
+            await device.drawKey(Number(i), ctx => ctx.drawImage(pic, 0, 0))
+        }
+    }
 
-    // The panel: a Stream Deck strip, or the Loupedeck touch screen's centre
     const lcd = controller.controls.find(c => c.kind === 'lcd')
     const m = controller.info
-    let panel = null
-    if (lcd) panel = { w: lcd.display.w, h: lcd.display.h, draw: cb => device.drawScreen('lcd', cb) }
-    else if (m.screen && !m.sd) {
-        const [w, h] = m.strips ? [360, m.screen[1]] : m.screen
-        panel = { w, h, draw: cb => device.drawCanvas({ id: 'center', width: w, height: h }, cb) }
-    }
-    // Loupedeck touch screens share the panel with the keys: show the panel
-    // first, then let the keys take over for the decrypt
-    const sharedScreen = panel && !lcd
     controller.booting = true
     controller.bootSkip = false
     try {
-        for (const [frame, keyUpdates] of panelFrames(panel?.w ?? 480, panel?.h ?? 270, keys, info)) {
-            if (controller.bootSkip || controller.device !== device) break
-            const due = Date.now() + 1000 / FPS
-            const decrypting = keys.start !== null
-            if (panel && !(sharedScreen && decrypting && keys.done.size > 0)) await panel.draw(ctx => ctx.drawImage(frame, 0, 0))
-            if (!sharedScreen || decrypting) {
-                for (const [i, img] of Object.entries(keyUpdates)) {
-                    const pic = img === 'real' ? finals[i] : img
-                    await device.drawKey(Number(i), ctx => ctx.drawImage(pic, 0, 0))
-                }
+        if (lcd) {
+            // A deck with its own screen (the Galleon's): boot log there, keys alongside
+            for (const [frame, keyUpdates] of panelFrames(lcd.display.w, lcd.display.h, keys, info)) {
+                if (controller.bootSkip || controller.device !== device) break
+                const due = Date.now() + 1000 / FPS
+                await device.drawScreen('lcd', ctx => ctx.drawImage(frame, 0, 0))
+                await drawKeys(keyUpdates)
+                const wait = due - Date.now()
+                if (wait > 0) await sleep(wait)
             }
-            const wait = due - Date.now()
-            if (wait > 0) await sleep(wait)
+        } else if (keyControls.length) {
+            const stripH = m.screen?.[1] ?? 270
+            const dialEmblem = m.ct ? emblem(240, 240, info.emblem, '') : null
+            let lastStrips = ''
+            for (const frame of tileFrames(keys, info)) {
+                if (controller.bootSkip || controller.device !== device) break
+                const due = Date.now() + 1000 / FPS
+                await drawKeys(frame.keys)
+                if (m.strips) {
+                    const key = JSON.stringify(frame.strips)
+                    if (key !== lastStrips) {
+                        lastStrips = key
+                        await device.drawScreen('left', ctx => ctx.drawImage(strip(60, stripH, frame.strips.level, frame.strips.left), 0, 0))
+                        await device.drawScreen('right', ctx => ctx.drawImage(strip(60, stripH, frame.strips.level, frame.strips.right), 0, 0))
+                    }
+                }
+                if (dialEmblem && frame.dial.phase !== 'off') {
+                    const c = createCanvas(240, 240), ctx = c.getContext('2d')
+                    if (frame.dial.phase === 'ring') {
+                        ctx.fillStyle = BG; ctx.fillRect(0, 0, 240, 240)
+                        ctx.strokeStyle = ORANGE; ctx.lineWidth = 6
+                        const a = frame.dial.t * 0.35
+                        ctx.beginPath(); ctx.arc(120, 120, 90, a, a + Math.PI * 1.2); ctx.stroke()
+                        ctx.strokeStyle = DIM; ctx.beginPath(); ctx.arc(120, 120, 70, -a, -a + Math.PI); ctx.stroke()
+                    } else ctx.drawImage(glitch(dialEmblem, frame.dial.g), 0, 0)
+                    scanlines(ctx, 240, 240)
+                    await device.drawScreen('knob', g => g.drawImage(c, 0, 0))
+                }
+                const wait = due - Date.now()
+                if (wait > 0) await sleep(wait)
+            }
         }
     } catch (err) {
         controller.log(`Boot animation stopped: ${err.message}`)

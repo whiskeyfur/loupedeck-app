@@ -59,6 +59,7 @@ export class Controller extends EventEmitter {
         this.elite.on('contexts', contexts => {
             this.emit('elite', { contexts })
             this.autoPage(contexts)
+            this.boardingCheck(contexts)
         })
         this.drawQueue = Promise.resolve()
     }
@@ -383,10 +384,23 @@ export class Controller extends EventEmitter {
         await this.syncAll()
     }
 
-    async playBoot() {
+    async playBoot(vehicle) {
         if (this.booting || !this.device) return
         await this.drawQueue.catch(() => {})
-        await playBoot(this)
+        await playBoot(this, vehicle)
+    }
+
+    // Boarding a ship, deploying the SRV, launching a fighter or stepping out
+    // on foot plays the boot animation for that vehicle (not at startup, and
+    // not for taxis or the menu)
+    async boardingCheck(contexts) {
+        const vehicle = ['srv', 'fighter', 'foot', 'ship'].find(v => contexts.includes(v)) ?? null
+        const before = this.vehicle
+        this.vehicle = vehicle
+        if (before === undefined || !vehicle || vehicle === before) return
+        if (this.profile.bootAnimation === false || !this.device) return
+        await this.playBoot(vehicle)
+        await this.syncAll()
     }
 
     setBootAnimation(on) {
