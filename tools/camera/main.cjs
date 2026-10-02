@@ -33,4 +33,15 @@ ipcMain.handle('capture', (_e, dataUrl) => {
     fs.writeFileSync(path.join(OUT, 'latest.jpg'), buf)
     return file
 })
+// Focus straight through V4L2 (v4l2.py): Chromium's focus mode doesn't
+// reliably stop the C920 from autofocusing. Tries each /dev/video* until one
+// takes the control.
+const { execFile } = require('node:child_process')
+ipcMain.handle('v4l2', async (_e, name, value) => {
+    for (const dev of fs.readdirSync('/dev').filter(d => /^video\d+$/.test(d)).map(d => `/dev/${d}`)) {
+        const out = await new Promise(res => execFile('python3', [path.join(__dirname, 'v4l2.py'), dev, name, ...(value == null ? [] : [String(Math.round(value))])], { timeout: 2000 }, (err, stdout) => res(err ? null : stdout.trim())))
+        if (out != null) return Number(out)
+    }
+    return null
+})
 app.on('window-all-closed', () => app.quit())

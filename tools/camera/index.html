@@ -79,6 +79,28 @@ function draw() {
 requestAnimationFrame(draw)
 document.getElementById('rot').onclick = () => { rot = (rot + 90) % 360 }
 
+let focusTimer
+async function focusUi(box, slider) {
+  const autoNow = await window.camera.v4l2('focus_auto')
+  if (autoNow == null) return // no V4L2 focus on this camera
+  const auto = Object.assign(document.createElement('input'), { type: 'checkbox', checked: autoNow === 1 })
+  const l = document.createElement('label'); l.append('Autofocus', auto); box.append(l)
+  const f = slider('Focus', 0, 250, 5, (await window.camera.v4l2('focus_absolute')) ?? 0, async v => {
+    auto.checked = false
+    await window.camera.v4l2('focus_auto', 0)
+    await window.camera.v4l2('focus_absolute', v)
+  })
+  auto.onchange = async () => {
+    await window.camera.v4l2('focus_auto', auto.checked ? 1 : 0)
+    if (!auto.checked) await window.camera.v4l2('focus_absolute', Number(f.value))
+  }
+  clearInterval(focusTimer)
+  focusTimer = setInterval(async () => {
+    if (auto.checked) return
+    if ((await window.camera.v4l2('focus_auto')) !== 0) { await window.camera.v4l2('focus_auto', 0); await window.camera.v4l2('focus_absolute', Number(f.value)) }
+  }, 2000)
+}
+
 // Sliders for what the camera offers (zoom, pan, tilt, focus), or digital
 // zoom and position when it doesn't
 function buildControls(track) {
@@ -94,12 +116,9 @@ function buildControls(track) {
   const hw = name => caps[name] && caps[name].max > caps[name].min
   const set = (name, value) => track.applyConstraints({ advanced: [{ [name]: value }] }).catch(err => { status.textContent = `${name}: ${err.message}` })
   for (const name of ['zoom', 'pan', 'tilt']) if (hw(name)) slider(name[0].toUpperCase() + name.slice(1), caps[name].min, caps[name].max, caps[name].step || 1, settings[name] ?? caps[name].min, v => set(name, v))
-  if (hw('focusDistance')) {
-    const auto = Object.assign(document.createElement('input'), { type: 'checkbox', checked: settings.focusMode !== 'manual' })
-    const l = document.createElement('label'); l.append('Autofocus', auto); box.append(l)
-    const f = slider('Focus', caps.focusDistance.min, caps.focusDistance.max, caps.focusDistance.step || 1, settings.focusDistance ?? caps.focusDistance.min, v => { auto.checked = false; track.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: v }] }).catch(() => {}) })
-    auto.onchange = () => track.applyConstraints({ advanced: [{ focusMode: auto.checked ? 'continuous' : 'manual', ...(auto.checked ? {} : { focusDistance: Number(f.value) }) }] }).catch(() => {})
-  }
+  // Focus goes straight to the camera (see v4l2.py): Autofocus off really
+  // holds it, re-asserted every few seconds in case anything turns it back on
+  focusUi(box, slider)
   if (!hw('zoom')) {
     slider('Zoom (digital)', 1, 4, 0.05, digital.zoom, v => { digital.zoom = v })
     slider('Left / right', 0, 1, 0.01, digital.x, v => { digital.x = v })
