@@ -200,6 +200,9 @@ export class Controller extends EventEmitter {
         await this.writeProfile()
         const fresh = await readFile(file, 'utf8').then(() => false, () => true)
         const copy = fresh ? structuredClone(this.profile) : null
+        // Button apps are blocks of neighbouring keys; turned, those keys aren't
+        // neighbours any more, so a new way up starts without them
+        if (copy) for (const p of copy.pages) delete p.buttonApps
         this.profilePath = file
         this.profile = fresh ? copy : await this.loadProfile()
         if (fresh) this.saveProfile()
