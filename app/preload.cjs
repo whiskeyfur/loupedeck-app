@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('api', {
     webGrid: (id, cols, rows) => ipcRenderer.invoke('web:grid', id, cols, rows),
     webInfo: id => ipcRenderer.invoke('web:info', id),
     webCalibrate: (id, cmd) => ipcRenderer.invoke('web:calibrate', id, cmd),
+    webFlip: (id, mode) => ipcRenderer.invoke('web:flip', id, mode),
     bootDevice: id => ipcRenderer.invoke('device:boot', id),
     init: () => call('init'),
     updateControl: (id, data, page) => call('control:update', id, data, page),

@@ -1207,6 +1207,14 @@ function renderDeviceTabs() {
                     if (size) { await api.webGrid(d.id, ...size); if (d.id === currentDevice) loadDevice(d.id) }
                 }],
                 d.web && connected && ['Set up buttons…', () => calibrateWeb(d)],
+                d.web && ['Upside down means…', async () => {
+                    const info = await api.webInfo(d.id)
+                    const pick = async mode => { await api.webFlip(d.id, mode); log(`${d.name}: upside down now means ${mode === 'tilt' ? 'tilted to switch (picture turned back to read right)' : 'turned round'}`) }
+                    popup({ x: e.clientX, y: e.clientY }, [
+                        [`${info?.flipMode !== 'tilt' ? '● ' : ''}Turned round: the whole device was turned`, () => pick('turn')],
+                        [`${info?.flipMode === 'tilt' ? '● ' : ''}Tilted to switch: lift the bottom edge for its upside-down pages; the picture stays readable`, () => pick('tilt')],
+                    ])
+                }],
                 d.virtual && !d.web && [connected ? 'Show window' : 'Open window', () => api.openWindow(d.id)],
                 d.virtual && deviceList.length > 1 && ['Delete', async () => {
                     if (await ask(`Delete "${d.name}"? Its window closes and it leaves the app. Its profile is set aside (renamed .deleted), not erased.`, 'Delete')) {

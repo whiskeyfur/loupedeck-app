@@ -109,7 +109,9 @@ export function layoutFor(model, calibration) {
 // The set-up for the screen's size and angle (see confNow in web/page.html)
 function webConf(web) {
     if (!web?.screen) return null
-    const b = web.buttons ?? {}, size = `${Math.round(web.screen.w)}x${Math.round(web.screen.h)}`, a = web.screen.angle ?? 0
+    const b = web.buttons ?? {}, size = `${Math.round(web.screen.w)}x${Math.round(web.screen.h)}`
+    // Tilted (not turned) upside down: the right-way-up set-up, as the page turns its picture back
+    const raw = web.screen.angle ?? 0, a = web.flipMode === 'tilt' && (raw === 180 || raw === 270) ? (raw + 180) % 360 : raw
     const flip = c => c && { ...c, cells: c.cells.map(i => c.cols * c.rows - 1 - i) }
     if (b[`${size}@${a}`]) return b[`${size}@${a}`]
     if (b[`${size}@${(a + 180) % 360}`]) return flip(b[`${size}@${(a + 180) % 360}`])

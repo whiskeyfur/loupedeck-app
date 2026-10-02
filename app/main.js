@@ -225,7 +225,7 @@ const webServer = new WebServer({
         if (!entry || !c) return socket.close()
         if (hello.screen) { entry.screen = hello.screen; saveRegistry() }
         const orientation = Controller.orientationOf(entry.screen)
-        const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {}, buttons: entry.buttons ?? {}, screenRect: entry.screenRect ?? null })
+        const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {}, buttons: entry.buttons ?? {}, screenRect: entry.screenRect ?? null, flipMode: entry.flipMode ?? 'turn' })
         socket.on('input', m => {
             // Turned, or the browser bars came or went: the editor's picture follows
             if (m.t === 'screen') {
@@ -306,9 +306,20 @@ ipcMain.handle('web:calibrate', async (_e, id, cmd) => {
     device.send({ t: 'calibrate', cmd })
     return true
 })
+// What upside down means for a device: 'turn' (turned round) or 'tilt' (tilted
+// to switch pages; the picture is turned back to read right)
+ipcMain.handle('web:flip', async (_e, id, mode) => {
+    const entry = registry.find(e => e.id === id && e.web)
+    if (!entry) return
+    entry.flipMode = mode === 'tilt' ? 'tilt' : 'turn'
+    await saveRegistry()
+    const device = devices[id]?.device
+    if (device) { device.flipMode = entry.flipMode; device.hello() }
+    send('web:layout', { device: id })
+})
 ipcMain.handle('web:info', (_e, id) => {
     const entry = registry.find(e => e.id === id && e.web)
-    return entry ? { screen: entry.screen ?? null, buttons: entry.buttons ?? {}, dead: Object.keys(entry.dead ?? {}), ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
+    return entry ? { screen: entry.screen ?? null, buttons: entry.buttons ?? {}, flipMode: entry.flipMode ?? 'turn', dead: Object.keys(entry.dead ?? {}), ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
 })
 
 // Delete a virtual unit: like forgetting it, and its profile file is set

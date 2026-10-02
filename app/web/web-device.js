@@ -8,7 +8,7 @@ import { modelInfo } from '../controls.js'
 export class WebDevice extends EventEmitter {
     // dead: the screen's dead areas from calibration, by viewport size
     // buttons: which cells are buttons, by viewport size (the rest is screen space)
-    constructor({ model, name, socket, dead = {}, buttons = {}, screenRect = null }) {
+    constructor({ model, name, socket, dead = {}, buttons = {}, screenRect = null, flipMode = 'turn' }) {
         super()
         this.model = model
         this.info = modelInfo(model)
@@ -18,6 +18,7 @@ export class WebDevice extends EventEmitter {
         this.dead = dead
         this.buttons = buttons
         this.screenRect = screenRect
+        this.flipMode = flipMode
         socket.on('close', () => this.emit('disconnect'))
         socket.on('input', msg => this.input(msg))
     }
@@ -29,7 +30,7 @@ export class WebDevice extends EventEmitter {
     // The page's layout, and every key it should show
     hello() {
         const { cols, rows, keySize } = this.info
-        this.send({ t: 'layout', cols, rows, keySize, dead: this.dead, buttons: this.buttons })
+        this.send({ t: 'layout', cols, rows, keySize, dead: this.dead, buttons: this.buttons, flipMode: this.flipMode })
         if (this.screenImg) this.send({ t: 'screen', img: this.screenImg })
         for (const [i, img] of Object.entries(this.images)) this.send({ t: 'key', i: Number(i), img })
     }

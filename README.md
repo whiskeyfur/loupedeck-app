@@ -211,7 +211,12 @@ first time, a copy of the one before), since the buttons and dead areas sit
 in different places. The editor shows which one you're editing next to the
 page tabs. Button set-ups are per way up too; turned round 180°, a set-up
 not done for that way is reused turned round (same physical cells, so dead
-areas stay avoided). Without a set-up, the keys are laid out the other way (4×9 in
+areas stay avoided). **Upside down means…** (right-click the device's tab)
+picks how upside down is taken: *Turned round* (the whole device was turned;
+everything follows it), or *Tilted to switch* (lift the bottom edge to flip
+it to its upside-down pages while you stay put: the page turns its picture
+back round so it reads right, and the buttons stay on the same physical
+spots). Without a set-up, the keys are laid out the other way (4×9 in
 portrait becomes 9×4 in landscape). **Set up buttons** (at the bottom of its screen,
 or right-click its tab in the app): the screen shows the cell grid; tap the
 cells you want as buttons (they number themselves in order) and Save.

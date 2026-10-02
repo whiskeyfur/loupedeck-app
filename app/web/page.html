@@ -39,6 +39,11 @@
   .bar { position: fixed; left: 50%; transform: translateX(-50%); display: none; gap: 8px; z-index: 6; padding: 6px; background: rgba(0,0,0,.6); border-radius: 12px; }
   .bar.show { display: flex; align-items: center; }
   .angle { color: #8f9aa6; font-size: 13px; padding: 0 6px; }
+  /* Tilted upside down: everything turned back round so it reads right */
+  html.tilted #deck, html.tilted #cal, html.tilted #panel, html.tilted #dim { transform: rotate(180deg); }
+  html.tilted .bar { transform: translateX(-50%) rotate(180deg); }
+  html.tilted #menu { bottom: auto; top: calc(10px + var(--pad-t)); }
+  html.tilted .tipbox { top: auto; bottom: calc(14px + var(--pad-b)); transform: translateX(-50%) rotate(180deg); }
   .bar button { font-size: 15px; padding: 8px 12px; }
   #menu { bottom: calc(10px + var(--pad-b)); }
   .calbar.top { top: calc(10px + var(--pad-t)); }
@@ -120,16 +125,26 @@ function safeBox() {
   probe.style.padding = '0'
   // Keep the keys clear of the menu at the bottom
   const m = document.getElementById('menu')
-  if (m?.classList.contains('show')) box.h = Math.max(50, m.getBoundingClientRect().top - box.y - 6)
+  // (by its height: when tilted the picture is turned round, so in the
+  // keys' own coordinates the menu is still at the bottom)
+  if (m?.classList.contains('show')) box.h = Math.max(50, box.h - m.offsetHeight - 16)
   return box
 }
-const sizeKey = () => `${innerWidth}x${innerHeight}@${angle()}`
+// Upside down can mean two things (set per device in the app):
+//  'turn': the whole device was turned round; the screen follows it.
+//  'tilt': it was only tilted (bottom edge lifted) as a way to switch to its
+//          upside-down pages; the user hasn't moved, so the page turns its
+//          picture back round to read right, and the buttons stay on the
+//          same physical spots as the right way up.
+const tilted = () => layout?.flipMode === 'tilt' && (angle() === 180 || angle() === 270)
+const setAngle = () => tilted() ? (angle() + 180) % 360 : angle()
+const sizeKey = () => `${innerWidth}x${innerHeight}@${setAngle()}`
 // The button set-up for the way the device is now. Upside down from a set-up
 // is that set-up turned round (the same physical cells), so it only needs
 // doing once per orientation; set-ups from before angles count as the
 // natural way up.
 function confNow() {
-  const b = layout?.buttons ?? {}, size = `${innerWidth}x${innerHeight}`, a = angle()
+  const b = layout?.buttons ?? {}, size = `${innerWidth}x${innerHeight}`, a = setAngle()
   const flip = c => c && { ...c, cells: c.cells.map(i => c.cols * c.rows - 1 - i) }
   if (b[`${size}@${a}`]) return b[`${size}@${a}`]
   if (b[`${size}@${(a + 180) % 360}`]) return flip(b[`${size}@${(a + 180) % 360}`])
@@ -222,6 +237,7 @@ function build() {
 // areas found by the old calibration).
 function fit() {
   if (!layout) return
+  document.documentElement.classList.toggle('tilted', tilted())
   const conf = confNow()
   const fill = document.getElementById('fill'), app = document.getElementById('appimg')
   let placed, rect = null
@@ -350,7 +366,7 @@ screen.orientation?.addEventListener('change', () => setTimeout(turned, 200))
 addEventListener('orientationchange', () => setTimeout(turned, 200))
 // And check now and then, in case a turn event never arrives
 let lastAngle = null
-setInterval(() => { const a = angle(); if (lastAngle !== null && a !== lastAngle) turned(); lastAngle = a; document.getElementById('angle').textContent = `${a}°` }, 1000)
+setInterval(() => { const a = angle(); if (lastAngle !== null && a !== lastAngle) turned(); lastAngle = a; document.getElementById('angle').textContent = `${a}°${tilted() ? ' (tilted)' : ''}` }, 1000)
 addEventListener('resize', () => { if (cal) calStart(); fit(); if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'screen', screen: screenInfo() })) })
 
 // The menu: full screen (iPad Safari and Android allow it from a tap;
