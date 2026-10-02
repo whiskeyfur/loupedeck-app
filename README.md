@@ -139,6 +139,13 @@ For each control you can:
   FSS, DSS, station services, main menu). The app watches the game's
   `Status.json` and switches page when your situation changes; the most
   specific match wins. Untick "Auto pages" in the header to turn it off.
+- **Button apps** (top of the Apps view): apps made of buttons. Drag one onto
+  the device picture and it takes the block of buttons starting where you drop
+  it, on the page showing (as big as fits, up to its maximum). **Keyboard**
+  needs at least 8 × 3 buttons: it types into the app in focus, with letters
+  (QWERTY rows when 10 or more wide), then numbers and symbols in layers, and
+  Shift, the layer key, Space, Backspace and Enter on the bottom row. Select
+  one of its keys to remove it. Code: `app/button-apps.js`.
 - **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, or all of them. (The Galleon keyboard's backlight brightness was deliberately left out: it worked, but the device's response times suffered while it was in use. The code is still in `src/galleon-backlight.js`, switched off by `BACKLIGHT_ENABLED` in `app/main.js`.)
 - **Game triggers** (header button): "when this happens in Elite → run
   actions". Triggers cover every Status.json flag turning on/off (52), the

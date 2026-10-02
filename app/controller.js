@@ -12,6 +12,7 @@ import { createApp, renderApp, renderToast, isLive, appList, appModule } from '.
 import { VirtualKeyboard } from './keyboard.js'
 import { coreBoot } from './boot.js'
 import { focusMatches } from './focus.js'
+import { createButtonApp, BUTTON_APPS } from './button-apps.js'
 
 const RETRY_MS = 3000
 
@@ -258,7 +259,10 @@ export class Controller extends EventEmitter {
     addPage(mode = 'empty') {
         const current = this.profile.pages[this.profile.page]
         let page
-        if (mode === 'copy' || mode === true) page = { ...structuredClone(current), id: newPage('').id }
+        if (mode === 'copy' || mode === true) {
+            page = { ...structuredClone(current), id: newPage('').id }
+            if (page.buttonApps) page.buttonApps = page.buttonApps.map(r => ({ ...r, id: newPage('').id }))
+        }
         else if (mode === 'child') page = newPage('', current.id)
         else page = newPage('')
         page.module = pageModule(current)
@@ -377,9 +381,59 @@ export class Controller extends EventEmitter {
         const copy = { ...structuredClone(src), id: newPage('').id, name: `${src.name} copy` }
         delete copy.auto
         delete copy.focus
+        // Its own copy of any button apps (they keep state, like the keyboard's layer)
+        if (copy.buttonApps) copy.buttonApps = copy.buttonApps.map(r => ({ ...r, id: newPage('').id }))
         this.profile.pages.splice(index + 1, 0, copy)
         if (this.profile.page > index) this.profile.page++
         return this.setPage(index + 1)
+    }
+
+    // ---- button apps (button-apps.js): apps that take over a block of keys ----
+
+    // The button app a key belongs to on the page showing: { record, app, index }
+    buttonAppKey(id, pageIndex = this.profile.page) {
+        for (const record of this.profile.pages[pageIndex]?.buttonApps ?? []) {
+            const index = record.keys.indexOf(id)
+            if (index < 0) continue
+            this.buttonApps ??= {}
+            const app = (this.buttonApps[record.id] ??= createButtonApp(record))
+            return app ? { record, app, index } : null
+        }
+        return null
+    }
+
+    // The app key's look, its text sized to the key
+    buttonAppState(ba, control) {
+        const st = ba.app.state(ba.index)
+        return { ...st, fontSize: Math.round((st.fontSize ?? 24) * (control.display?.w ?? 90) / 90) }
+    }
+
+    async addButtonApp(pageIndex, type, cols, rows, keys) {
+        const pg = this.profile.pages[pageIndex]
+        const def = BUTTON_APPS[type]
+        if (!pg || !def) return 'unknown app'
+        if (keys.length !== cols * rows || keys.some(k => !this.controlIds.has(k) || !isPaged(k))) return 'those aren\'t all buttons'
+        if (cols < def.min[0] || rows < def.min[1]) return `${def.title} needs at least ${def.min[0]} × ${def.min[1]} buttons`
+        if ((pg.buttonApps ?? []).some(r => r.keys.some(k => keys.includes(k)))) return 'another button app is already there'
+        ;(pg.buttonApps ??= []).push({ id: newPage('').id, type, cols, rows, keys })
+        this.saveProfile()
+        await this.pagesChanged()
+        if (pageIndex === this.profile.page) for (const k of keys) await this.pushToDevice(k)
+        for (const k of keys) this.emit('preview', { id: k, images: await this.preview(k) })
+        return null
+    }
+
+    async removeButtonApp(pageIndex, appId) {
+        const pg = this.profile.pages[pageIndex]
+        const record = pg?.buttonApps?.find(r => r.id === appId)
+        if (!record) return
+        pg.buttonApps = pg.buttonApps.filter(r => r !== record)
+        if (!pg.buttonApps.length) delete pg.buttonApps
+        delete this.buttonApps?.[appId]
+        this.saveProfile()
+        await this.pagesChanged()
+        if (pageIndex === this.profile.page) for (const k of record.keys) await this.pushToDevice(k)
+        for (const k of record.keys) this.emit('preview', { id: k, images: await this.preview(k) })
     }
 
     // ---- controls bound to a game state ----
@@ -466,6 +520,9 @@ export class Controller extends EventEmitter {
         const control = this.control(id)
         const states = this.data(id).states
         if (!control.display) return states.map(() => null)
+        // A key that's part of a button app shows the app's key
+        const ba = this.buttonAppKey(id)
+        if (ba) return [(await renderState(this.buttonAppState(ba, control), control.display.w, control.display.h)).toDataURL()]
         return Promise.all(states.map(async s => (await renderState(s, control.display.w, control.display.h)).toDataURL()))
     }
 
@@ -486,7 +543,8 @@ export class Controller extends EventEmitter {
             const device = this.device
             if (!device) return
             const control = this.control(id)
-            const state = this.currentState(id)
+            const ba = isPaged(id) && this.buttonAppKey(id)
+            const state = ba ? this.buttonAppState(ba, control) : this.currentState(id)
             if (control.led) await device.setButtonColor({ id: Number(id.slice(3)), color: state.led || '#000000' })
             if (!control.display) return
             const canvas = await renderState(state, control.display.w, control.display.h)
@@ -884,6 +942,17 @@ export class Controller extends EventEmitter {
         if (this.calibrating) return this.calibrationInput(id, trig)
         // A press on a screen running a microapp goes to the app
         if (id === 'lcd' && trig === 'press' && this.tapApp('lcd')) return
+        // A key that's part of a button app (the keyboard) belongs to the app
+        const ba = isPaged(id) && this.buttonAppKey(id)
+        if (ba) {
+            this.emit('input', { id, trigger: trig, ignored: false })
+            if (trig !== 'press') return
+            const r = ba.app.press(ba.index)
+            if (r.send) { const err = await this.keyboard.send({ keys: r.send, mode: 'tap', hold: 30 }); if (err) this.log(`Keyboard app: ${err}`) }
+            if (r.redraw) for (const k of ba.record.keys) this.pushToDevice(k)
+            if (r.redraw) this.pagesChanged()
+            return
+        }
         const state = this.currentState(id)
         const ignored = this.suppressTurn(id, trig, state)
         this.emit('input', { id, trigger: trig, ignored })

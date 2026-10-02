@@ -438,6 +438,15 @@ function renderInspector() {
     if (selected === APPS) return renderApps(box)
     if (selected === MODULES) return renderModules(box)
     const c = byId[selected], ctl = data(selected)
+    const bapp = isPaged(selected) && (profile.pages[profile.page].buttonApps ?? []).find(r => r.keys.includes(selected))
+    if (bapp) {
+        box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, `On ${pageName(profile.page)}`),
+            h('div', { class: 'inherit-note' },
+                h('p', {}, `Part of the ${bapp.type} button app (${bapp.cols} × ${bapp.rows} buttons) on this page. Its keys are run by the app.`),
+                h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => api.removeButtonApp(profile.page, bapp.id) }, `Remove the ${bapp.type}`))),
+            c.display && h('div', { class: 'preview-big' }, h('img', { src: previews[selected]?.[0] ?? '' })))
+        return
+    }
     if (inherited(selected)) {
         const owner = ownerOf(selected)
         box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, `On ${pageName(profile.page)}`),
@@ -578,6 +587,15 @@ function renderInspector() {
 
 async function renderApps(box) {
     const info = await api.appsInfo()
+    // Button apps: dragged onto the device picture, where they take a block of keys
+    const bapps = await api.buttonAppList()
+    box.append(h('h2', {}, 'Button apps'), h('div', { class: 'sub' }, 'Apps made of buttons. Drag one onto the device picture: it takes the block of buttons starting where you drop it, on the page showing. Right-click or select one of its keys to remove it.'))
+    box.append(h('div', { class: 'row bapps' }, Object.entries(bapps).map(([type, a]) => {
+        const tile = h('div', { class: 'bapp-tile', draggable: 'true', title: a.description }, h('strong', {}, a.title), h('span', { class: 'hint' }, `${a.min[0]} × ${a.min[1]} buttons or more`))
+        tile.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-button-app', type); e.dataTransfer.effectAllowed = 'copy'; draggingApp = { type, ...a } })
+        tile.addEventListener('dragend', () => { draggingApp = null; markBlock(null) })
+        return tile
+    })))
     box.append(h('h2', {}, `Apps · ${moduleName(info.game)}`), h('div', { class: 'sub' }, `Small live apps for the screens that aren't keys: the side strips (they replace the knob labels there) or a deck's own screen. Each game has its own choice: these are for ${moduleName(info.game)}, and change when the game does. Tap the screen on the device to flip through what an app shows.`))
     if (!info.surfaces.length) return box.append(h('p', { class: 'hint' }, `${deviceNames[currentDevice]} has no spare screen for apps.`))
     for (const s of info.surfaces) {
@@ -1294,6 +1312,62 @@ async function loadDevice(dev, selectId) {
     document.getElementById('inspector').replaceChildren(h('p', { class: 'hint' }, `Click a control on the ${deviceNames[dev]} picture, or press it on the device.`))
     fitDevice()
     if (selectId) await select(selectId)
+}
+
+// ---------- dropping a button app onto the picture ----------
+
+let draggingApp = null
+// The block of keys starting at a key: as many columns and rows as fit (up to
+// the app's maximum, at least its minimum), all real buttons not used by
+// another button app. Keys found by where they sit in the picture, so it
+// works for any device, including a tablet set up with its own cells.
+function blockAt(startId, app) {
+    const L = lay(), keys = controls.filter(c => c.kind === 'key' && L.pos[c.id]).map(c => ({ id: c.id, ...L.pos[c.id] }))
+    const base = keys.find(k => k.id === startId)
+    if (!base) return null
+    const taken = new Set((profile.pages[profile.page].buttonApps ?? []).flatMap(r => r.keys))
+    const right = keys.filter(k => Math.abs(k.y - base.y) < 2 && k.x > base.x + 1).map(k => k.x - base.x)
+    const down = keys.filter(k => Math.abs(k.x - base.x) < 2 && k.y > base.y + 1).map(k => k.y - base.y)
+    const sx = right.length ? Math.min(...right) : base.w, sy = down.length ? Math.min(...down) : base.h
+    const at = (i, j) => keys.find(k => Math.abs(k.x - (base.x + i * sx)) < sx / 3 && Math.abs(k.y - (base.y + j * sy)) < sy / 3)
+    const fits = (c, r) => { const ids = []; for (let j = 0; j < r; j++) for (let i = 0; i < c; i++) { const k = at(i, j); if (!k || taken.has(k.id)) return null; ids.push(k.id) } return ids }
+    for (let r = app.max[1]; r >= app.min[1]; r--) for (let c = app.max[0]; c >= app.min[0]; c--) {
+        const ids = fits(c, r)
+        if (ids) return { cols: c, rows: r, keys: ids }
+    }
+    return null
+}
+function markBlock(ids, ok = true) {
+    for (const el of document.querySelectorAll('#ct .ctl.key')) el.classList.toggle(ok ? 'drop-ok' : 'drop-bad', Boolean(ids?.includes(el.dataset.id)))
+    if (!ids) for (const el of document.querySelectorAll('#ct .drop-ok, #ct .drop-bad')) el.classList.remove('drop-ok', 'drop-bad')
+}
+const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#ct .ctl.key')?.dataset.id
+{
+    const ct = document.getElementById('ct')
+    ct.addEventListener('dragover', e => {
+        if (!draggingApp) return
+        e.preventDefault()
+        e.stopPropagation()
+        const id = keyUnder(e)
+        markBlock(null)
+        if (!id) return
+        const b = blockAt(id, draggingApp)
+        if (b) markBlock(b.keys)
+        else markBlock([id], false)
+    })
+    ct.addEventListener('drop', async e => {
+        if (!draggingApp) return
+        e.preventDefault()
+        e.stopPropagation()
+        const app = draggingApp, id = keyUnder(e)
+        draggingApp = null
+        markBlock(null)
+        const b = id && blockAt(id, app)
+        if (!b) return log(`${app.title} needs a block of at least ${app.min[0]} × ${app.min[1]} free buttons starting where you drop it`)
+        const err = await api.addButtonApp(profile.page, app.type, b.cols, b.rows, b.keys)
+        if (err) log(`${app.title}: ${err}`)
+        else log(`${app.title} added: ${b.cols} × ${b.rows} buttons on ${pageName(profile.page)}`)
+    })
 }
 
 // Shrink the device picture to fit the window
