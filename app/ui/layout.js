@@ -101,3 +101,48 @@ export function layoutFor(model, calibration) {
     }
     return (cache[model] = { height: Math.round(bottom + 30), screen, scale, pos, strips })
 }
+
+// A phone or tablet as set up on the device (web/page.html): its cell grid
+// for the screen size it's at now, buttons on the cells chosen, the biggest
+// block of the rest as screen space (where an app shows), filler elsewhere.
+// Without a set-up for that size, the plain grid.
+export function webLayout(model, web) {
+    const m = modelInfo(model)
+    const size = web?.screen ? `${Math.round(web.screen.w)}x${Math.round(web.screen.h)}` : null
+    const conf = web?.buttons?.[size]
+    if (!conf) {
+        // The plain grid, turned the way the device is
+        const landscape = web?.screen && web.screen.w > web.screen.h
+        const c = landscape ? Math.max(m.cols, m.rows) : Math.min(m.cols, m.rows), r = m.keys / c
+        return cellLayout(c, r, [...Array(m.keys).keys()], m.keys)
+    }
+    return cellLayout(conf.cols, conf.rows, [...conf.cells].sort((a, b) => a - b), m.keys)
+}
+
+function cellLayout(c, r, buttons, keys) {
+    const s = Math.min(600 / c, 520 / r)
+    const x0 = 20 + (600 - c * s) / 2, y0 = 20
+    const cell = i => ({ x: x0 + (i % c) * s, y: y0 + Math.floor(i / c) * s, w: s, h: s })
+    const pos = {}
+    buttons.slice(0, keys).forEach((cellIndex, k) => { pos[`key${k}`] = cell(cellIndex) })
+    const isScreen = i => !buttons.includes(i)
+    // Biggest rectangle of screen cells
+    let best = null
+    const hts = new Array(c).fill(0)
+    for (let y = 0; y < r; y++) {
+        for (let x = 0; x < c; x++) hts[x] = isScreen(y * c + x) ? hts[x] + 1 : 0
+        for (let x = 0; x < c; x++) {
+            let h = Infinity
+            for (let x2 = x; x2 < c && hts[x2]; x2++) {
+                h = Math.min(h, hts[x2])
+                const area = h * (x2 - x + 1)
+                if (!best || area > best.area) best = { area, x, y: y - h + 1, w: x2 - x + 1, h }
+            }
+        }
+    }
+    const inBest = i => best && i % c >= best.x && i % c < best.x + best.w && Math.floor(i / c) >= best.y && Math.floor(i / c) < best.y + best.h
+    const fillers = []
+    for (let i = 0; i < c * r; i++) if (isScreen(i) && !inBest(i)) fillers.push(cell(i))
+    const app = best ? { x: x0 + best.x * s, y: y0 + best.y * s, w: best.w * s, h: best.h * s } : null
+    return { width: 640, height: Math.round(y0 + r * s + 20), screen: { x: x0, y: y0, w: c * s, h: r * s }, scale: 1, pos, strips: {}, web: { fillers, app } }
+}

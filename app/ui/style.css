@@ -160,3 +160,6 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 .pair-dialog { width: min(440px, 92vw); text-align: center; }
 .pair-dialog .qr { width: 240px; height: 240px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 8px; }
 .pair-code { font-size: 22px; letter-spacing: .15em; color: var(--accent); }
+#ct .web-filler { position: absolute; border-radius: 6%; background: repeating-linear-gradient(135deg, #0b0f13 0 6px, #11171d 6px 8px); box-shadow: inset 0 0 0 1px #1c242c; }
+#ct .web-screen { border-radius: 6px; background: #000; overflow: hidden; }
+#ct .web-screen img { width: 100%; height: 100%; object-fit: fill; }

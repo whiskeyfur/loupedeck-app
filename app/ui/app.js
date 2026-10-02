@@ -1,6 +1,6 @@
 // Editor UI: draws the CT, and edits each control's states and actions.
 import { resolveKey, parentChoices, defaultState, pageModule } from '../controls.js'
-import { layoutFor, ROUND_LABELS } from './layout.js'
+import { layoutFor, webLayout, ROUND_LABELS } from './layout.js'
 import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo } from '../controls.js'
 import { JOURNAL_FIELDS } from '../modules/elite/journal-fields.js'
 import { UNICODE_SYMBOLS } from './unicode-symbols.js'
@@ -88,15 +88,22 @@ const h = (tag, props = {}, ...children) => {
 // ---------- device picture ----------
 
 // This device's picture layout, using its screen calibration if it has one
-const lay = () => layoutFor(currentModel, profile?.calibration)
+// A phone or tablet's picture follows its set-up (webConf: its screen size and button cells)
+let webConf = null
+const lay = () => currentModel?.startsWith('web:') ? webLayout(currentModel, webConf) : layoutFor(currentModel, profile?.calibration)
 
 function buildDevice() {
     const ct = document.getElementById('ct')
     ct.innerHTML = ''
     const sc = lay().screen
     if (sc) ct.append(h('div', { class: 'screen', style: `left:${sc.x}px;top:${sc.y}px;width:${sc.w}px;height:${sc.h}px` }))
+    // Phones and tablets: screen space (its app shows here) and filler cells
+    const web = lay().web
+    for (const f of web?.fillers ?? []) ct.append(h('div', { class: 'web-filler', style: `left:${f.x + 2}px;top:${f.y + 2}px;width:${f.w - 4}px;height:${f.h - 4}px` }))
+    if (web?.app) { const a = web.app; ct.append(h('div', { class: 'ctl lcd web-screen', 'data-id': 'lcd', title: 'Screen space: pick its app under Apps', style: `left:${a.x + 2}px;top:${a.y + 2}px;width:${a.w - 4}px;height:${a.h - 4}px`, onclick: () => select(APPS) }, h('img'))) }
     for (const c of controls) {
         const p = lay().pos[c.id]
+        if (!p) continue // a key with no button cell on this set-up
         const el = h('div', { class: `ctl ${c.kind === 'knob' ? 'knob' : c.kind}`, 'data-id': c.id, title: c.label, style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`, onclick: () => select(c.id) })
         if (c.kind === 'key' || c.kind === 'lcd') el.append(h('img'))
         if (c.kind === 'dial') el.append(h('div', { class: 'dialscreen' }, h('img')))
@@ -1242,6 +1249,16 @@ async function calibrateWeb(d) {
 }
 api.on('web:calibrated', d => log(`${deviceNames[d.id] ?? 'Tablet'}: ${d.dead ? `${d.dead} dead cells saved for ${d.size}` : `no dead areas at ${d.size}`}`))
 api.on('web:paired', d => pairedHook?.(d.id))
+// The phone or tablet was set up again or turned: redraw its picture
+api.on('web:layout', async d => {
+    if (!mine(d) || !currentModel?.startsWith('web:')) return
+    webConf = await api.webInfo(currentDevice)
+    const ct = document.getElementById('ct')
+    ct.style.height = `${lay().height}px`
+    ct.style.width = `${lay().width ?? 640}px`
+    buildDevice()
+    fitDevice()
+})
 
 // Show one device in the editor
 async function loadDevice(dev, selectId) {
@@ -1255,6 +1272,7 @@ async function loadDevice(dev, selectId) {
     setModules(init.modules)
     setDeviceList(init.devices)
     currentModel = init.model
+    webConf = currentModel.startsWith('web:') ? await api.webInfo(dev) : null
     await refreshAllPages()
     recentEvents = []
     appFrames = {}

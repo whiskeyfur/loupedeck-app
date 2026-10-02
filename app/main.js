@@ -226,7 +226,8 @@ const webServer = new WebServer({
         if (hello.screen) { entry.screen = hello.screen; saveRegistry() }
         const device = new WebDevice({ model: entry.model, name: entry.name, socket, dead: entry.dead ?? {}, buttons: entry.buttons ?? {}, screenRect: entry.screenRect ?? null })
         socket.on('input', m => {
-            if (m.t === 'screen') { entry.screen = m.screen; saveRegistry() }
+            // Turned, or the browser bars came or went: the editor's picture follows
+            if (m.t === 'screen') { entry.screen = m.screen; saveRegistry(); send('web:layout', { device: id }) }
             // Which cells are buttons, for a screen size (set up on the device)
             if (m.t === 'buttons' && /^\d+x\d+$/.test(m.size)) {
                 entry.buttons = { ...entry.buttons }
@@ -235,6 +236,7 @@ const webServer = new WebServer({
                 saveRegistry()
                 device.buttons = entry.buttons
                 device.send({ t: 'buttons', buttons: entry.buttons })
+                send('web:layout', { device: id })
             }
             // The screen space's size: redraw its app to fit
             if (m.t === 'screenrect') {
@@ -300,7 +302,7 @@ ipcMain.handle('web:calibrate', async (_e, id, cmd) => {
 })
 ipcMain.handle('web:info', (_e, id) => {
     const entry = registry.find(e => e.id === id && e.web)
-    return entry ? { screen: entry.screen ?? null, dead: Object.keys(entry.dead ?? {}), ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
+    return entry ? { screen: entry.screen ?? null, buttons: entry.buttons ?? {}, dead: Object.keys(entry.dead ?? {}), ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
 })
 
 // Delete a virtual unit: like forgetting it, and its profile file is set
