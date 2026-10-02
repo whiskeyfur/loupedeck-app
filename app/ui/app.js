@@ -1246,6 +1246,7 @@ async function pairPhone() {
             p.urls.length > 1 && h('p', { class: 'hint' }, `Other addresses: ${p.urls.slice(1).map(u => u.replace(/\?pair=.*/, '')).join(', ')}`),
             h('p', { class: 'hint' }, `The code works once, for ${p.minutes} minutes. The phone or tablet has to be on the same network.`),
             h('p', { class: 'hint' }, 'Full screen: on iPhone, tap Share → Add to Home Screen after pairing and open it from there. On iPad, tap the Full screen button (or add it to the Home Screen too).'),
+            h('p', { class: 'hint' }, 'Tip for iPads and iPhones: open it from the Home Screen icon so it runs as a full-screen app, and set Settings → Display & Brightness → Auto-Lock to Never so it stays on.'),
             h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { onclick: close }, 'Close'))))
     document.body.append(overlay)
     // Done when it pairs: show the new device

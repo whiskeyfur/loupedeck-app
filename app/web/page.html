@@ -42,6 +42,11 @@
   #menu { bottom: calc(10px + var(--pad-b)); }
   .calbar.top { top: calc(10px + var(--pad-t)); }
   .calbar.bottom { bottom: calc(10px + var(--pad-b)); }
+  .tipbox { position: fixed; left: 50%; top: calc(14px + var(--pad-t)); transform: translateX(-50%); z-index: 7; width: min(520px, 92vw); padding: 14px 16px; border-radius: 12px; background: #11171d; border: 1px solid #ff7700; display: none; }
+  .tipbox.show { display: block; }
+  .tipbox ul { margin: 8px 0; padding-left: 20px; }
+  .tipbox li { margin: 6px 0; }
+  .tipbox button { font-size: 15px; padding: 8px 14px; border-radius: 8px; border: 1px solid #ff7700; background: #1d140a; color: #ffb066; }
   .hint { color: #8f9aa6; font-size: 14px; max-width: 26em; margin: 8px auto; }
 </style>
 </head>
@@ -55,6 +60,7 @@
 <div class="bar calbar bottom"><button data-cal="save">Save</button><button data-cal="clear">Reset</button><button data-cal="cancel">Cancel</button></div>
 <div id="panel"></div>
 <div id="cal"></div>
+<div id="tip" class="tipbox"></div>
 <script>
 const params = new URLSearchParams(location.search)
 const store = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} } }
@@ -338,6 +344,20 @@ for (const b of document.querySelectorAll('[data-cal]')) b.onclick = () => {
   showMenu()
 }
 showMenu()
+
+// First time on an iPad or iPhone: how to keep it full screen and awake
+function tips() {
+  const apple = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
+  if (!apple || store.get('ldtips')) return
+  const el = document.getElementById('tip')
+  el.innerHTML = `<strong>Tips for this ${/iPhone/.test(navigator.userAgent) ? 'iPhone' : 'iPad'}</strong><ul>
+    <li><b>Full screen:</b> tap Share → <i>Add to Home Screen</i> and open the buttons from that icon (no browser bars, still paired).</li>
+    <li><b>Stay on:</b> Settings → Display &amp; Brightness → <i>Auto-Lock</i> → <i>Never</i>, so it doesn't lock while it's on your desk.</li></ul>
+    <button id="tipok">Got it</button>`
+  el.classList.add('show')
+  document.getElementById('tipok').onclick = () => { store.set('ldtips', '1'); el.classList.remove('show') }
+}
+tips()
 
 // Keep the screen on while the page shows
 async function wake() { try { await navigator.wakeLock?.request('screen') } catch {} }

@@ -220,6 +220,9 @@ Full screen: iPhone Safari doesn't let pages go full screen, so after pairing
 tap Share → Add to Home Screen and open it from the icon (it opens without
 the browser bars, still paired). iPad and Android browsers get a "Full
 screen" button too. The page keeps the screen awake while it's showing.
+The page suggests (once) the two settings that make an iPad or iPhone work
+best as a deck: run it as a full-screen app from the Home Screen, and set
+Settings → Display & Brightness → Auto-Lock to Never.
 
 ## Games (modules)
 
