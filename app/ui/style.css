@@ -71,3 +71,4 @@ button.recording { border-color: var(--danger); color: var(--danger); }
 .key.held { transform: none; }
 select.elite { flex: 1; min-width: 220px; }
 .hint.warn { color: var(--accent); }
+input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }

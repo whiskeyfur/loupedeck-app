@@ -174,6 +174,31 @@ function renderInspector() {
     if (c.triggers.includes('release')) box.append(h('p', { class: 'hint' }, 'To hold a game key while the control is held: set Press to "Key down" and Release to "Key up" (Send keys or Elite Dangerous).'))
 }
 
+// Every search word must start a word of the action's name, id, category,
+// key or toggle label ("light" finds Spot Light and Headlights' LIGHTS label,
+// not Flight Assist)
+function matchElite(query) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    return Object.values(elite.actions)
+        .filter(act => {
+            const hay = `${act.name} ${act.id} ${act.category} ${act.label ?? ''} ${act.toggle?.label ?? ''} ${act.toggle ? 'toggle' : ''}`.toLowerCase().split(/[^a-z0-9]+/)
+            return words.every(w => hay.some(h => h.startsWith(w)))
+        })
+        .sort((x, y) => x.category.localeCompare(y.category) || x.name.localeCompare(y.name))
+}
+
+function fillEliteOptions(select, query, current) {
+    const acts = matchElite(query)
+    const groups = {}
+    for (const act of acts) (groups[act.category] ??= []).push(act)
+    const listed = acts.some(act => act.id === current)
+    select.replaceChildren(
+        h('option', { value: '', selected: !listed }, query ? `— ${acts.length} match${acts.length === 1 ? '' : 'es'} —` : '— choose action —'),
+        ...Object.entries(groups).map(([cat, list]) => h('optgroup', { label: cat },
+            list.map(act => h('option', { value: act.id, selected: act.id === current }, `${act.toggle ? '⇄ ' : ''}${act.name}${act.combo ? `  [${act.label}]` : '  (no key)'}`)))),
+    )
+}
+
 // Picking a game toggle (landing gear, lights…) on a control that only has one
 // state gives it the toggle's two states, each sending the key and flipping
 // to the other state.
@@ -217,16 +242,19 @@ function actionRow(a, list, i) {
             remove)
     }
     if (a.type === 'elite') {
-        const groups = {}
-        for (const act of Object.values(elite.actions)) (groups[act.category] ??= []).push(act)
         const chosen = elite.actions[a.action]
         const toggleNote = chosen?.toggle ? ` · toggle (${chosen.toggle.states.join(' / ')})` : ''
         const status = !a.action ? 'Pick a game action' : !chosen ? 'Not in your current bindings' : chosen.combo ? `Sends ${chosen.label}` : chosen.label ? `Bound to ${chosen.label}, which can't be sent` : 'No keyboard key bound in the game'
-        return h('div', { class: 'action' }, typeLabel,
-            h('select', { class: 'elite', onchange: e => { a.action = e.target.value; makeToggleStates(a); save(true) } },
-                h('option', { value: '' }, '— choose action —'),
-                Object.entries(groups).map(([cat, acts]) => h('optgroup', { label: cat },
-                    acts.sort((x, y) => x.name.localeCompare(y.name)).map(act => h('option', { value: act.id, selected: a.action === act.id }, `${act.toggle ? '⇄ ' : ''}${act.name}${act.combo ? `  [${act.label}]` : '  (no key)'}`))))),
+        const pick = id => { a.action = id; makeToggleStates(a); save(true) }
+        const select = h('select', { class: 'elite', onchange: e => e.target.value && pick(e.target.value) })
+        const search = h('input', {
+            type: 'text', class: 'elite-search', placeholder: 'Search actions…',
+            oninput: () => fillEliteOptions(select, search.value, a.action),
+            // Enter picks the first match
+            onkeydown: e => { if (e.key === 'Enter') { const first = matchElite(search.value)[0]; if (first) pick(first.id) } },
+        })
+        fillEliteOptions(select, '', a.action)
+        return h('div', { class: 'action' }, typeLabel, search, select,
             h('select', { onchange: set('mode', String, true) }, ['tap', 'down', 'up'].map(m => h('option', { value: m, selected: a.mode === m }, { tap: 'Tap', down: 'Key down', up: 'Key up' }[m]))),
             a.mode === 'tap' && h('span', { class: 'hint' }, 'hold'), a.mode === 'tap' && h('input', { type: 'number', min: 0, value: a.hold ?? 60, oninput: set('hold', Number) }), a.mode === 'tap' && h('span', { class: 'hint' }, 'ms'),
             remove,
