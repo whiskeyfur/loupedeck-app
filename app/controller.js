@@ -11,9 +11,12 @@ import { renderState } from './render.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
 import { EliteStatus, CONTEXTS } from './elite-status.js'
-import { bindingState } from './elite-bindings.js'
+import { bindingState, BINDING_BY_ID } from './elite-bindings.js'
 
 const RETRY_MS = 3000
+
+// Thrown by a "Stop" action to end the rest of the sequence
+const STOP = Symbol('stop')
 
 // Optional rule filter: a journal/status field (dots for nesting) must equal a
 // value, ignoring case, e.g. { field: 'StationType', value: 'FleetCarrier' }
@@ -256,14 +259,8 @@ export class Controller extends EventEmitter {
         for (const rule of this.profile.rules ?? []) {
             if (rule.enabled === false || !ids.includes(rule.trigger) || (!test && !filterMatches(rule.filter, data))) continue
             if (!initial) this.log(`Game trigger: ${rule.name || rule.trigger}`)
-            for (const action of rule.actions ?? []) {
-                if (initial && action.type !== 'state' && action.type !== 'page') continue
-                try {
-                    await this.runAction(null, action)
-                } catch (err) {
-                    this.log(`Game trigger ${rule.name || rule.trigger}: ${err.message}`)
-                }
-            }
+            const actions = (rule.actions ?? []).filter(a => !initial || a.type === 'state' || a.type === 'page')
+            await this.runSequence(null, actions, `Game trigger ${rule.name || rule.trigger}`)
         }
     }
 
@@ -413,12 +410,28 @@ export class Controller extends EventEmitter {
         this.emit('input', { id, trigger: trig, ignored })
         if (ignored) return
         const actions = state.actions?.[trig] ?? []
-        for (const action of actions) {
+        await this.runSequence(id, actions, `${CONTROL_BY_ID[id].label} ${trig}`)
+    }
+
+    // Run actions in order; a failing action is logged and the rest still
+    // run, but a Stop action ends the whole sequence (including outer ones)
+    async runList(id, list, label) {
+        for (const action of list) {
             try {
                 await this.runAction(id, action)
             } catch (err) {
-                this.log(`${CONTROL_BY_ID[id].label} ${trig}: ${err.message}`)
+                if (err === STOP) throw err
+                this.log(`${label}: ${err.message}`)
             }
+        }
+    }
+
+    async runSequence(id, list, label) {
+        try {
+            await this.runList(id, list, label)
+        } catch (err) {
+            if (err !== STOP) throw err
+            this.log(`${label}: stopped`)
         }
     }
 
@@ -472,6 +485,16 @@ export class Controller extends EventEmitter {
             else await this.setCurrent(target, Number(a.index) || 0)
             break
         }
+        case 'if': {
+            const b = BINDING_BY_ID[a.state]
+            if (!b) throw new Error(`unknown game state ${a.state}`)
+            const now = bindingState(a.state, this.elite.status)
+            if (now === null) throw new Error(`can't check ${b.label}: no game status`)
+            if (now === Number(a.value)) await this.runList(id, a.actions ?? [], `If ${b.label} is ${b.states[a.value]}`)
+            break
+        }
+        case 'stop':
+            throw STOP
         case 'delay':
             await sleep(Number(a.ms) || 0)
             break

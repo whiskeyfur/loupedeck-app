@@ -23,7 +23,7 @@ const ROUND_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8']
 
 const SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕']
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
-const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', page: 'Switch page', state: 'Change state', command: 'Run command', delay: 'Wait' }
+const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', if: 'If game state…', stop: 'Stop', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
 
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
@@ -512,6 +512,9 @@ function newAction(type) {
     if (type === 'elite') return { type, action: '', mode: 'tap', hold: 60 }
     if (type === 'key') return { type, keys: '', mode: 'tap', hold: 60 }
     if (type === 'command') return { type, command: '' }
+    if (type === 'if') return { type, state: 'masslock', value: 1, actions: [] }
+    if (type === 'stop') return { type }
+    if (type === 'delay') return { type, ms: 1000 }
     if (type === 'page') return { type, op: 'next', index: 0 }
     if (type === 'state') return { type, op: 'next', index: 0, target: '' }
     return { type, ms: 100 }
@@ -549,7 +552,22 @@ function actionRow(a, list, i) {
             h('div', { class: `hint ${chosen?.combo ? '' : 'warn'}`, style: 'width:100%' }, `${status}${toggleNote} · bindings: ${elite.source}`))
     }
     if (a.type === 'command') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'text', value: a.command, placeholder: 'shell command', oninput: set('command') }), remove)
-    if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'number', min: 0, value: a.ms, oninput: set('ms', Number) }), h('span', { class: 'hint' }, 'ms'), remove)
+    if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel,
+        h('input', { type: 'number', min: 0, step: 0.1, value: (Number(a.ms) || 0) / 1000, oninput: e => { a.ms = Math.round(Number(e.target.value) * 1000); save() } }), h('span', { class: 'hint' }, 'seconds'), remove)
+    if (a.type === 'stop') return h('div', { class: 'action' }, typeLabel, h('span', { class: 'hint' }, 'Skip all the actions after this one'), remove)
+    if (a.type === 'if') {
+        const b = BINDING_BY_ID[a.state]
+        const stateSel = h('select', { onchange: e => { a.state = e.target.value; a.value = Math.min(Number(a.value) || 0, 1); save(true) } },
+            Object.entries(Object.groupBy(ELITE_BINDINGS, x => x.group)).map(([g, list]) => h('optgroup', { label: g },
+                list.map(x => h('option', { value: x.id, selected: a.state === x.id }, x.label)))))
+        const valueSel = h('select', { onchange: set('value', Number) }, (b?.states ?? ['Off', 'On']).map((n, k) => h('option', { value: k, selected: Number(a.value) === k }, n)))
+        const nested = (a.actions ??= [])
+        return h('div', { class: 'action if-block' }, h('strong', { style: 'font-size:12px;width:92px' }, 'If'), stateSel, h('span', { class: 'hint' }, 'is'), valueSel, remove,
+            h('div', { class: 'nested' },
+                nested.length ? nested.map((x, k) => actionRow(x, nested, k)) : h('div', { class: 'empty' }, 'then do nothing'),
+                h('select', { onchange: e => { if (e.target.value) { nested.push(newAction(e.target.value)); save(true) } } },
+                    h('option', { value: '' }, '+ Then…'), Object.entries(ACTION_TYPES).map(([v, n]) => h('option', { value: v }, n)))))
+    }
     if (a.type === 'page') {
         return h('div', { class: 'action' }, typeLabel,
             h('select', { onchange: set('op', String, true) }, [['next', 'Next page'], ['prev', 'Previous page'], ['set', 'Go to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),

@@ -83,7 +83,10 @@ For each control you can:
   - *Switch page*: next, previous or a named page.
   - *Change state*: next, previous or a specific state, on this or another control.
   - *Run command*: any shell command.
-  - *Wait*: pause between actions.
+  - *Wait*: pause for a number of seconds.
+  - *If game state…*: run nested actions only when a game state (gear, mass
+    lock, cargo scoop…) is a given value, e.g. "If Mass lock is Locked → Stop".
+  - *Stop*: skip every action after it.
 
 Settings save automatically to `~/.config/loupedeck-app/profile.json`.
 Only one program can use the device at a time, so close the app before running

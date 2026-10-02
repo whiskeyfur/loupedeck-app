@@ -102,3 +102,6 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 .inherit-note { border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; color: var(--muted); font-size: 13px; }
 .inherit-note.small { padding: 6px 10px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
 .inherit-note p { margin: 0 0 6px; }
+.if-block { border-top: 1px dashed var(--line); }
+.nested { flex-basis: 100%; margin-left: 24px; padding-left: 10px; border-left: 2px solid #3a4652; }
+.nested > select { margin-top: 4px; }
