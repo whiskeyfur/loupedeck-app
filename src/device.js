@@ -76,7 +76,21 @@ class RobustSerialConnection extends LoupedeckSerialConnection {
     }
 }
 
+// The library draws to the CT's touch screen as three displays ("A", "L",
+// "R"). This unit (pid 0x0007, firmware 0.1.2) ignores those and only accepts
+// the single 480px-wide "M" display the Loupedeck Live uses; the dial's round
+// screen ("W") works as-is.
+const SINGLE_SCREEN = {
+    center: { id: Buffer.from('\x00M'), width: 360, height: 270, offset: [60, 0] },
+    left: { id: Buffer.from('\x00M'), width: 60, height: 270 },
+    right: { id: Buffer.from('\x00M'), width: 60, height: 270, offset: [420, 0] },
+}
+
 export class CT extends LoupedeckCT {
+    constructor({ productId, ...args } = {}) {
+        super(args)
+        if (productId === 0x0007) this.displays = { ...this.displays, ...SINGLE_SCREEN }
+    }
     async connect() {
         this.connection = new RobustSerialConnection({ path: this.path })
         this.connection.on('connect', this.onConnect.bind(this))
@@ -96,14 +110,14 @@ export async function findCT() {
     return ct
 }
 
-export async function openCT({ path, reconnectInterval = 3000 } = {}) {
-    if (!path) path = (await findCT()).path
+export async function openCT({ path, productId = 0x0007, reconnectInterval = 3000 } = {}) {
+    if (!path) ({ path, productId } = await findCT())
     try {
         await access(path, constants.R_OK | constants.W_OK)
     } catch {
         throw new Error(`Can't open ${path} (permission denied). Install 70-loupedeck.rules from this folder into /etc/udev/rules.d/ and replug the device.`)
     }
-    const device = new CT({ path, autoConnect: false, reconnectInterval })
+    const device = new CT({ path, productId, autoConnect: false, reconnectInterval })
     await device.connect()
     return device
 }
