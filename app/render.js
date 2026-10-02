@@ -85,14 +85,20 @@ export async function renderState(state, w, h) {
     const text = (state.text || '').replace(/\s+$/, '')
     if (text.trim()) {
         const lines = text.split('\n')
-        const size = state.fontSize || 20
-        ctx.font = `${state.bold === false ? '' : 'bold '}${size}px "${FONTS[state.font] || FONTS.sans}"`
+        // Text stays inside a margin (on Loupedeck-style screens the dividers
+        // between keys cover the edges): too wide or tall, it's made smaller
+        const pad = Math.max(4, borderWidth + 3, Math.round(Math.min(w, h) * 0.1))
+        const font = s => `${state.bold === false ? '' : 'bold '}${s}px "${FONTS[state.font] || FONTS.sans}"`
+        let size = state.fontSize || 20
+        ctx.font = font(size)
+        const widest = Math.max(...lines.map(l => ctx.measureText(l).width))
+        const fitScale = Math.min(1, (w - 2 * pad) / Math.max(1, widest), (h - 2 * pad) / (size * 1.15 * lines.length))
+        if (fitScale < 1) { size = Math.max(6, Math.floor(size * fitScale)); ctx.font = font(size) }
         const halign = state.halign || 'center'
         ctx.textAlign = halign
         ctx.textBaseline = 'middle'
         const lineH = size * 1.15
         const block = lineH * lines.length
-        const pad = Math.max(4, borderWidth + 3)
         const valign = state.valign || 'middle'
         const top = valign === 'top' ? pad + lineH / 2 : valign === 'bottom' ? h - pad - block + lineH / 2 : h / 2 - (lineH * (lines.length - 1)) / 2
         const x = halign === 'left' ? pad : halign === 'right' ? w - pad : w / 2
