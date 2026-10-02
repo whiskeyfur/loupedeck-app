@@ -912,7 +912,7 @@ export class Controller extends EventEmitter {
             const level = now => a.op === 'up' ? now + step : a.op === 'down' ? now - step : step
             if (a.device === 'kbd' || a.device === '*') {
                 if (this.backlight && await this.backlight.available()) await this.backlight.set(level(await this.backlight.get()))
-                else if (a.device === 'kbd') throw new Error('Galleon keyboard backlight not reachable (plugged in? 72-galleon-backlight.rules installed?)')
+                else if (a.device === 'kbd') throw new Error(this.backlight ? 'Galleon keyboard backlight not reachable (plugged in? 72-galleon-backlight.rules installed?)' : 'Galleon keyboard backlight is switched off in this version')
                 if (a.device === 'kbd') break
             }
             const targets = a.device === '*' ? Object.values(this.peers ?? { [this.id]: this }) : [a.device && a.device !== this.id ? this.peers?.[a.device] : this]

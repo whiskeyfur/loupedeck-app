@@ -43,7 +43,10 @@ const keyboard = new VirtualKeyboard()
 const settings = new Settings(path.join(app.getPath('userData'), 'settings.json'))
 const modules = new Modules({ settings, log: message => send('log', { device: '*', message }) })
 modules.setMaxListeners(0) // every device controller listens
-const backlight = new GalleonBacklight()
+// The Galleon keyboard backlight was flaky in use; switched off for now.
+// Set to true to bring back "Galleon keyboard backlight" in the Brightness action.
+const BACKLIGHT_ENABLED = false
+const backlight = BACKLIGHT_ENABLED ? new GalleonBacklight() : null
 const elite = () => modules.get('elite')
 const eve = () => modules.get('eve')
 const registryPath = path.join(userData, 'devices.json')
@@ -281,7 +284,7 @@ handle('profile:export', async c => {
 // Page names of every device, for "Switch page … on <device>"
 ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })), surfaces: c.surfaces(), apps: c.appChoices() }])))
 ipcMain.handle('devices', () => deviceList())
-ipcMain.handle('backlight:available', () => backlight.available())
+ipcMain.handle('backlight:available', () => backlight?.available() ?? false)
 ipcMain.handle('elite:bindings', () => elite().keybinds())
 ipcMain.handle('image:pick', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }] })
