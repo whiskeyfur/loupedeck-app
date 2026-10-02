@@ -3,7 +3,9 @@
 // the page as { id, type, cols, rows, keys: [key ids, row by row] }.
 //
 // Each app class has static title, description, min and max [cols, rows],
-// optional static live (redrawn when its game's state changes); instances
+// optional static live (redrawn when its game's state changes), optional
+// static touchActions = false (a press is only the app's own: the keyboard;
+// otherwise a press also runs the actions set on it in the editor); instances
 // get (record, shared) and answer state(i) (the look of slot i, a key state)
 // and press(i) -> { send: key combo, action: a game action, redraw }.
 // Game modules register their own (modules/<game>/button-apps.js); the
@@ -21,13 +23,13 @@ export function registerButtonApps(module, apps) {
 // The ones for a game ('core' ones always), as the editor lists them
 export const buttonAppList = (modules = null) => Object.fromEntries(Object.entries(REGISTRY)
     .filter(([, r]) => r.module === 'core' || !modules || modules.includes(r.module))
-    .map(([type, r]) => [type, { title: r.App.title, description: r.App.description, min: r.App.min, max: r.App.max, size: r.App.size ?? r.App.min, display: Boolean(r.App.display), module: r.module }]))
+    .map(([type, r]) => [type, { title: r.App.title, description: r.App.description, min: r.App.min, max: r.App.max, size: r.App.size ?? r.App.min, display: Boolean(r.App.display), touchActions: r.App.touchActions !== false, module: r.module }]))
 // (read each static by name: subclasses inherit them, which spreading would miss)
 export const buttonAppDef = type => {
     const r = REGISTRY[type]
     if (!r) return null
     const A = r.App
-    return { App: A, module: r.module, title: A.title, description: A.description, min: A.min, max: A.max, size: A.size ?? A.min, live: Boolean(A.live), display: Boolean(A.display), defaultActions: A.defaultActions ?? [] }
+    return { App: A, module: r.module, title: A.title, description: A.description, min: A.min, max: A.max, size: A.size ?? A.min, live: Boolean(A.live), display: Boolean(A.display), touchActions: A.touchActions !== false, defaultActions: A.defaultActions ?? [] }
 }
 
 // Character -> key combo for the virtual keyboard (US layout)
@@ -51,6 +53,7 @@ export class KeyboardApp {
     static description = 'Types letters, numbers and symbols into the app in focus'
     static min = [8, 3]
     static max = [14, 6]
+    static touchActions = false // every press is a letter
     layer = 0
     shift = false
 

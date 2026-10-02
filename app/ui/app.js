@@ -459,7 +459,9 @@ function renderInspector() {
                 bappResize(bapp),
                 h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => api.removeButtonApp(profile.page, bapp.id) }, `Remove ${bapp.title ?? bapp.type}`))),
             c.display && h('div', { class: 'preview-big' }, h('img', { src: previews[selected]?.[0] ?? '' })))
-        // What a press on it does (any of its keys), besides what the app itself does
+        // What a press on it does (any of its keys), besides what the app itself
+        // does; apps whose presses are all their own (the keyboard) don't offer it
+        if (bappDefs[bapp.type]?.touchActions === false) return
         const list = ((bapp.actions ??= {}).press ??= [])
         box.append(h('h3', {}, 'When pressed'),
             h('div', { class: 'action' }, h('strong', { style: 'font-size:12px;width:92px' }, 'Do'),
@@ -610,6 +612,7 @@ async function renderApps(box) {
     const info = await api.appsInfo()
     // Button apps: dragged onto the device picture, where they take a block of keys
     const bapps = await api.buttonAppList()
+    Object.assign(bappDefs, bapps)
     box.append(h('h2', {}, 'Button apps'), h('div', { class: 'sub' }, 'Apps made of buttons: the keyboard, plus ones for the game of the page showing. Drag one onto the device picture: it takes the block of buttons starting where you drop it, on the page showing. Select one of its keys to remove it.'))
     box.append(h('div', { class: 'row bapps' }, Object.entries(bapps).map(([type, a]) => {
         const tile = h('div', { class: 'bapp-tile', draggable: 'true', title: a.description }, h('strong', {}, a.title), h('span', { class: 'hint' }, `${(a.size ?? a.min).join(' × ')} buttons (resize ${a.min.join('×')} to ${a.max.join('×')})`))
@@ -1335,6 +1338,7 @@ async function loadDevice(dev, selectId) {
     setDeviceList(init.devices)
     currentModel = init.model
     webConf = currentModel.startsWith('web:') ? await api.webInfo(dev) : null
+    bappDefs = { ...bappDefs, ...await api.buttonAppList() }
     if (webConf) webTilt[dev] = Boolean(webConf.tiltSelect)
     await refreshAllPages()
     recentEvents = []
@@ -1362,6 +1366,8 @@ async function loadDevice(dev, selectId) {
 // ---------- dropping a button app onto the picture ----------
 
 let draggingApp = null
+// What each button app is (from main), for the inspector
+let bappDefs = {}
 
 // ---- phones and tablets: display apps on screen cells ----
 // The cell under the pointer in the picture (null if none), from the picture's cell grid

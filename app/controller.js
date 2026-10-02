@@ -1089,7 +1089,7 @@ export class Controller extends EventEmitter {
             if (r.send) { const err = await this.keyboard.send({ keys: r.send, mode: 'tap', hold: 30 }); if (err) this.log(`Keyboard app: ${err}`) }
             if (r.action) await this.runSequence(id, [r.action], `${buttonAppDef(ba.record.type)?.title ?? 'Button app'}`)
             // Actions set on the app in the editor (a stat app opening a system monitor…)
-            const own = ba.record.actions?.press ?? []
+            const own = buttonAppDef(ba.record.type)?.touchActions ? (ba.record.actions?.press ?? []) : []
             if (own.length) await this.runSequence(id, own, `${ba.record.title ?? ba.record.type}`)
             if (r.redraw) for (const k of ba.record.keys) this.pushToDevice(k)
             if (r.redraw) this.pagesChanged()

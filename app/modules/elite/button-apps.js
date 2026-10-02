@@ -17,6 +17,7 @@ export class PowerApp {
     static min = [4, 1]
     static max = [4, 4]
     static live = true
+    static touchActions = false // each column already diverts power
 
     constructor(record, shared) {
         this.record = record
