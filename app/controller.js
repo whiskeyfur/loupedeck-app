@@ -10,6 +10,7 @@ import { CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_
 import { renderState } from './render.js'
 import { createApp, renderApp, renderToast, isLive, appList, appModule } from './microapps.js'
 import { VirtualKeyboard } from './keyboard.js'
+import { coreBoot } from './boot.js'
 
 const RETRY_MS = 3000
 
@@ -239,6 +240,8 @@ export class Controller extends EventEmitter {
         this.log(`${this.name}: ${this.modules.get(game)?.name ?? 'No game'} pages`)
         if (quiet && !this.device) { this.profile.page = index; return this.saveProfile() }
         await this.setPage(index)
+        // Switching games plays the new game's boot animation
+        if (this.device && this.profile.bootAnimation !== false) { await this.playBoot(); await this.syncAll() }
         const contexts = this.modules.get(game)?.contexts
         if (contexts) await this.autoPage(contexts)
     }
@@ -458,19 +461,14 @@ export class Controller extends EventEmitter {
         await this.syncAll()
     }
 
-    // The boot animation comes from the active game's module, or, with no
-    // game running, from any enabled module that has one (Elite's)
-    bootModule() {
-        const active = this.modules.get(this.game)
-        if (active?.hasBoot && this.modules.enabled(active.id)) return active
-        return this.modules.enabledModules().find(m => m.hasBoot) ?? null
-    }
-
+    // The boot animation is the active game's (Elite's cockpit, EVE's
+    // capsule), or the plain device start-up with no game
     async playBoot(vehicle) {
-        const m = this.bootModule()
-        if (this.booting || !this.device || !m) return
+        if (this.booting || !this.device) return
         await this.drawQueue.catch(() => {})
-        await m.playBoot(this, vehicle)
+        const m = this.modules.get(this.game)
+        if (m?.hasBoot && this.modules.enabled(m.id)) await m.playBoot(this, vehicle)
+        else await coreBoot(this)
     }
 
     // Boarding a ship, deploying the SRV, launching a fighter or stepping out

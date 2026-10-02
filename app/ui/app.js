@@ -1107,9 +1107,10 @@ window.addEventListener('drop', async e => {
 })
 document.getElementById('autopages').addEventListener('change', e => { profile.autoPages = e.target.checked; api.setAutoPages(e.target.checked) })
 document.getElementById('bootanim').addEventListener('change', e => { profile.bootAnimation = e.target.checked; api.setBootAnimation(e.target.checked) })
-document.getElementById('boot-play').addEventListener('click', e => popup(e.currentTarget, [
+// Plays the active game's boot; Elite has one per vehicle
+document.getElementById('boot-play').addEventListener('click', e => mods.active === 'elite' ? popup(e.currentTarget, [
     ['Ship (cockpit)', () => api.playBoot('ship')], ['SRV', () => api.playBoot('srv')], ['On foot', () => api.playBoot('foot')], ['Fighter', () => api.playBoot('fighter')],
-]))
+]) : api.playBoot())
 document.getElementById('brightness').addEventListener('input', e => { profile.brightness = Number(e.target.value); api.setBrightness(profile.brightness) })
 window.addEventListener('focus', async () => { await refreshElite(); if (selected) renderInspector() })
 

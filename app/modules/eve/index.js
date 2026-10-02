@@ -11,6 +11,7 @@ import { EveLogs, LOG_DIRS } from './logs.js'
 import { Esi } from './esi.js'
 import { EVE_APPS } from './apps.js'
 import { registerApps } from '../../microapps.js'
+import { playBoot } from './boot.js'
 
 registerApps('eve', EVE_APPS)
 
@@ -57,7 +58,7 @@ export class EveModule extends EventEmitter {
     bindings = BINDINGS
     values = VALUES.map(([id, label, text]) => ({ id, label, text }))
     actionTypes = {}
-    hasBoot = false
+    hasBoot = true
 
     // What we know
     character = null; system = null; sysInfo = null
@@ -238,6 +239,7 @@ export class EveModule extends EventEmitter {
         return null
     }
     async runAction() {}
+    playBoot(controller) { return playBoot(controller, this) }
 
     // For the Modules panel
     async setupInfo() {
