@@ -593,13 +593,16 @@ function actionRow(a, list, i) {
         const dev = a.device && a.device !== currentDevice ? a.device : ''
         const pages = dev ? (allPages[dev]?.pages ?? []) : profile.pages.map(p => ({ id: p.id, name: p.name }))
         if (a.op === 'set' && !pages.some(p => p.id === a.pageId)) a.pageId = pages[Math.min(Number(a.index) || 0, pages.length - 1)]?.id
+        const deviceSel = h('select', { onchange: e => { a.device = e.target.value; delete a.pageId; save(true) } },
+            h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),
+            Object.entries(allPages).filter(([id]) => id !== currentDevice).map(([id, d]) => h('option', { value: id, selected: dev === id }, d.name)))
+        // Reads as "Go to <device>'s <page>" or "Next page on <device>"
         return h('div', { class: 'action' }, typeLabel,
             h('select', { onchange: set('op', String, true) }, [['next', 'Next page'], ['prev', 'Previous page'], ['set', 'Go to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
+            a.op !== 'set' && h('span', { class: 'hint' }, 'on'),
+            deviceSel,
+            a.op === 'set' && h('span', { class: 'hint' }, "'s"),
             a.op === 'set' && h('select', { onchange: e => { a.pageId = e.target.value; save() } }, pages.map(pg => h('option', { value: pg.id, selected: a.pageId === pg.id }, pg.name))),
-            h('span', { class: 'hint' }, 'on'),
-            h('select', { onchange: e => { a.device = e.target.value; delete a.pageId; save(true) } },
-                h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),
-                Object.entries(allPages).filter(([id]) => id !== currentDevice).map(([id, d]) => h('option', { value: id, selected: dev === id }, d.name))),
             remove)
     }
     if (a.type === 'state') {
