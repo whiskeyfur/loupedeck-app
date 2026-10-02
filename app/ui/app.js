@@ -909,7 +909,7 @@ function actionRow(a, list, i) {
         const dev = a.device === '*' ? '*' : a.device && a.device !== currentDevice ? a.device : ''
         return h('div', { class: 'action' }, typeLabel,
             h('select', { onchange: set('op', String, true) }, [['up', 'Brighter by'], ['down', 'Dimmer by'], ['set', 'Set to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
-            h('input', { type: 'number', min: a.op === 'set' ? 5 : 1, max: 100, step: 5, value: a.value ?? 10, style: 'width:64px', oninput: set('value', Number) }),
+            h('input', { type: 'number', min: a.op === 'set' ? 0 : 1, max: 100, step: 5, value: a.value ?? 10, style: 'width:64px', oninput: set('value', Number) }),
             h('span', { class: 'hint' }, '% on'),
             h('select', { onchange: e => { a.device = e.target.value; save(true) } },
                 h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),

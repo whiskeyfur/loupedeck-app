@@ -194,7 +194,7 @@ export class Controller extends EventEmitter {
     }
 
     setBrightness(value) {
-        this.profile.brightness = Math.min(1, Math.max(0.05, value))
+        this.profile.brightness = Math.min(1, Math.max(0, value))
         this.saveProfile()
         this.emit('brightness', { value: this.profile.brightness })
         return this.device?.setBrightness(this.profile.brightness)
