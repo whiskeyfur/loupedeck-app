@@ -5,8 +5,8 @@ import { EventEmitter } from 'node:events'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import path from 'node:path'
-import { openCT } from '../src/device.js'
-import { CONTROLS, CONTROL_BY_ID, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
+import { openDevice, MODELS } from '../src/device.js'
+import { CONTROL_BY_ID, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
@@ -28,18 +28,23 @@ function filterMatches(filter, data) {
 const sleep = ms => new Promise(res => setTimeout(res, ms))
 
 export class Controller extends EventEmitter {
-    constructor({ profilePath }) {
+    // One controller per device model. The virtual keyboard and the Elite
+    // status watcher are shared between devices; pass them in, or the
+    // controller makes and runs its own.
+    constructor({ profilePath, model = 'ct', keyboard, elite }) {
         super()
         this.profilePath = profilePath
+        this.model = model
+        this.name = MODELS[model].name
+        this.controls = controlsFor(model)
+        this.controlIds = new Set(this.controls.map(c => c.id))
         this.device = null
         this.deviceStatus = 'connecting'
-        this.keyboard = new VirtualKeyboard()
-        this.keyboard.on('status', s => {
-            this.emit('status', this.status())
-            if (s !== 'ready') this.log(`Virtual keyboard ${s}`)
-        })
+        this.ownsShared = !keyboard
+        this.keyboard = keyboard ?? new VirtualKeyboard()
+        this.keyboard.on('status', () => this.emit('status', this.status()))
         this.touchKeys = new Map() // touch id -> key control id
-        this.elite = new EliteStatus()
+        this.elite = elite ?? new EliteStatus()
         this.elite.on('triggers', t => this.runRules(t))
         this.elite.on('status', status => this.syncBindings(status))
         this.elite.on('contexts', contexts => {
@@ -51,21 +56,25 @@ export class Controller extends EventEmitter {
 
     async start() {
         this.profile = await this.loadProfile()
-        this.keyboard.start()
-        this.elite.start()
+        if (this.ownsShared) {
+            this.keyboard.start()
+            this.elite.start()
+        }
         this.connectLoop()
     }
 
     async stop() {
         this.stopping = true
-        this.keyboard.stop()
-        this.elite.stop()
+        if (this.ownsShared) {
+            this.keyboard.stop()
+            this.elite.stop()
+        }
         await this.drawQueue.catch(() => {})
         await this.device?.close()
     }
 
     status() {
-        return { device: this.deviceStatus, keyboard: this.keyboard.status }
+        return { connection: this.deviceStatus, keyboard: this.keyboard.status }
     }
 
     log(message) {
@@ -76,10 +85,10 @@ export class Controller extends EventEmitter {
 
     async loadProfile() {
         try {
-            return upgradeProfile(JSON.parse(await readFile(this.profilePath, 'utf8')))
+            return upgradeProfile(JSON.parse(await readFile(this.profilePath, 'utf8')), this.model)
         } catch (err) {
             if (err.code !== 'ENOENT') this.log(`Couldn't read profile (${err.message}); starting fresh`)
-            return defaultProfile()
+            return defaultProfile(this.model)
         }
     }
 
@@ -236,7 +245,7 @@ export class Controller extends EventEmitter {
         for (const p of this.profile.pages) for (const k of Object.values(p.keys ?? {})) apply(k)
         if (!changed.size) return
         this.saveProfile()
-        for (const c of CONTROLS) {
+        for (const c of this.controls) {
             const d = this.data(c.id)
             if (!changed.has(d)) continue
             this.emit('current', { id: c.id, current: d.current, page: this.profile.page })
@@ -302,7 +311,7 @@ export class Controller extends EventEmitter {
 
     async allPreviews() {
         const out = {}
-        for (const c of CONTROLS) out[c.id] = await this.preview(c.id)
+        for (const c of this.controls) out[c.id] = await this.preview(c.id)
         return out
     }
 
@@ -336,7 +345,7 @@ export class Controller extends EventEmitter {
 
     async syncAll() {
         await this.device?.setBrightness(this.profile.brightness ?? 0.8)
-        for (const c of CONTROLS) await this.pushToDevice(c.id)
+        for (const c of this.controls) await this.pushToDevice(c.id)
     }
 
     // ---- device ----
@@ -344,7 +353,7 @@ export class Controller extends EventEmitter {
     async connectLoop() {
         while (!this.stopping && !this.device) {
             try {
-                const device = await openCT({ reconnectInterval: false })
+                const device = await openDevice(this.model, { reconnectInterval: false })
                 this.attach(device)
                 const info = await Promise.race([device.getInfo(), sleep(2000).then(() => ({}))])
                 this.setDeviceStatus('connected')
@@ -404,7 +413,7 @@ export class Controller extends EventEmitter {
     // ---- actions ----
 
     async trigger(id, trig) {
-        if (!CONTROL_BY_ID[id]) return
+        if (!this.controlIds.has(id)) return
         const state = this.currentState(id)
         const ignored = this.suppressTurn(id, trig, state)
         this.emit('input', { id, trigger: trig, ignored })

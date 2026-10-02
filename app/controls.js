@@ -28,6 +28,15 @@ const square = [
 export const CONTROLS = [...keys, ...knobs, ...dial, ...round, ...square]
 export const CONTROL_BY_ID = Object.fromEntries(CONTROLS.map(c => [c.id, c]))
 
+// Which controls each device has. The Razer Stream Controller is a Loupedeck
+// Live: same keys, knobs and round buttons as the CT, without the dial and
+// square buttons.
+export const MODEL_CONTROLS = {
+    ct: CONTROLS,
+    rsc: CONTROLS.filter(c => ['key', 'knob', 'round'].includes(c.kind)),
+}
+export const controlsFor = model => MODEL_CONTROLS[model] ?? CONTROLS
+
 // Which strip and row each knob's label is drawn on
 export const STRIP_SLOTS = {
     knobTL: ['left', 0], knobCL: ['left', 1], knobBL: ['left', 2],
@@ -100,19 +109,19 @@ export function controlData(profile, id, page = profile.page) {
     return isPaged(id) ? resolveKey(profile, page, id).data : profile.controls[id]
 }
 
-export function defaultProfile() {
+export function defaultProfile(model = 'ct') {
     return {
         version: 3,
         brightness: 0.8,
         page: 0,
         pages: [fullPage('Page 1')],
-        controls: Object.fromEntries(CONTROLS.filter(c => !isPaged(c.id)).map(c => [c.id, { current: 0, states: [defaultState(c)] }])),
+        controls: Object.fromEntries(controlsFor(model).filter(c => !isPaged(c.id)).map(c => [c.id, { current: 0, states: [defaultState(c)] }])),
     }
 }
 
 // Bring an older or partial profile up to the current shape
-export function upgradeProfile(saved) {
-    const fresh = defaultProfile()
+export function upgradeProfile(saved, model = 'ct') {
+    const fresh = defaultProfile(model)
     saved.controls ??= {}
     if (!saved.pages?.length) {
         // Version 1 kept the touch keys with the other controls: they become page 1
@@ -126,7 +135,7 @@ export function upgradeProfile(saved) {
         page.parent ??= null
         page.keys ??= {}
     }
-    for (const c of CONTROLS) if (!isPaged(c.id) && !saved.controls[c.id]?.states?.length) saved.controls[c.id] = fresh.controls[c.id]
+    for (const c of controlsFor(model)) if (!isPaged(c.id) && !saved.controls[c.id]?.states?.length) saved.controls[c.id] = fresh.controls[c.id]
     saved.page = Math.min(Math.max(0, saved.page ?? 0), saved.pages.length - 1)
     saved.version = 3
     return saved

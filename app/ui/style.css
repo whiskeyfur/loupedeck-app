@@ -105,3 +105,8 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 .if-block { border-top: 1px dashed var(--line); }
 .nested { flex-basis: 100%; margin-left: 24px; padding-left: 10px; border-left: 2px solid #3a4652; }
 .nested > select { margin-top: 4px; }
+#devices { display: flex; gap: 4px; }
+.devtab { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; padding: 6px 12px; }
+.devtab.active { border-color: var(--accent); color: var(--accent); background: #2a2214; }
+.devtab .dot { width: 8px; height: 8px; border-radius: 50%; background: #55606b; }
+.devtab .dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }

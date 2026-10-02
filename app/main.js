@@ -2,11 +2,11 @@ import { app, BrowserWindow, ipcMain, dialog } from 'electron'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CONTROLS } from './controls.js'
+import { VirtualKeyboard } from './keyboard.js'
 import { Controller } from './controller.js'
 import { normalizeImage } from './render.js'
 import { getEliteBindings } from './elite.js'
-import { CONTEXTS } from './elite-status.js'
+import { CONTEXTS, EliteStatus } from './elite-status.js'
 import { triggerCatalogue } from './elite-events.js'
 
 app.setName('loupedeck-app')
@@ -20,39 +20,60 @@ app.on('second-instance', () => {
 })
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const controller = new Controller({ profilePath: path.join(app.getPath('userData'), 'profile.json') })
+const userData = app.getPath('userData')
+
+// One controller per supported device, sharing the virtual keyboard and the
+// Elite status watcher. A device that isn't plugged in just shows as
+// "not connected" and is picked up when it appears.
+const keyboard = new VirtualKeyboard()
+const elite = new EliteStatus()
+const devices = {
+    ct: new Controller({ model: 'ct', profilePath: path.join(userData, 'profile.json'), keyboard, elite }),
+    rsc: new Controller({ model: 'rsc', profilePath: path.join(userData, 'profile-rsc.json'), keyboard, elite }),
+}
 let win
 
 function send(channel, data) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
-for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent']) controller.on(ch, d => send(ch, d))
+for (const [id, controller] of Object.entries(devices)) {
+    for (const ch of ['status', 'log', 'input', 'current', 'preview', 'pages', 'elite', 'gameevent']) controller.on(ch, d => send(ch, { ...d, device: id }))
+}
+keyboard.on('status', s => { if (s !== 'ready') send('log', { device: '*', message: `Virtual keyboard ${s}` }) })
 
-ipcMain.handle('init', async () => ({
-    controls: CONTROLS,
+const deviceList = () => Object.entries(devices).map(([id, c]) => ({ id, name: c.name, status: c.deviceStatus }))
+
+// Handlers for one device take its id first
+const handle = (channel, fn) => ipcMain.handle(channel, (_e, dev, ...args) => fn(devices[dev] ?? devices.ct, ...args))
+
+handle('init', async controller => ({
+    device: controller.model,
+    devices: deviceList(),
+    controls: controller.controls,
     profile: controller.profile,
     previews: await controller.allPreviews(),
     status: controller.status(),
     eliteContexts: CONTEXTS.map(({ id, label }) => ({ id, label })),
-    currentContexts: controller.elite.contexts,
+    currentContexts: elite.contexts,
     triggers: triggerCatalogue(),
 }))
-ipcMain.handle('control:update', (_e, id, data, page) => controller.updateControl(id, data, page))
-ipcMain.handle('page:set', (_e, i) => controller.setPage(i))
-ipcMain.handle('page:add', (_e, mode) => controller.addPage(mode))
-ipcMain.handle('page:parent', (_e, i, parentId) => controller.setPageParent(i, parentId))
-ipcMain.handle('key:override', (_e, page, id) => controller.overrideKey(page, id))
-ipcMain.handle('key:inherit', (_e, page, id) => controller.inheritKey(page, id))
-ipcMain.handle('page:rename', (_e, i, name) => controller.renamePage(i, name))
-ipcMain.handle('page:delete', (_e, i) => controller.deletePage(i))
-ipcMain.handle('page:auto', (_e, i, contexts) => controller.setPageAuto(i, contexts))
-ipcMain.handle('autopages', (_e, on) => controller.setAutoPages(on))
-ipcMain.handle('rules:update', (_e, rules) => controller.updateRules(rules))
-ipcMain.handle('rules:test', (_e, trigger) => controller.runRules({ ids: [trigger], initial: false, data: {}, test: true }))
-ipcMain.handle('control:current', (_e, id, index) => controller.setCurrent(id, index))
-ipcMain.handle('control:test', (_e, id, trigger) => controller.trigger(id, trigger))
+handle('control:update', (c, id, data, page) => c.updateControl(id, data, page))
+handle('page:set', (c, i) => c.setPage(i))
+handle('page:add', (c, mode) => c.addPage(mode))
+handle('page:parent', (c, i, parentId) => c.setPageParent(i, parentId))
+handle('key:override', (c, page, id) => c.overrideKey(page, id))
+handle('key:inherit', (c, page, id) => c.inheritKey(page, id))
+handle('page:rename', (c, i, name) => c.renamePage(i, name))
+handle('page:delete', (c, i) => c.deletePage(i))
+handle('page:auto', (c, i, contexts) => c.setPageAuto(i, contexts))
+handle('autopages', (c, on) => c.setAutoPages(on))
+handle('rules:update', (c, rules) => c.updateRules(rules))
+handle('rules:test', (c, trigger) => c.runRules({ ids: [trigger], initial: false, data: {}, test: true }))
+handle('control:current', (c, id, index) => c.setCurrent(id, index))
+handle('control:test', (c, id, trigger) => c.trigger(id, trigger))
+handle('brightness', (c, v) => c.setBrightness(v))
+ipcMain.handle('devices', () => deviceList())
 ipcMain.handle('elite:bindings', () => getEliteBindings())
-ipcMain.handle('brightness', (_e, v) => controller.setBrightness(v))
 ipcMain.handle('image:pick', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }] })
     if (res.canceled || !res.filePaths[0]) return null
@@ -60,10 +81,12 @@ ipcMain.handle('image:pick', async () => {
 })
 
 app.whenReady().then(async () => {
-    await controller.start()
+    keyboard.start()
+    elite.start()
+    await Promise.all(Object.values(devices).map(c => c.start()))
     win = new BrowserWindow({
         width: 1280, height: 860, minWidth: 1000, minHeight: 700,
-        title: 'Loupedeck CT', backgroundColor: '#0d1014', autoHideMenuBar: true,
+        title: 'Loupedeck', backgroundColor: '#0d1014', autoHideMenuBar: true,
         webPreferences: { preload: path.join(here, 'preload.cjs') },
     })
     await win.loadFile(path.join(here, 'ui', 'index.html'))
@@ -84,7 +107,9 @@ app.on('before-quit', async e => {
     e.preventDefault()
     quitting = true
     // Close the serial session cleanly so the device accepts the next connect
-    await Promise.race([controller.stop(), new Promise(r => setTimeout(r, 2000))])
+    keyboard.stop()
+    elite.stop()
+    await Promise.race([Promise.all(Object.values(devices).map(c => c.stop())), new Promise(r => setTimeout(r, 2000))])
     app.exit(0)
 })
 app.on('window-all-closed', () => app.quit())

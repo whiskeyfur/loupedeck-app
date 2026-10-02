@@ -639,9 +639,9 @@ function recordKeys(input, button, done) {
 
 function showStatus(s) {
     const dev = document.getElementById('device-status'), kb = document.getElementById('keyboard-status')
-    dev.textContent = `Device: ${s.device}`
-    dev.title = s.device
-    dev.className = `pill ${s.device === 'connected' ? 'ok' : 'bad'}`
+    dev.textContent = `Device: ${s.connection}`
+    dev.title = s.connection
+    dev.className = `pill ${s.connection === 'connected' ? 'ok' : 'bad'}`
     kb.textContent = `Keyboard: ${s.keyboard}`
     kb.title = s.keyboard
     kb.className = `pill ${s.keyboard === 'ready' ? 'ok' : 'bad'}`
@@ -654,52 +654,86 @@ function log(message) {
     el.scrollTop = el.scrollHeight
 }
 
-// ---------- startup ----------
+// ---------- devices & startup ----------
 
-const init = await api.init()
-controls = init.controls
-byId = Object.fromEntries(controls.map(c => [c.id, c]))
-profile = init.profile
-previews = init.previews
-eliteContexts = init.eliteContexts
-triggers = init.triggers
-triggerById = Object.fromEntries(triggers.map(t => [t.id, t]))
-document.getElementById('rules-btn').addEventListener('click', () => select(RULES))
-api.on('gameevent', ({ ids, initial, time }) => {
-    if (initial) return
-    for (const id of ids) recentEvents.unshift({ id, time })
-    recentEvents = recentEvents.slice(0, 12)
-    renderFeed()
-})
-currentContexts = init.currentContexts
-buildDevice()
-renderTabs()
-showElite()
-const autoBox = document.getElementById('autopages')
-autoBox.checked = profile.autoPages !== false
-autoBox.addEventListener('change', () => { profile.autoPages = autoBox.checked; api.setAutoPages(autoBox.checked) })
-api.on('elite', ({ contexts }) => { currentContexts = contexts; showElite(); if (autoOpen) renderAuto() })
+const DEVICE_HEIGHT = { ct: 650, rsc: 372 }
+let currentDevice = 'ct'
+const deviceStatus = {}
+let deviceNames = {}
+const mine = d => d.device === currentDevice || d.device === '*'
+
+function renderDeviceTabs() {
+    const bar = document.getElementById('devices')
+    bar.replaceChildren(...Object.entries(deviceNames).map(([id, name]) => {
+        const connected = deviceStatus[id] === 'connected'
+        return h('button', { class: `devtab${id === currentDevice ? ' active' : ''}`, title: `${name}: ${deviceStatus[id] ?? '…'}`, onclick: () => id !== currentDevice && loadDevice(id) },
+            h('span', { class: `dot${connected ? ' on' : ''}` }), name)
+    }))
+}
+
+// Show one device in the editor
+async function loadDevice(dev, selectId) {
+    api.setDevice(dev)
+    currentDevice = dev
+    const init = await api.init()
+    controls = init.controls
+    byId = Object.fromEntries(controls.map(c => [c.id, c]))
+    profile = init.profile
+    previews = init.previews
+    eliteContexts = init.eliteContexts
+    currentContexts = init.currentContexts
+    triggers = init.triggers
+    triggerById = Object.fromEntries(triggers.map(t => [t.id, t]))
+    for (const d of init.devices) { deviceNames[d.id] = d.name; deviceStatus[d.id] = d.status }
+    recentEvents = []
+    selected = null
+    editing = 0
+    autoOpen = false
+    document.getElementById('ct').style.height = `${DEVICE_HEIGHT[dev] ?? 650}px`
+    document.getElementById('ct').dataset.model = dev
+    buildDevice()
+    renderTabs()
+    showElite()
+    showStatus(init.status)
+    renderDeviceTabs()
+    document.getElementById('autopages').checked = profile.autoPages !== false
+    document.getElementById('brightness').value = profile.brightness ?? 0.8
+    document.getElementById('inspector').replaceChildren(h('p', { class: 'hint' }, `Click a control on the ${deviceNames[dev]} picture, or press it on the device.`))
+    fitDevice()
+    if (selectId) await select(selectId)
+}
 
 // Shrink the device picture to fit the window
 function fitDevice() {
     const stage = document.getElementById('stage'), ct = document.getElementById('ct')
     const tabs = document.getElementById('pages').offsetHeight + document.getElementById('page-auto').offsetHeight
-    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / 650, (stage.clientWidth - 32) / 640)
+    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / (DEVICE_HEIGHT[currentDevice] ?? 650), (stage.clientWidth - 32) / 640)
 }
 new ResizeObserver(fitDevice).observe(document.getElementById('stage'))
 new ResizeObserver(fitDevice).observe(document.getElementById('pages'))
 new ResizeObserver(fitDevice).observe(document.getElementById('page-auto'))
-showStatus(init.status)
-await refreshElite()
+
+document.getElementById('rules-btn').addEventListener('click', () => select(RULES))
+document.getElementById('autopages').addEventListener('change', e => { profile.autoPages = e.target.checked; api.setAutoPages(e.target.checked) })
+document.getElementById('brightness').addEventListener('input', e => { profile.brightness = Number(e.target.value); api.setBrightness(profile.brightness) })
 window.addEventListener('focus', async () => { await refreshElite(); if (selected) renderInspector() })
 
-const brightness = document.getElementById('brightness')
-brightness.value = profile.brightness ?? 0.8
-brightness.addEventListener('input', () => { profile.brightness = Number(brightness.value); api.setBrightness(profile.brightness) })
-
-api.on('status', showStatus)
-api.on('log', ({ message }) => log(message))
-api.on('preview', ({ id, images }) => {
+api.on('gameevent', d => {
+    if (!mine(d) || d.initial) return
+    for (const id of d.ids) recentEvents.unshift({ id, time: d.time })
+    recentEvents = recentEvents.slice(0, 12)
+    renderFeed()
+})
+api.on('elite', d => { if (!mine(d)) return; currentContexts = d.contexts; showElite(); if (autoOpen) renderAuto() })
+api.on('status', d => {
+    deviceStatus[d.device] = d.connection
+    renderDeviceTabs()
+    if (mine(d)) showStatus(d)
+})
+api.on('log', d => { if (mine(d)) log(d.message) })
+api.on('preview', d => {
+    if (!mine(d)) return
+    const { id, images } = d
     previews[id] = images
     updateDevice()
     if (id === selected) images.forEach((src, i) => {
@@ -709,10 +743,11 @@ api.on('preview', ({ id, images }) => {
         if (big && src) big.src = src
     })
 })
-api.on('pages', ({ page, pages, previews: keyPreviews }) => {
-    profile.page = page
-    profile.pages = pages
-    Object.assign(previews, keyPreviews)
+api.on('pages', d => {
+    if (!mine(d)) return
+    profile.page = d.page
+    profile.pages = d.pages
+    Object.assign(previews, d.previews)
     renderTabs()
     updateDevice()
     if (selected) {
@@ -720,15 +755,27 @@ api.on('pages', ({ page, pages, previews: keyPreviews }) => {
         renderInspector()
     }
 })
-api.on('current', ({ id, current, page }) => {
+api.on('current', d => {
+    if (!mine(d)) return
+    const { id, current, page } = d
     if (isPaged(id) && page !== profile.page) return
     data(id).current = current
     updateDevice()
     if (id === selected) { editing = current; renderInspector() }
 })
-api.on('input', ({ id, trigger, ignored }) => {
+api.on('input', d => {
+    const { id, trigger, ignored } = d
+    const follow = document.getElementById('follow').checked && trigger === 'press'
+    const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
+    // Pressing something on the other device brings that device up in the editor
+    if (d.device !== currentDevice) {
+        if (follow && !typing) loadDevice(d.device, id)
+        return
+    }
     flash(id, trigger)
     if (trigger !== 'release') log(`${byId[id].label}: ${TRIGGER_NAMES[trigger]}${ignored ? ' (ignored, once per twist)' : ''}`)
-    const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
-    if (document.getElementById('follow').checked && trigger === 'press' && id !== selected && !typing) select(id)
+    if (follow && id !== selected && !typing) select(id)
 })
+
+await refreshElite()
+await loadDevice('ct')

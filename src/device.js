@@ -1,4 +1,5 @@
-// Finds and opens the attached Loupedeck CT.
+// Finds and opens Loupedeck-protocol devices: the Loupedeck CT and the
+// Razer Stream Controller (a rebadged Loupedeck Live).
 //
 // Two workarounds on top of the `loupedeck` library:
 //  - It only knows the CT by product ID 0x0003, but newer CT units (like this
@@ -13,7 +14,7 @@
 //    junk, and retries.
 import { access, constants } from 'node:fs/promises'
 import { SerialPort } from 'serialport'
-import { LoupedeckDevice, LoupedeckCT } from 'loupedeck'
+import { LoupedeckDevice, LoupedeckCT, RazerStreamController } from 'loupedeck'
 import LoupedeckSerialConnection from 'loupedeck/connections/serial.js'
 import { MagicByteLengthParser } from 'loupedeck/parser.js'
 
@@ -86,11 +87,8 @@ const SINGLE_SCREEN = {
     right: { id: Buffer.from('\x00M'), width: 60, height: 270, offset: [420, 0] },
 }
 
-export class CT extends LoupedeckCT {
-    constructor({ productId, ...args } = {}) {
-        super(args)
-        if (productId === 0x0007) this.displays = { ...this.displays, ...SINGLE_SCREEN }
-    }
+// Use the robust handshake for any device class from the library
+const robust = Base => class extends Base {
     async connect() {
         this.connection = new RobustSerialConnection({ path: this.path })
         this.connection.on('connect', this.onConnect.bind(this))
@@ -100,24 +98,38 @@ export class CT extends LoupedeckCT {
     }
 }
 
-export async function findCT() {
-    const devices = await LoupedeckDevice.list({ ignoreWebsocket: true })
-    const ct = devices.find(d => d.vendorId === 0x2ec2 && CT_PRODUCT_IDS.includes(d.productId))
-    if (!ct) {
-        const seen = devices.map(d => `${d.path} (pid 0x${d.productId?.toString(16)})`).join(', ') || 'none'
-        throw new Error(`No Loupedeck CT found. Loupedeck devices seen: ${seen}`)
+export class CT extends robust(LoupedeckCT) {
+    constructor({ productId, ...args } = {}) {
+        super(args)
+        if (productId === 0x0007) this.displays = { ...this.displays, ...SINGLE_SCREEN }
     }
-    return ct
 }
 
-export async function openCT({ path, productId = 0x0007, reconnectInterval = 3000 } = {}) {
-    if (!path) ({ path, productId } = await findCT())
+export class RSC extends robust(RazerStreamController) {}
+
+export const MODELS = {
+    ct: { name: 'Loupedeck CT', match: d => d.vendorId === 0x2ec2 && CT_PRODUCT_IDS.includes(d.productId), Class: CT },
+    rsc: { name: 'Razer Stream Controller', match: d => d.vendorId === 0x1532 && d.productId === 0x0d06, Class: RSC },
+}
+
+export async function findDevice(model) {
+    const devices = await LoupedeckDevice.list({ ignoreWebsocket: true })
+    const found = devices.find(MODELS[model].match)
+    if (!found) throw new Error(`No ${MODELS[model].name} found`)
+    return found
+}
+
+export async function openDevice(model, { path, productId, reconnectInterval = 3000 } = {}) {
+    if (!path) ({ path, productId } = await findDevice(model))
     try {
         await access(path, constants.R_OK | constants.W_OK)
     } catch {
         throw new Error(`Can't open ${path} (permission denied). Install 70-loupedeck.rules from this folder into /etc/udev/rules.d/ and replug the device.`)
     }
-    const device = new CT({ path, productId, autoConnect: false, reconnectInterval })
+    const device = new MODELS[model].Class({ path, productId, autoConnect: false, reconnectInterval })
     await device.connect()
     return device
 }
+
+export const findCT = () => findDevice('ct')
+export const openCT = (opts = {}) => openDevice('ct', { productId: 0x0007, ...opts })
