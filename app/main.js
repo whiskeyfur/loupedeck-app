@@ -243,7 +243,7 @@ handle('profile:export', async c => {
     return res.filePath
 })
 // Page names of every device, for "Switch page … on <device>"
-ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })) }])))
+ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })), surfaces: c.surfaces(), apps: appList() }])))
 ipcMain.handle('devices', () => deviceList())
 ipcMain.handle('elite:bindings', () => getEliteBindings())
 ipcMain.handle('image:pick', async () => {

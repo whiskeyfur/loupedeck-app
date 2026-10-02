@@ -9,7 +9,7 @@ import { openDevice, listDevices, MODELS } from '../src/device.js'
 import { CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
 import { playBoot } from './boot.js'
-import { createApp, renderApp, renderToast, isLive } from './microapps.js'
+import { createApp, renderApp, renderToast, isLive, appList } from './microapps.js'
 import { toastFor, FLAG_TOASTS } from './alerts.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
@@ -868,6 +868,21 @@ export class Controller extends EventEmitter {
             const now = bindingState(a.state, this.elite.status)
             if (now === null) throw new Error(`can't check ${b.label}: no game status`)
             if (now === Number(a.value)) await this.runList(id, a.actions ?? [], `If ${b.label} is ${b.states[a.value]}`)
+            break
+        }
+        case 'app': {
+            // Put an app on a screen (this device or another): a chosen one,
+            // the next in the list, or none
+            const target = a.device && a.device !== this.id ? this.peers?.[a.device] : this
+            if (!target) throw new Error(`no device ${a.device}`)
+            const surface = a.surface || target.surfaces()[0]?.id
+            if (!surface) throw new Error(`${target.name} has no screen for apps`)
+            let app = a.app || null
+            if (app === 'next') {
+                const ids = appList().map(x => x.id), cur = target.profile.apps?.[surface]
+                app = ids[(ids.indexOf(cur) + 1) % ids.length]
+            }
+            await target.setApp(surface, app)
             break
         }
         case 'ifvalue':

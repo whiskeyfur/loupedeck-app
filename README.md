@@ -85,6 +85,8 @@ For each control you can:
   **Alerts**: pick a screen and game events flash on it (interdiction, fuel
   low, shields down, mission complete, valuable scans, docking pad…).
   **Data sharing** (EDDN, EDSM, Inara) is off until switched on there.
+- **Switch app** action: put a chosen app, the next app, or none on a screen
+  of this or another device (e.g. a key that cycles the Galleon screen).
 - **If value…** action: compare fuel %, hull %, cargo, jumps left, credits,
   missions, system, station or legal state, and run nested actions.
 - More bindable lamps (Game data): wanted/fined, cargo hold full, stolen or

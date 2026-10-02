@@ -8,7 +8,7 @@ const api = window.api
 
 const SYMBOLS = ['▲', '▼', '◀', '▶', '●', '○', '■', '★', '⚠', '⚡', '⚙', '✈', '⛽', '☢', '⊕', '↺', '⇄', '⏻', '✓', '✕']
 const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
-const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
+const ACTION_TYPES = { elite: 'Elite Dangerous', key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', app: 'Switch app', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
 
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
@@ -651,6 +651,7 @@ function newAction(type) {
     if (type === 'key') return { type, keys: '', mode: 'tap', hold: 60 }
     if (type === 'command') return { type, command: '' }
     if (type === 'if') return { type, state: 'masslock', value: 1, actions: [] }
+    if (type === 'app') return { type, surface: '', app: 'next', device: '' }
     if (type === 'ifvalue') return { type, what: 'fuel', op: '<', value: 25, actions: [] }
     if (type === 'stop') return { type }
     if (type === 'delay') return { type, ms: 1000 }
@@ -694,6 +695,20 @@ function actionRow(a, list, i) {
     if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel,
         h('input', { type: 'number', min: 0, step: 0.1, value: (Number(a.ms) || 0) / 1000, oninput: e => { a.ms = Math.round(Number(e.target.value) * 1000); save() } }), h('span', { class: 'hint' }, 'seconds'), remove)
     if (a.type === 'stop') return h('div', { class: 'action' }, typeLabel, h('span', { class: 'hint' }, 'Skip all the actions after this one'), remove)
+    if (a.type === 'app') {
+        // Which device's screens: this one (default) or another
+        const dev = a.device && a.device !== currentDevice ? a.device : ''
+        const info = allPages[dev || currentDevice] ?? { surfaces: [], apps: [] }
+        if (!info.surfaces.some(s => s.id === a.surface)) a.surface = info.surfaces[0]?.id ?? ''
+        return h('div', { class: 'action' }, typeLabel,
+            h('select', { onchange: e => { a.device = e.target.value; a.surface = ''; save(true) } },
+                h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),
+                Object.entries(allPages).filter(([id, d]) => id !== currentDevice && d.surfaces.length).map(([id, d]) => h('option', { value: id, selected: dev === id }, d.name))),
+            info.surfaces.length ? h('select', { onchange: set('surface') }, info.surfaces.map(s => h('option', { value: s.id, selected: a.surface === s.id }, s.label))) : h('span', { class: 'hint' }, 'no app screens'),
+            h('span', { class: 'hint' }, '→'),
+            h('select', { onchange: set('app') }, [['next', 'Next app'], ...info.apps.map(x => [x.id, x.title]), ['', 'None (back to normal)']].map(([v, t]) => h('option', { value: v, selected: (a.app ?? '') === v }, t))),
+            remove)
+    }
     if (a.type === 'ifvalue') {
         const whats = [['fuel', 'Fuel %'], ['fuelTons', 'Fuel (t)'], ['hull', 'Hull %'], ['cargo', 'Cargo %'], ['cargoTons', 'Cargo (t)'], ['jumps', 'Jumps left'], ['credits', 'Credits'], ['missions', 'Active missions'], ['system', 'System'], ['station', 'Station'], ['legal', 'Legal state']]
         const textual = ['system', 'station', 'legal'].includes(a.what)
