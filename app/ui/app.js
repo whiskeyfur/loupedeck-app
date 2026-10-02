@@ -1422,10 +1422,13 @@ document.getElementById('save-btn').addEventListener('click', async () => {
 // Drag a .json profile onto the window. Without preventDefault Electron would
 // navigate to the dropped file.
 let dragDepth = 0
-window.addEventListener('dragenter', e => { e.preventDefault(); if (++dragDepth === 1) document.body.classList.add('dropping') })
-window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping') } })
-window.addEventListener('dragover', e => e.preventDefault())
+// Only files count: dragging a button app onto the picture isn't a profile.
+const fileDrag = e => [...(e.dataTransfer?.types ?? [])].includes('Files')
+window.addEventListener('dragenter', e => { if (!fileDrag(e)) return; e.preventDefault(); if (++dragDepth === 1) document.body.classList.add('dropping') })
+window.addEventListener('dragleave', e => { if (!fileDrag(e)) return; if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping') } })
+window.addEventListener('dragover', e => { if (fileDrag(e)) e.preventDefault() })
 window.addEventListener('drop', async e => {
+    if (!fileDrag(e)) return
     e.preventDefault()
     dragDepth = 0
     document.body.classList.remove('dropping')
