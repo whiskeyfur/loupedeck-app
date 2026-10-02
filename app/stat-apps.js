@@ -65,8 +65,14 @@ class VramApp extends StatApp {
 class MemApp extends StatApp {
     static defaultActions = MONITOR('-p')
     static title = 'Memory'
-    static description = 'RAM in use (and swap)'
+    static description = 'Physical memory (RAM) in use'
     read() { const d = this.d; return ['RAM', d.mem ?? null, d.mem != null ? `${Math.round(d.mem)}%` : '–', d.memTotal ? `${bytes(d.memUsed)}/${bytes(d.memTotal)}` : ''] }
+}
+class SwapApp extends StatApp {
+    static defaultActions = MONITOR('-r')
+    static title = 'Swap'
+    static description = 'Swap space in use'
+    read() { const d = this.d, pct = d.swapTotal ? 100 * d.swapUsed / d.swapTotal : null; return ['SWAP', pct, pct != null ? `${Math.round(pct)}%` : 'none', d.swapTotal ? `${bytes(d.swapUsed)}/${bytes(d.swapTotal)}` : 'no swap'] }
 }
 class DiskApp extends StatApp {
     static defaultActions = [{ type: 'command', command: 'baobab' }]
@@ -98,4 +104,4 @@ class LoadApp extends StatApp {
 }
 
 // On Desktop pages ('none' is the Desktop module)
-registerButtonApps('none', { 'sys-cpu': CpuApp, 'sys-gpu': GpuApp, 'sys-vram': VramApp, 'sys-mem': MemApp, 'sys-disk': DiskApp, 'sys-net': NetApp, 'sys-temp': TempApp, 'sys-load': LoadApp })
+registerButtonApps('none', { 'sys-cpu': CpuApp, 'sys-gpu': GpuApp, 'sys-vram': VramApp, 'sys-mem': MemApp, 'sys-swap': SwapApp, 'sys-disk': DiskApp, 'sys-net': NetApp, 'sys-temp': TempApp, 'sys-load': LoadApp })

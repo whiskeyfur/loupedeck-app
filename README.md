@@ -161,7 +161,7 @@ For each control you can:
   1×1 stat apps for this computer (`app/stat-apps.js`, sampled every 2 s by
   `app/system-stats.js`): **CPU** (load, temperature), **GPU** (load,
   temperature, power; NVIDIA via nvidia-smi or AMD via sysfs), **VRAM**,
-  **Memory**, **Disk** (root, space free), **Network** (down/up),
+  **Memory** (RAM), **Swap**, **Disk** (root, space free), **Network** (down/up),
   **Temperatures** (CPU, plus a liquid cooler's coolant if it reports one)
   and **Load & uptime**; the arcs turn amber at 70% and red at 90%.
   Any button app can run actions when pressed: select one of its keys and
