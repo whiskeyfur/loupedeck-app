@@ -53,6 +53,7 @@ function buildDevice() {
         if (c.kind === 'dial') el.append(h('div', { class: 'dialscreen' }, h('img')))
         if (c.kind === 'round') el.append(ROUND_LABELS[Number(c.id.slice(3))])
         if (c.kind === 'square') el.append(c.label)
+        if (c.kind === 'knob' || c.kind === 'dial') dragToTurn(el, c.id)
         ct.append(el)
         if (c.kind === 'knob') {
             const st = layoutFor(currentModel).strips[c.id]
@@ -60,6 +61,33 @@ function buildDevice() {
         }
     }
     updateDevice()
+}
+
+// Dragging a knob or the dial sideways in the picture turns it, as if turned
+// on the device (right = clockwise, one tick per 18px); a plain click still
+// just selects it
+function dragToTurn(el, id) {
+    el.addEventListener('mousedown', e => {
+        if (e.button !== 0) return
+        e.preventDefault()
+        const startX = e.clientX, zoom = Number(document.getElementById('ct').style.zoom) || 1
+        let sent = 0
+        const move = ev => {
+            const ticks = Math.trunc((ev.clientX - startX) / zoom / 18)
+            while (sent !== ticks) {
+                const delta = ticks > sent ? 1 : -1
+                api.test(id, delta > 0 ? 'cw' : 'ccw')
+                sent += delta
+            }
+        }
+        window.addEventListener('mousemove', move)
+        window.addEventListener('mouseup', () => {
+            window.removeEventListener('mousemove', move)
+            // Swallow the click that follows a drag so it doesn't reselect
+            if (sent !== 0) el.draggedAt = Date.now()
+        }, { once: true })
+    })
+    el.addEventListener('click', ev => { if (Date.now() - (el.draggedAt ?? 0) < 300) ev.stopImmediatePropagation() }, { capture: true })
 }
 
 function updateDevice() {
