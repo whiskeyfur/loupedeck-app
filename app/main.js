@@ -211,8 +211,12 @@ ipcMain.handle('eve:login', async () => {
     try {
         const { url, done, paste } = eve().esi.login()
         shell.openExternal(url)
-        // Another callback address: the editor asks for the address the browser lands on
-        if (paste) return { ok: true, paste: true }
+        // Another callback address: the editor asks for the address the browser
+        // lands on, unless that page forwards the browser back here first
+        if (paste) {
+            done.then(who => { eve().refreshPilots(true); send('eve:loggedin', { character: who }) }, () => {})
+            return { ok: true, paste: true }
+        }
         const who = await done
         eve().refreshPilots(true)
         return { ok: true, character: who }

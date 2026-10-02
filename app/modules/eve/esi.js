@@ -107,9 +107,12 @@ export class Esi {
         return ['localhost', '127.0.0.1'].includes(u.hostname) ? u : null
     }
 
-    // Start a login: returns the URL to open in the browser. With the local
-    // callback, `done` resolves when EVE redirects back. With another
-    // callback, `paste` is true: call finish(addressTheBrowserLandedOn).
+    // Start a login: returns the URL to open in the browser. `done` resolves
+    // when the browser comes back to this computer: straight from EVE with the
+    // local callback, or forwarded by your own callback page to
+    // http://localhost:7482/callback (no port forwarding needed: the browser
+    // is on this computer). With another callback `paste` is true as well:
+    // finish(addressTheBrowserLandedOn) works if nothing forwards it.
     login() {
         const { clientId } = this.conf()
         if (!clientId) throw new Error('Set your EVE app Client ID first')
@@ -119,23 +122,24 @@ export class Esi {
         const callback = this.callback()
         const url = `${SSO}/authorize?response_type=code&redirect_uri=${encodeURIComponent(callback)}&client_id=${clientId}&scope=${encodeURIComponent(SCOPES.join(' '))}&code_challenge=${challenge}&code_challenge_method=S256&state=${state}`
         this.pending = { state, verifier, clientId }
-        const local = this.localCallback()
-        if (!local) return { url, paste: true }
+        const local = this.localCallback() ?? new URL(CALLBACK)
+        this.server?.close()
         const done = new Promise((resolve, reject) => {
-            const server = http.createServer(async (req, res) => {
+            const server = this.server = http.createServer(async (req, res) => {
                 const u = new URL(req.url, callback)
                 if (u.pathname !== local.pathname) { res.writeHead(404).end(); return }
                 const ok = u.searchParams.get('state') === state && u.searchParams.get('code')
-                res.writeHead(200, { 'Content-Type': 'text/html' }).end(ok ? '<h2>Logged in. You can close this tab.</h2>' : '<h2>Login failed.</h2>')
+                res.writeHead(200, { 'Content-Type': 'text/html' }).end(ok ? '<h2>Back in the Loupedeck app: finishing the EVE login there. You can close this tab.</h2>' : '<h2>Login failed.</h2>')
                 server.close()
+                this.server = null
                 if (!ok) return reject(new Error('EVE login was cancelled or didn\'t match'))
                 try { resolve(await this.finish(u.href)) } catch (err) { reject(err) }
             })
             server.on('error', reject)
             server.listen(Number(local.port) || 80, '127.0.0.1')
-            setTimeout(() => { server.close(); reject(new Error('EVE login timed out')) }, 5 * 60000)
+            setTimeout(() => { server.close(); reject(new Error('EVE login timed out')) }, 5 * 60000).unref()
         })
-        return { url, done }
+        return { url, done, paste: !this.localCallback() }
     }
 
     // Finish a login from the address EVE sent the browser to (?code=…&state=…)
@@ -143,11 +147,13 @@ export class Esi {
         const p = this.pending
         if (!p) throw new Error('start the EVE login first')
         let u
-        try { u = new URL(address.trim()) } catch { throw new Error("that isn't a web address") }
+        try { u = new URL(address.trim().replace(/&amp;/g, '&')) } catch { throw new Error("that isn't a web address") }
         const code = u.searchParams.get('code')
         if (!code) throw new Error('that address has no login code in it (it should contain ?code=)')
         if (u.searchParams.get('state') !== p.state) throw new Error("that address is from a different login attempt; start again")
         this.pending = null
+        this.server?.close()
+        this.server = null
         return this.tokenRequest({ grant_type: 'authorization_code', code, client_id: p.clientId, code_verifier: p.verifier })
     }
 

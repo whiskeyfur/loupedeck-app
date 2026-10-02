@@ -597,7 +597,7 @@ async function renderModules(box) {
     box.append(h('div', { class: 'row' }, login), pasteRow,
         h('p', { class: 'hint' }, local
             ? 'Log in each character you want ship, wallet and skills for (EVE\'s login page lets you pick the character). The browser comes back to the app by itself.'
-            : 'Your app\'s callback isn\'t on this computer, so after logging in the browser lands on that page (it may say "not found"; that\'s fine): copy the whole address from the address bar and paste it here. To skip pasting, change the callback at developers.eveonline.com to http://localhost:7482/callback and clear the Callback field.'))
+            : 'Your app\'s callback isn\'t on this computer, so after logging in the browser lands on that page: copy the whole address from the address bar and paste it here. To skip pasting, either change the callback at developers.eveonline.com to http://localhost:7482/callback and clear the Callback field, or make your callback page forward the browser to http://localhost:7482/callback with the same ?code=…&state=… (then the login finishes by itself).'))
     const watch = h('input', { type: 'text', value: eve.watch.join(', '), style: 'width:100%' })
     watch.addEventListener('change', () => api.eveConf({ watch: watch.value.split(',').map(x => x.trim()).filter(Boolean) }))
     box.append(h('h3', {}, 'Jita prices app'), h('div', { class: 'row' }, watch), h('p', { class: 'hint' }, 'Item names to show, separated by commas (exact names as in game).'))
@@ -1170,6 +1170,8 @@ api.on('game', d => {
     showGame()
     if (autoOpen) renderAuto()
 })
+// A login finished by the browser coming back (a forwarding callback page)
+api.on('eve:loggedin', d => { log(`EVE: logged in ${d.character}`); if (selected === MODULES) renderInspector() })
 api.on('modules', info => {
     setModules(info)
     showGame()
