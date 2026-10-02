@@ -41,13 +41,16 @@ const h = (tag, props = {}, ...children) => {
 
 // ---------- device picture ----------
 
+// This device's picture layout, using its screen calibration if it has one
+const lay = () => layoutFor(currentModel, profile?.calibration)
+
 function buildDevice() {
     const ct = document.getElementById('ct')
     ct.innerHTML = ''
-    const sc = layoutFor(currentModel).screen
+    const sc = lay().screen
     if (sc) ct.append(h('div', { class: 'screen', style: `left:${sc.x}px;top:${sc.y}px;width:${sc.w}px;height:${sc.h}px` }))
     for (const c of controls) {
-        const p = layoutFor(currentModel).pos[c.id]
+        const p = lay().pos[c.id]
         const el = h('div', { class: `ctl ${c.kind === 'knob' ? 'knob' : c.kind}`, 'data-id': c.id, title: c.label, style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`, onclick: () => select(c.id) })
         if (c.kind === 'key' || c.kind === 'lcd') el.append(h('img'))
         if (c.kind === 'dial') el.append(h('div', { class: 'dialscreen' }, h('img')))
@@ -60,7 +63,7 @@ function buildDevice() {
         if (c.kind === 'knob' || c.kind === 'dial') dragToTurn(el, c.id, Boolean(c.fader))
         ct.append(el)
         if (c.kind === 'knob') {
-            const st = layoutFor(currentModel).strips[c.id]
+            const st = lay().strips[c.id]
             if (st) ct.append(h('div', { class: 'ctl strip', 'data-id': c.id, 'data-strip': '1', title: `${c.label} label`, style: `left:${st.x}px;top:${st.y}px;width:${st.w}px;height:${st.h}px`, onclick: () => select(c.id) }, h('img')))
         }
     }
@@ -304,6 +307,16 @@ function renderInspector() {
     const st = ctl.states[editing]
     const kindText = { key: `${c.label.startsWith('Touch') ? 'Touch key' : 'Key'} · ${c.display?.w}×${c.display?.h} image`, knob: c.display ? 'Knob · label shown on the side strip' : 'Knob', dial: 'Big dial · round 240×240 screen', round: 'Round button · color LED', lcd: `Screen strip · ${c.display?.w}×${c.display?.h} image`, square: 'Square button' }[c.kind]
     box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, kindText))
+
+    // A deck's screen above its keys can be calibrated to line up with them
+    if (c.kind === 'lcd' && controls.some(k => k.kind === 'key')) {
+        const cal = profile.calibration
+        box.append(h('h3', {}, 'Screen alignment'),
+            h('p', { class: 'hint' }, cal ? `Calibrated: the key columns' centres are at ${cal.left} px and ${cal.right} px on the screen.` : 'Not calibrated: the picture assumes the screen is exactly as wide as the keys.'),
+            h('div', { class: 'row' },
+                h('button', { class: 'primary', onclick: async () => { const err = await api.startCalibration(); if (err) log(err) } }, 'Calibrate on the device…'),
+                cal && h('button', { onclick: () => api.resetCalibration() }, 'Reset')))
+    }
 
     // Elite game state this control follows
     box.append(h('h3', {}, 'Elite state'))
@@ -820,8 +833,8 @@ async function loadDevice(dev, selectId) {
     selected = null
     editing = 0
     autoOpen = false
-    document.getElementById('ct').style.height = `${layoutFor(currentModel).height}px`
-    document.getElementById('ct').style.width = `${layoutFor(currentModel).width ?? 640}px`
+    document.getElementById('ct').style.height = `${lay().height}px`
+    document.getElementById('ct').style.width = `${lay().width ?? 640}px`
     document.getElementById('ct').dataset.model = currentModel
     buildDevice()
     renderTabs()
@@ -840,7 +853,7 @@ async function loadDevice(dev, selectId) {
 function fitDevice() {
     const stage = document.getElementById('stage'), ct = document.getElementById('ct')
     const tabs = document.getElementById('pages').offsetHeight + document.getElementById('page-auto').offsetHeight
-    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / layoutFor(currentModel).height, (stage.clientWidth - 32) / (layoutFor(currentModel).width ?? 640))
+    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / lay().height, (stage.clientWidth - 32) / (lay().width ?? 640))
 }
 new ResizeObserver(fitDevice).observe(document.getElementById('stage'))
 new ResizeObserver(fitDevice).observe(document.getElementById('pages'))
@@ -909,6 +922,17 @@ api.on('status', d => {
 })
 api.on('log', d => { if (mine(d)) log(d.message) })
 api.on('reload', d => { if (mine(d)) loadDevice(currentDevice) })
+// While a device is calibrating, a banner shows the line positions
+api.on('calibration', d => {
+    if (!mine(d)) return
+    document.getElementById('calib')?.remove()
+    if (!d.active) return
+    document.body.append(h('div', { id: 'calib', class: 'calib' },
+        h('strong', {}, `Calibrating ${deviceNames[d.device]}`),
+        h('span', {}, `Turn the left dial to move the left line (${d.left} px) and the right dial for the right line (${d.right} px) until each continues the line down its key column. Press a dial or any key to save.`),
+        h('button', { class: 'primary', onclick: () => api.finishCalibration(true) }, 'Save'),
+        h('button', { onclick: () => api.finishCalibration(false) }, 'Cancel')))
+})
 api.on('devices', list => {
     setDeviceList(list)
     if (!list.some(d => d.id === currentDevice) && list.length) return loadDevice(list[0].id)

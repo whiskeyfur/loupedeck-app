@@ -132,3 +132,4 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 #ct[data-model="plus"] .square { font-size: 10px; line-height: 1.05; padding: 0 2px; }
 #ct[data-model="plus"] .round { font-size: 9px; }
 #ct[data-model="plus"] .cap { font-size: 9px; }
+.calib { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); z-index: 120; display: flex; align-items: center; gap: 12px; max-width: 900px; padding: 12px 16px; background: #1d1408; border: 1px solid var(--accent); border-radius: 10px; box-shadow: 0 8px 30px #000c; font-size: 13px; }

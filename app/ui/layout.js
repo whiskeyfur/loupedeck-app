@@ -14,11 +14,17 @@ const cache = {}
 // cells are as big as fit 600px across and 560px down. An LCD strip spans the
 // full width of its columns at its own aspect ratio, so its row is as tall as
 // the strip needs (e.g. the Galleon's big screen right above its keys).
-function sdLayout(model, m) {
+// With a calibration ({ left, right, colLeft, colRight }: the screen pixels
+// that line up with the centres of two key columns), the strip is sized and
+// placed from those instead of filling its columns.
+function sdLayout(model, m, calibration) {
     const controls = controlsFor(model)
     const lcd = controls.find(c => c.kind === 'lcd')
     const gapOf = cell => cell * 0.12
-    const lcdRowH = cell => lcd ? (lcd.at.columnSpan * cell - gapOf(cell)) * lcd.display.h / lcd.display.w + gapOf(cell) : 0
+    const cal = lcd && calibration?.right > calibration?.left ? calibration : null
+    // Picture pixels per screen pixel
+    const lcdScale = cell => cal ? ((cal.colRight - cal.colLeft) * cell) / (cal.right - cal.left) : (lcd.at.columnSpan * cell - gapOf(cell)) / lcd.display.w
+    const lcdRowH = cell => lcd ? lcd.display.h * lcdScale(cell) + gapOf(cell) : 0
     // Pick the cell size so the whole device (with the strip's row) fits
     let cell = Math.min(110, 600 / m.cols)
     const rowsH = c => (m.rows - (lcd ? lcd.at.rowSpan : 0)) * c + lcdRowH(c)
@@ -34,7 +40,10 @@ function sdLayout(model, m) {
         let h = 0
         for (let r = c.at.row; r < c.at.row + c.at.rowSpan; r++) h += rowH(r)
         h -= gap
-        if (c.kind === 'lcd') pos[c.id] = { x, y, w, h }
+        if (c.kind === 'lcd' && cal) {
+            const k = lcdScale(cell), centre = col => left + col * cell + cell / 2
+            pos[c.id] = { x: centre(cal.colLeft) - cal.left * k, y, w: c.display.w * k, h }
+        } else if (c.kind === 'lcd') pos[c.id] = { x, y, w, h }
         else if (c.kind === 'knob' || c.kind === 'round') { const sz = Math.min(w, h) * (c.kind === 'round' ? 0.6 : 0.8); pos[c.id] = { x: x + (w - sz) / 2, y: y + (h - sz) / 2, w: sz, h: sz } }
         else pos[c.id] = { x, y, w, h }
     }
@@ -54,7 +63,9 @@ function plusLayout() {
     return { width: 920, height: 360, screen: null, scale: 1, pos, strips: {} }
 }
 
-export function layoutFor(model) {
+// calibration: a device's measured screen alignment (see Controller.calibrate)
+export function layoutFor(model, calibration) {
+    if (calibration) return sdLayout(model, modelInfo(model), calibration)
     if (cache[model]) return cache[model]
     const m = modelInfo(model)
     if (m.plus) return (cache[model] = plusLayout())

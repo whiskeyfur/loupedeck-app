@@ -394,6 +394,105 @@ export class Controller extends EventEmitter {
         this.saveProfile()
     }
 
+    // ---- screen alignment calibration ----
+    //
+    // For decks with a screen above the keys (the Galleon): the screen shows two
+    // vertical lines and the outer key columns show a line down their middle.
+    // The first dial moves the left line, the second dial the right one, until
+    // they continue the key lines; pressing a dial or any key saves. The result
+    // (screen pixels over those key columns) sizes and places the screen in the
+    // editor picture.
+
+    calibrationSetup() {
+        const lcd = this.controls.find(c => c.kind === 'lcd')
+        const keys = this.controls.filter(c => c.kind === 'key' && c.at)
+        if (!lcd || !keys.length) return null
+        const colLeft = Math.min(...keys.map(k => k.at.column)), colRight = Math.max(...keys.map(k => k.at.column))
+        const span = Math.max(...keys.map(k => k.at.column + 1)) - colLeft
+        return { lcd, keys, colLeft, colRight, span }
+    }
+
+    async startCalibration() {
+        const setup = this.calibrationSetup()
+        if (!setup) throw new Error(`${this.name} has no screen above its keys to calibrate`)
+        if (!this.device) throw new Error(`${this.name} isn't connected`)
+        const { lcd, colLeft, colRight, span } = setup
+        const saved = this.profile.calibration
+        // Start from the saved values, or from "the screen spans the key columns exactly"
+        const guess = col => Math.round(((col - colLeft + 0.5) / span) * lcd.display.w)
+        this.calib = { left: saved?.left ?? guess(colLeft), right: saved?.right ?? guess(colRight), colLeft, colRight }
+        this.calibrating = true
+        this.emit('calibration', { active: true, ...this.calib })
+        await this.drawCalibration(true)
+    }
+
+    async calibrationInput(id, trig) {
+        const dials = this.controls.filter(c => c.kind === 'knob').map(c => c.id)
+        if ((trig === 'cw' || trig === 'ccw') && dials.length) {
+            const side = id === dials[0] ? 'left' : id === dials[dials.length - 1] ? 'right' : null
+            if (!side) return
+            this.calib[side] = Math.max(0, Math.min(this.calibrationSetup().lcd.display.w - 1, this.calib[side] + (trig === 'cw' ? 1 : -1)))
+            this.emit('calibration', { active: true, ...this.calib })
+            return this.drawCalibration(false)
+        }
+        if (trig === 'press') return this.finishCalibration(true)
+    }
+
+    async finishCalibration(save) {
+        if (!this.calibrating) return
+        this.calibrating = false
+        if (save) {
+            this.profile.calibration = { ...this.calib }
+            this.saveProfile()
+            this.log(`Screen calibrated: left line at ${this.calib.left}px, right at ${this.calib.right}px`)
+        }
+        this.emit('calibration', { active: false, saved: save, ...(this.profile.calibration ?? {}) })
+        this.emit('reload', {})
+        await this.syncAll()
+    }
+
+    resetCalibration() {
+        delete this.profile.calibration
+        this.saveProfile()
+        this.emit('reload', {})
+    }
+
+    async drawCalibration(withKeys) {
+        const { lcd, keys, colLeft, colRight } = this.calibrationSetup()
+        const device = this.device
+        if (!device) return
+        const ORANGE = '#ff7700'
+        if (withKeys) {
+            for (const k of keys) {
+                const outer = k.at.column === colLeft || k.at.column === colRight
+                await device.drawKey(k.index ?? Number(k.id.slice(3)), (ctx, w, h) => {
+                    ctx.fillStyle = '#000'
+                    ctx.fillRect(0, 0, w, h)
+                    if (!outer) return
+                    ctx.fillStyle = ORANGE
+                    ctx.fillRect(Math.round(w / 2) - 1, 0, 2, h)
+                })
+            }
+        }
+        const { left, right } = this.calib
+        await device.drawScreen('lcd', (ctx, w, h) => {
+            ctx.fillStyle = '#000'
+            ctx.fillRect(0, 0, w, h)
+            ctx.fillStyle = ORANGE
+            for (const x of [left, right]) ctx.fillRect(x - 1, 0, 2, h)
+            ctx.fillStyle = '#ffd9a8'
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'middle'
+            const size = Math.max(12, Math.round(h / 16))
+            ctx.font = `bold ${size}px "Nimbus Sans Narrow"`
+            ctx.fillText('LINE UP THE LINES WITH THE KEY COLUMNS', w / 2, h * 0.3)
+            ctx.font = `${Math.round(size * 0.8)}px "JetBrains Mono"`
+            ctx.fillText('left dial: left line   right dial: right line', w / 2, h * 0.3 + size * 1.4)
+            ctx.fillText('press a dial or any key to save', w / 2, h * 0.3 + size * 2.6)
+            ctx.fillText(`${left} px   ${right} px`, w / 2, h * 0.75)
+        })
+    }
+
     async syncAll() {
         await this.device?.setBrightness(this.profile.brightness ?? 0.8)
         for (const c of this.controls) await this.pushToDevice(c.id)
@@ -500,6 +599,7 @@ export class Controller extends EventEmitter {
         if (!this.controlIds.has(id)) return
         // Any input during the boot animation skips it, and does nothing else
         if (this.booting) { this.bootSkip = true; return }
+        if (this.calibrating) return this.calibrationInput(id, trig)
         const state = this.currentState(id)
         const ignored = this.suppressTurn(id, trig, state)
         this.emit('input', { id, trigger: trig, ignored })

@@ -63,6 +63,12 @@ For each control you can:
 - **Pages**: tabs above the device picture. Each page has its own 12 touch
   keys; knobs, the dial and the buttons are shared by all pages. Double-click a
   tab to rename it; "Duplicate" copies the current page.
+- **Screen alignment** (decks with a screen above the keys, like the Galleon):
+  click the screen in the picture → "Calibrate on the device…". The screen
+  shows two lines and the outer key columns show a line down their middle;
+  turn the first dial to move the left line and the second dial for the right
+  one until they continue the key lines, then press a dial or any key to save.
+  The editor picture then sizes and places the screen to match.
 - **Boot animation** (header: "Boot animation", "▶ Boot"): when a device
   connects, its screen powers on like a CRT, types a ship-systems boot log
   ("POWER PLANT .... ONLINE"), an Elite-style emblem glitches in with your ship's
