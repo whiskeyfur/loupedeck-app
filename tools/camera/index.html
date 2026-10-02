@@ -173,10 +173,14 @@ async function buildControls(track) {
   // holds it, re-asserted every few seconds in case anything turns it back on
   await focusUi(box, slider)
   await pictureUi(box, slider)
-  if (!hw('zoom') && !lensFound) {
-    slider('Zoom (digital)', 1, 4, 0.05, digital.zoom, v => { digital.zoom = v })
+  // Extra zoom by cropping, on top of the camera's own (the C920 runs out of
+  // optical-style zoom early at 1080p)
+  {
+    slider(lensFound ? 'Extra zoom (crop)' : 'Zoom (digital)', 1, 4, 0.05, digital.zoom, v => { digital.zoom = v })
     slider('Left / right', 0, 1, 0.01, digital.x, v => { digital.x = v })
     slider('Up / down', 0, 1, 0.01, digital.y, v => { digital.y = v })
+  }
+  if (!hw('zoom') && !lensFound) {
     const note = document.createElement('span'); note.className = 'hint'
     note.textContent = 'This camera doesn\'t offer its own zoom here, so zoom crops the picture'
     box.append(note)
