@@ -39,8 +39,9 @@ ipcMain.handle('capture', (_e, dataUrl) => {
 const { execFile } = require('node:child_process')
 ipcMain.handle('v4l2', async (_e, name, value) => {
     for (const dev of fs.readdirSync('/dev').filter(d => /^video\d+$/.test(d)).map(d => `/dev/${d}`)) {
-        const out = await new Promise(res => execFile('python3', [path.join(__dirname, 'v4l2.py'), dev, name, ...(value == null ? [] : [String(Math.round(value))])], { timeout: 2000 }, (err, stdout) => res(err ? null : stdout.trim())))
-        if (out != null) return Number(out)
+        const arg = value == null ? [] : value === 'range' ? ['range'] : [String(Math.round(value))]
+        const out = await new Promise(res => execFile('python3', [path.join(__dirname, 'v4l2.py'), dev, name, ...arg], { timeout: 2000 }, (err, stdout) => res(err ? null : stdout.trim())))
+        if (out != null) return value === 'range' ? out.split(' ').map(Number) : Number(out)
     }
     return null
 })

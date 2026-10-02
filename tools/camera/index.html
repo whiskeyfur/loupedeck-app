@@ -79,6 +79,23 @@ function draw() {
 requestAnimationFrame(draw)
 document.getElementById('rot').onclick = () => { rot = (rot + 90) % 360 }
 
+let lensFound = false
+async function lensUi(box, slider) {
+  lensFound = false
+  for (const [name, label] of [['zoom_absolute', 'Zoom'], ['pan_absolute', 'Pan'], ['tilt_absolute', 'Tilt']]) {
+    const r = await window.camera.v4l2(name, 'range')
+    if (!r || r.length < 4 || r[1] <= r[0]) continue
+    lensFound = true
+    const now = (await window.camera.v4l2(name)) ?? r[3]
+    slider(label, r[0], r[1], r[2] || 1, now, v => window.camera.v4l2(name, v))
+  }
+  if (lensFound) {
+    const note = document.createElement('span'); note.className = 'hint'
+    note.textContent = 'Pan and tilt only move once zoomed in'
+    box.append(note)
+  }
+}
+
 let focusTimer
 async function focusUi(box, slider) {
   const autoNow = await window.camera.v4l2('focus_auto')
@@ -103,7 +120,7 @@ async function focusUi(box, slider) {
 
 // Sliders for what the camera offers (zoom, pan, tilt, focus), or digital
 // zoom and position when it doesn't
-function buildControls(track) {
+async function buildControls(track) {
   const box = document.getElementById('controls')
   box.replaceChildren()
   const caps = track?.getCapabilities?.() ?? {}, settings = track?.getSettings?.() ?? {}
@@ -115,11 +132,12 @@ function buildControls(track) {
   }
   const hw = name => caps[name] && caps[name].max > caps[name].min
   const set = (name, value) => track.applyConstraints({ advanced: [{ [name]: value }] }).catch(err => { status.textContent = `${name}: ${err.message}` })
-  for (const name of ['zoom', 'pan', 'tilt']) if (hw(name)) slider(name[0].toUpperCase() + name.slice(1), caps[name].min, caps[name].max, caps[name].step || 1, settings[name] ?? caps[name].min, v => set(name, v))
+  // Zoom, pan and tilt straight to the camera (v4l2.py), like focus
+  await lensUi(box, slider)
   // Focus goes straight to the camera (see v4l2.py): Autofocus off really
   // holds it, re-asserted every few seconds in case anything turns it back on
-  focusUi(box, slider)
-  if (!hw('zoom')) {
+  await focusUi(box, slider)
+  if (!hw('zoom') && !lensFound) {
     slider('Zoom (digital)', 1, 4, 0.05, digital.zoom, v => { digital.zoom = v })
     slider('Left / right', 0, 1, 0.01, digital.x, v => { digital.x = v })
     slider('Up / down', 0, 1, 0.01, digital.y, v => { digital.y = v })
