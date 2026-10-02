@@ -6,7 +6,8 @@
     "test": "node --check src/device.js && node --check src/demo.js && node --check src/events.js",
     "start": "node src/demo.js",
     "events": "node src/events.js",
-    "app": "electron app/main.js"
+    "app": "electron app/main.js",
+    "camera": "electron tools/camera/main.cjs"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Camera: capture a frame</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0d1014; color: #dfe6ec; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid #1c242c; }
+  select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #39424b; background: #14181d; color: #dfe6ec; }
+  button.primary { border-color: #ff7700; background: #1d140a; color: #ffb066; font-weight: 600; padding: 8px 18px; }
+  #status { color: #8f9aa6; margin-left: auto; }
+  main { flex: 1; display: grid; place-items: center; overflow: hidden; }
+  video { max-width: 100%; max-height: 100%; background: #000; }
+  .flash { animation: flash .3s; }
+  @keyframes flash { from { filter: brightness(2); } }
+</style>
+</head>
+<body>
+<header>
+  <select id="cams"></select>
+  <select id="res"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option></select>
+  <button id="cap" class="primary">Capture (Space)</button>
+  <span id="status">Point the camera, then capture</span>
+</header>
+<main><video id="v" autoplay playsinline muted></video></main>
+<script>
+const v = document.getElementById('v'), cams = document.getElementById('cams'), res = document.getElementById('res'), status = document.getElementById('status')
+let stream
+async function start() {
+  stream?.getTracks().forEach(t => t.stop())
+  const [w, h] = res.value.split('x').map(Number)
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: cams.value ? { exact: cams.value } : undefined, width: { ideal: w }, height: { ideal: h } } })
+    v.srcObject = stream
+    status.textContent = 'Point the camera, then capture'
+  } catch (err) { status.textContent = `Camera: ${err.message}` }
+}
+async function listCams() {
+  await navigator.mediaDevices.getUserMedia({ video: true }).then(s => s.getTracks().forEach(t => t.stop())).catch(() => {})
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput')
+  // One entry per camera (the C920 shows up twice)
+  const seen = new Set()
+  cams.replaceChildren(...devs.filter(d => !seen.has(d.label) && seen.add(d.label)).map(d => Object.assign(document.createElement('option'), { value: d.deviceId, textContent: d.label || 'Camera' })))
+}
+async function capture() {
+  if (!v.videoWidth) return
+  const c = document.createElement('canvas')
+  c.width = v.videoWidth; c.height = v.videoHeight
+  c.getContext('2d').drawImage(v, 0, 0)
+  const file = await window.camera.capture(c.toDataURL('image/jpeg', 0.92))
+  v.classList.remove('flash'); void v.offsetWidth; v.classList.add('flash')
+  status.textContent = `Saved ${file.split('/').pop()} (also latest.jpg)`
+}
+document.getElementById('cap').onclick = capture
+addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); capture() } })
+cams.onchange = start; res.onchange = start
+listCams().then(start)
+</script>
+</body>
+</html>

@@ -335,6 +335,11 @@ boot animations, EDDN/EDSM/Inara.
 
 ## Scripts
 
+- `npm run camera`: a small window with the webcam's live picture and a
+  Capture button (or Space); each frame is saved to
+  `~/.cache/loupedeck-camera/` (and `latest.jpg`), for checking what the
+  devices show.
+
 - `npm run events` prints every button, knob and touch event.
 - `npm start` runs the interactive demo:
   - the 12 touch keys show labels; tapping one toggles its color and buzzes
