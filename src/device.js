@@ -1,0 +1,109 @@
+// Finds and opens the attached Loupedeck CT.
+//
+// Two workarounds on top of the `loupedeck` library:
+//  - It only knows the CT by product ID 0x0003, but newer CT units (like this
+//    one) report 0x0007, so discover() refuses them. We list the serial ports
+//    ourselves and construct the CT class directly.
+//  - Its serial handshake is one-shot: if the device is still in a session
+//    left over from a program that didn't exit cleanly, or replies with stray
+//    bytes first, connect() hangs or throws. Worse, a program killed while
+//    sending an image leaves the device waiting for the rest of that frame,
+//    swallowing everything after it. We replace the handshake with one that
+//    pads out any unfinished frame, sends a websocket close frame, ignores
+//    junk, and retries.
+import { access, constants } from 'node:fs/promises'
+import { SerialPort } from 'serialport'
+import { LoupedeckDevice, LoupedeckCT } from 'loupedeck'
+import LoupedeckSerialConnection from 'loupedeck/connections/serial.js'
+import { MagicByteLengthParser } from 'loupedeck/parser.js'
+
+const CT_PRODUCT_IDS = [0x0003, 0x0007]
+const WS_CLOSE_FRAME = Buffer.from([0x88, 0x80, 0x00, 0x00, 0x00, 0x00])
+const WS_UPGRADE_REQUEST = 'GET /index.html\nHTTP/1.1\nConnection: Upgrade\nUpgrade: websocket\nSec-WebSocket-Key: 123abc\n\n'
+const HANDSHAKE_ATTEMPTS = 3
+// Larger than the biggest framebuffer write (center screen, 360x270x2 + header)
+const UNSTICK_PADDING = Buffer.alloc(200000)
+const HANDSHAKE_TIMEOUT_MS = 1000
+
+const sleep = ms => new Promise(res => setTimeout(res, ms))
+
+class RobustSerialConnection extends LoupedeckSerialConnection {
+    async connect() {
+        this.connection = new SerialPort({ path: this.path, baudRate: 256000 })
+        this.connection.on('error', this.onError.bind(this))
+        this.connection.on('close', this.onDisconnect.bind(this))
+        await new Promise(res => this.connection.once('open', res))
+
+        let ok = false
+        for (let attempt = 1; attempt <= HANDSHAKE_ATTEMPTS && !ok; attempt++) {
+            if (attempt > 1) {
+                this.connection.write(UNSTICK_PADDING)
+                await new Promise(res => this.connection.drain(res))
+                await sleep(150)
+            }
+            this.connection.write(WS_CLOSE_FRAME)
+            await sleep(150)
+            await new Promise(res => this.connection.flush(res))
+            ok = await this.handshake()
+        }
+        if (!ok) {
+            this.connection.close()
+            throw new Error(`Loupedeck at ${this.path} did not answer the handshake after ${HANDSHAKE_ATTEMPTS} tries; try replugging it`)
+        }
+
+        const parser = new MagicByteLengthParser({ magicByte: 0x82 })
+        this.connection.pipe(parser)
+        parser.on('data', this.emit.bind(this, 'message'))
+        this.emit('connect', { address: this.path })
+    }
+    handshake() {
+        return new Promise(resolve => {
+            let seen = ''
+            const onData = buff => {
+                seen += buff.toString('latin1')
+                if (seen.includes('HTTP/1.1 101') && seen.includes('\r\n\r\n')) done(true)
+            }
+            const done = result => {
+                clearTimeout(timer)
+                this.connection.off('data', onData)
+                // Drop anything else the device sends in reply to the handshake
+                setTimeout(() => this.connection.flush(() => resolve(result)), 50)
+            }
+            const timer = setTimeout(() => done(false), HANDSHAKE_TIMEOUT_MS)
+            this.connection.on('data', onData)
+            this.connection.write(WS_UPGRADE_REQUEST)
+        })
+    }
+}
+
+export class CT extends LoupedeckCT {
+    async connect() {
+        this.connection = new RobustSerialConnection({ path: this.path })
+        this.connection.on('connect', this.onConnect.bind(this))
+        this.connection.on('message', this.onReceive.bind(this))
+        this.connection.on('disconnect', this.onDisconnect.bind(this))
+        return this.connection.connect()
+    }
+}
+
+export async function findCT() {
+    const devices = await LoupedeckDevice.list({ ignoreWebsocket: true })
+    const ct = devices.find(d => d.vendorId === 0x2ec2 && CT_PRODUCT_IDS.includes(d.productId))
+    if (!ct) {
+        const seen = devices.map(d => `${d.path} (pid 0x${d.productId?.toString(16)})`).join(', ') || 'none'
+        throw new Error(`No Loupedeck CT found. Loupedeck devices seen: ${seen}`)
+    }
+    return ct
+}
+
+export async function openCT({ path, reconnectInterval = 3000 } = {}) {
+    if (!path) path = (await findCT()).path
+    try {
+        await access(path, constants.R_OK | constants.W_OK)
+    } catch {
+        throw new Error(`Can't open ${path} (permission denied). Install 70-loupedeck.rules from this folder into /etc/udev/rules.d/ and replug the device.`)
+    }
+    const device = new CT({ path, autoConnect: false, reconnectInterval })
+    await device.connect()
+    return device
+}

@@ -1,0 +1,3 @@
+# Let the logged-in user open Loupedeck serial devices (CT, Live, Live S)
+# without root, and keep ModemManager from probing them as modems.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2ec2", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"

@@ -1,0 +1,19 @@
+{
+  "name": "loupedeck-app",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --check src/device.js && node --check src/demo.js && node --check src/events.js",
+    "start": "node src/demo.js",
+    "events": "node src/events.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "Control a Loupedeck CT from Linux",
+  "type": "module",
+  "dependencies": {
+    "loupedeck": "^7.0.3",
+    "serialport": "^13.0.0"
+  }
+}
