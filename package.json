@@ -16,7 +16,9 @@
   "dependencies": {
     "@elgato-stream-deck/node": "^7.7.1",
     "loupedeck": "^7.0.3",
-    "serialport": "^13.0.0"
+    "qrcode": "^1.5.4",
+    "serialport": "^13.0.0",
+    "ws": "^8.22.0"
   },
   "devDependencies": {
     "electron": "^44.5.1"

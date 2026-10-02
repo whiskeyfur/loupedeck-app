@@ -179,6 +179,24 @@ Settings save automatically to `~/.config/loupedeck-app/profile.json`.
 Only one program can use the device at a time, so close the app before running
 the scripts below.
 
+## Phones and tablets
+
+"+ Virtual → Phone or tablet…" shows a QR code: scan it with an iPhone,
+iPad or Android device on the same network (or open the address it shows and
+type the code) and the device becomes a grid of buttons, with its own tab,
+profile and pages like any other device. The app's web server listens on port
+7483 (`app/web/`). It only talks to paired devices: the pairing code works
+once, for 10 minutes, and each paired device gets its own key (only a hash
+of it is stored). The page reports its screen size and pixel density; the
+grid starts at 4 columns on a phone (6 or 8 on a tablet) with as many rows as
+fit, and "Grid size…" on the device tab's right-click menu changes it. Keys
+are drawn at the screen's real resolution.
+
+Full screen: iPhone Safari doesn't let pages go full screen, so after pairing
+tap Share → Add to Home Screen and open it from the icon (it opens without
+the browser bars, still paired). iPad and Android browsers get a "Full
+screen" button too. The page keeps the screen awake while it's showing.
+
 ## Games (modules)
 
 Each game's integration is a module in `app/modules/<game>/` that the "Games"

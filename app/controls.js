@@ -112,6 +112,12 @@ export function modelInfo(model) {
         return { name: spec?.name ?? model, sd: true, keys: controls.filter(c => c.kind === 'key').length, screen: null, knobs: [], round: 0,
             cols: Math.max(1, ...controls.map(c => c.at.column + c.at.columnSpan)), rows: Math.max(1, ...controls.map(c => c.at.row + c.at.rowSpan)) }
     }
+    // A phone or tablet in its browser: "web:<cols>x<rows>:<key pixels>"
+    const w = /^web:(\d+)x(\d+):(\d+)$/.exec(model ?? '')
+    if (w) {
+        const cols = Number(w[1]), rows = Number(w[2]), keySize = Number(w[3])
+        return { name: 'Phone or tablet', keys: cols * rows, cols, rows, keySize, screen: [cols * keySize, rows * keySize], keyX: 0, strips: false, knobs: [], round: 0, grid: true, web: true }
+    }
     const g = /^grid:(\d+)x(\d+)$/.exec(model ?? '')
     if (!g) return MODEL_INFO[model] ?? MODEL_INFO.ct
     const cols = Number(g[1]), rows = Number(g[2])

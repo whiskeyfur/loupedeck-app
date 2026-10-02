@@ -157,3 +157,6 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 .page-triggers { width: min(620px, 92vw); max-height: 86vh; overflow-y: auto; }
 .page-triggers h3 { margin: 14px 0 4px; }
 .focus-rules .row { gap: 6px; }
+.pair-dialog { width: min(440px, 92vw); text-align: center; }
+.pair-dialog .qr { width: 240px; height: 240px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 8px; }
+.pair-code { font-size: 22px; letter-spacing: .15em; color: var(--accent); }

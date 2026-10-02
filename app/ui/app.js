@@ -201,18 +201,18 @@ function ask(message, yes = 'OK') {
 }
 
 // Ask for a button grid's size: resolves to [cols, rows] or null
-function askGrid() {
+function askGrid({ cols: c0 = 8, rows: r0 = 4, max = GRID_MAX, note = '' } = {}) {
     return new Promise(resolve => {
-        const cols = h('input', { type: 'number', min: 1, max: GRID_MAX.cols, value: 8 })
-        const rows = h('input', { type: 'number', min: 1, max: GRID_MAX.rows, value: 4 })
+        const cols = h('input', { type: 'number', min: 1, max: max.cols, value: c0 })
+        const rows = h('input', { type: 'number', min: 1, max: max.rows, value: r0 })
         const close = ok => { overlay.remove(); resolve(ok ? [Number(cols.value), Number(rows.value)] : null) }
         const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close(false) } },
             h('div', { class: 'dialog' }, h('p', {}, 'How big a grid of buttons?'),
                 h('div', { class: 'row' }, cols, 'across by', rows, 'down'),
-                h('p', { class: 'hint' }, `Up to ${GRID_MAX.cols} × ${GRID_MAX.rows}.`),
+                h('p', { class: 'hint' }, note || `Up to ${max.cols} × ${max.rows}.`),
                 h('div', { class: 'row', style: 'justify-content:flex-end' },
                     h('button', { onclick: () => close(false) }, 'Cancel'),
-                    h('button', { class: 'primary', onclick: () => close(true) }, 'Create'))))
+                    h('button', { class: 'primary', onclick: () => close(true) }, note ? 'Apply' : 'Create'))))
         overlay.addEventListener('keydown', e => { if (e.key === 'Enter') close(true); if (e.key === 'Escape') close(false) })
         document.body.append(overlay)
         cols.focus()
@@ -1162,7 +1162,12 @@ function renderDeviceTabs() {
                 ['Rename', () => renameDeviceTab(tab, d)],
                 connected && ['Play boot animation', () => api.bootDevice(d.id)],
                 ['Duplicate into a virtual device', async () => { const id = await api.duplicateDevice(d.id); if (id) loadDevice(id) }],
-                d.virtual && [connected ? 'Show window' : 'Open window', () => api.openWindow(d.id)],
+                d.web && ['Grid size…', async () => {
+                    const info = await api.webInfo(d.id)
+                    const size = await askGrid({ cols: info?.cols ?? 4, rows: info?.rows ?? 6, max: { cols: 20, rows: 20 }, note: info?.screen ? `Its screen is ${Math.round(info.screen.w)} × ${Math.round(info.screen.h)} points. Keys stay square and as big as fit.` : 'Keys stay square and as big as fit.' })
+                    if (size) { await api.webGrid(d.id, ...size); if (d.id === currentDevice) loadDevice(d.id) }
+                }],
+                d.virtual && !d.web && [connected ? 'Show window' : 'Open window', () => api.openWindow(d.id)],
                 d.virtual && deviceList.length > 1 && ['Delete', async () => {
                     if (await ask(`Delete "${d.name}"? Its window closes and it leaves the app. Its profile is set aside (renamed .deleted), not erased.`, 'Delete')) {
                         await api.deleteDevice(d.id)
@@ -1185,6 +1190,7 @@ function renderDeviceTabs() {
             const id = await api.addVirtual(model)
             if (id) loadDevice(id)
         }]),
+        ['Phone or tablet…', () => pairPhone()],
         ['Virtual button grid…', async () => {
             const size = await askGrid()
             if (!size) return
@@ -1194,6 +1200,29 @@ function renderDeviceTabs() {
     ]))
     bar.replaceChildren(...tabs, add)
 }
+
+// Pair a phone or tablet: a QR code (and the address and code) for the
+// device to open; the dialog closes when it pairs
+async function pairPhone() {
+    const p = await api.webPair()
+    if (p.error) return log(p.error)
+    let closed = false
+    const close = () => { closed = true; overlay.remove(); api.offPaired?.() }
+    const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close() } },
+        h('div', { class: 'dialog pair-dialog' },
+            h('p', {}, h('strong', {}, 'Pair a phone or tablet')),
+            p.qr ? h('img', { src: p.qr, class: 'qr' }) : h('p', { class: 'hint' }, 'No network address found for this computer.'),
+            h('p', {}, 'Scan with the camera, or open ', h('code', {}, p.urls[0]?.replace(/\?pair=.*/, '') ?? '?'), ' and type ', h('strong', { class: 'pair-code' }, p.code)),
+            p.urls.length > 1 && h('p', { class: 'hint' }, `Other addresses: ${p.urls.slice(1).map(u => u.replace(/\?pair=.*/, '')).join(', ')}`),
+            h('p', { class: 'hint' }, `The code works once, for ${p.minutes} minutes. The phone or tablet has to be on the same network.`),
+            h('p', { class: 'hint' }, 'Full screen: on iPhone, tap Share → Add to Home Screen after pairing and open it from there. On iPad, tap the Full screen button (or add it to the Home Screen too).'),
+            h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { onclick: close }, 'Close'))))
+    document.body.append(overlay)
+    // Done when it pairs: show the new device
+    pairedHook = id => { if (!closed) { close(); loadDevice(id) } }
+}
+let pairedHook = null
+api.on('web:paired', d => pairedHook?.(d.id))
 
 // Show one device in the editor
 async function loadDevice(dev, selectId) {

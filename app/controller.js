@@ -767,6 +767,8 @@ export class Controller extends EventEmitter {
     }
 
     async connectLoop() {
+        // Phones and tablets connect to the app's web server (web/server.js)
+        if (this.entry.web) return this.setDeviceStatus('waiting for the phone or tablet to open its page')
         if (this.entry.virtual) return this.connectVirtual()
         while (!this.stopping && !this.device) {
             try {
@@ -802,6 +804,18 @@ export class Controller extends EventEmitter {
         } catch (err) {
             this.setDeviceStatus(`not connected: ${err.message}`)
         }
+    }
+
+    // A phone or tablet's page connected (web/server.js); a newer connection
+    // replaces an older one
+    async connectWeb(device) {
+        if (this.stopping) return device.close()
+        const old = this.device
+        if (old) { this.device = null; old.close() }
+        this.attach(device)
+        this.setDeviceStatus('connected')
+        this.log(`${this.name} connected`)
+        await this.startUp()
     }
 
     setDeviceStatus(s) {
@@ -841,6 +855,10 @@ export class Controller extends EventEmitter {
             this.device = null
             this.touchKeys.clear()
             if (this.stopping) return
+            if (this.entry.web) {
+                this.setDeviceStatus('phone or tablet disconnected')
+                return
+            }
             if (this.entry.virtual) {
                 this.setDeviceStatus('window closed')
                 return

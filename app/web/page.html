@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Buttons">
+<meta name="theme-color" content="#0d1014">
+<link rel="manifest" id="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<title>Loupedeck buttons</title>
+<style>
+  :root { color-scheme: dark; --pad-t: env(safe-area-inset-top); --pad-r: env(safe-area-inset-right); --pad-b: env(safe-area-inset-bottom); --pad-l: env(safe-area-inset-left); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  html, body { margin: 0; height: 100%; background: #000; color: #dfe6ec; font: 16px system-ui, -apple-system, sans-serif; overflow: hidden; overscroll-behavior: none; touch-action: none; }
+  #deck { position: fixed; inset: 0; padding: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l); display: grid; place-content: center; }
+  #grid { display: grid; gap: var(--gap); }
+  .key { width: var(--cell); height: var(--cell); border-radius: 10%; overflow: hidden; background: #14181d; transition: transform 60ms; }
+  .key img { width: 100%; height: 100%; display: block; pointer-events: none; }
+  .key.down { transform: scale(0.94); filter: brightness(1.4); }
+  #dim { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; }
+  #panel { position: fixed; inset: 0; display: none; place-content: center; text-align: center; padding: 24px; background: #0d1014; }
+  #panel.show { display: grid; }
+  #panel input { font-size: 28px; width: 7em; text-align: center; letter-spacing: .2em; padding: 8px; border-radius: 8px; border: 1px solid #39424b; background: #14181d; color: #fff; margin: 14px auto; display: block; -webkit-user-select: text; user-select: text; }
+  #panel button, #fs { font-size: 17px; padding: 10px 18px; border-radius: 8px; border: 1px solid #ff7700; background: #1d140a; color: #ffb066; }
+  #fs { position: fixed; right: calc(10px + var(--pad-r)); bottom: calc(10px + var(--pad-b)); display: none; opacity: .75; font-size: 14px; padding: 6px 10px; }
+  .hint { color: #8f9aa6; font-size: 14px; max-width: 26em; margin: 8px auto; }
+</style>
+</head>
+<body>
+<div id="deck"><div id="grid"></div></div>
+<div id="dim"></div>
+<button id="fs">Full screen</button>
+<div id="panel"></div>
+<script>
+const params = new URLSearchParams(location.search)
+const store = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} } }
+let key = params.get('key') || store.get('ldkey')
+let pair = params.get('pair')
+let ws, layout = null, retry = 500
+const grid = document.getElementById('grid'), panel = document.getElementById('panel')
+const standalone = navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
+
+function show(html) { panel.innerHTML = html; panel.classList.toggle('show', Boolean(html)) }
+// The address to keep: opening it (or the home-screen icon made from it) reconnects
+function remember(k) {
+  key = k
+  store.set('ldkey', k)
+  history.replaceState(null, '', `/?key=${encodeURIComponent(k)}`)
+  document.getElementById('manifest').href = `/manifest.webmanifest?start=${encodeURIComponent(`/?key=${k}`)}`
+}
+function screenInfo() {
+  return { w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, standalone }
+}
+function deviceName() {
+  const ua = navigator.userAgent
+  return /iPad|Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'Browser'
+}
+
+function askCode(why) {
+  show(`<div><h2>Pair with the Loupedeck app</h2><p class="hint">${why || 'In the app, use “+ Virtual → Phone or tablet…” and scan its QR code, or type the code it shows.'}</p>
+    <input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><button id="go">Pair</button></div>`)
+  const go = () => { pair = document.getElementById('code').value.trim(); if (pair) { show(''); connect() } }
+  document.getElementById('go').onclick = go
+  document.getElementById('code').onkeydown = e => { if (e.key === 'Enter') go() }
+}
+
+function build() {
+  const { cols, rows } = layout
+  grid.style.gridTemplateColumns = `repeat(${cols}, auto)`
+  grid.replaceChildren(...Array.from({ length: cols * rows }, (_, i) => {
+    const el = document.createElement('div')
+    el.className = 'key'
+    el.dataset.i = i
+    el.append(document.createElement('img'))
+    return el
+  }))
+  fit()
+}
+// Biggest square keys that fit the screen (inside the notch-safe area)
+function fit() {
+  if (!layout) return
+  const cs = getComputedStyle(document.getElementById('deck'))
+  const w = innerWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+  const h = innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+  const gapFrac = 0.08
+  const cell = Math.floor(Math.min(w / (layout.cols + (layout.cols - 1) * gapFrac), h / (layout.rows + (layout.rows - 1) * gapFrac)))
+  document.documentElement.style.setProperty('--cell', `${cell}px`)
+  document.documentElement.style.setProperty('--gap', `${Math.floor(cell * gapFrac)}px`)
+}
+
+// Touches: each finger presses the key it lands on until it lifts
+const held = new Map() // pointerId -> key index
+function keyAt(e) { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.key'); return el ? Number(el.dataset.i) : null }
+function press(i, down) {
+  grid.children[i]?.classList.toggle('down', down)
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ t: down ? 'down' : 'up', i }))
+}
+addEventListener('pointerdown', e => {
+  const i = keyAt(e)
+  if (i === null) return
+  e.preventDefault()
+  held.set(e.pointerId, i)
+  press(i, true)
+}, { passive: false })
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => {
+  const i = held.get(e.pointerId)
+  if (i === undefined) return
+  held.delete(e.pointerId)
+  if (![...held.values()].includes(i)) press(i, false)
+})
+addEventListener('contextmenu', e => e.preventDefault())
+addEventListener('gesturestart', e => e.preventDefault())
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
+  ws.onopen = () => { retry = 500; ws.send(JSON.stringify({ t: 'hello', key, pair, screen: screenInfo(), name: deviceName() })); pair = null }
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data)
+    if (m.t === 'paired') remember(m.key)
+    else if (m.t === 'denied') { ws.onclose = null; askCode(m.why) }
+    else if (m.t === 'layout') { show(''); layout = m; build() }
+    else if (m.t === 'key') { const img = grid.children[m.i]?.firstChild; if (img) img.src = m.img }
+    else if (m.t === 'brightness') document.getElementById('dim').style.opacity = String(Math.max(0, Math.min(0.92, 1 - m.v)))
+    else if (m.t === 'vibrate') navigator.vibrate?.(30)
+  }
+  ws.onclose = () => {
+    show('<div><h2>Reconnecting…</h2><p class="hint">Waiting for the Loupedeck app on this computer.</p></div>')
+    setTimeout(connect, retry)
+    retry = Math.min(retry * 2, 8000)
+  }
+}
+
+addEventListener('resize', () => { fit(); if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'screen', screen: screenInfo() })) })
+
+// Full screen: iPad Safari and Android allow it from a tap; iPhone doesn't
+// (use Share → Add to Home Screen there)
+const fs = document.getElementById('fs')
+const canFull = !standalone && (document.fullscreenEnabled || document.webkitFullscreenEnabled)
+if (canFull) {
+  fs.style.display = 'block'
+  // Out of the way after a while; tap any empty space to bring it back
+  let hide = setTimeout(() => { fs.style.display = 'none' }, 8000)
+  addEventListener('pointerdown', e => { if (!e.target.closest('.key') && e.target !== fs && !(document.fullscreenElement || document.webkitFullscreenElement)) { fs.style.display = 'block'; clearTimeout(hide); hide = setTimeout(() => { fs.style.display = 'none' }, 8000) } })
+  fs.onclick = () => (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement)
+  const sync = () => { fs.style.display = (document.fullscreenElement || document.webkitFullscreenElement) ? 'none' : 'block' }
+  document.addEventListener('fullscreenchange', sync)
+  document.addEventListener('webkitfullscreenchange', sync)
+}
+// Keep the screen on while the page shows
+async function wake() { try { await navigator.wakeLock?.request('screen') } catch {} }
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake())
+wake()
+
+if (key && !pair) remember(key)
+if (key || pair) connect(); else askCode()
+</script>
+</body>
+</html>

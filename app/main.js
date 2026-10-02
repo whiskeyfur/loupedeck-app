@@ -13,6 +13,9 @@ import { Settings } from './settings.js'
 import { Modules } from './modules/index.js'
 import { GalleonBacklight } from '../src/galleon-backlight.js'
 import { FocusWatcher } from './focus.js'
+import { WebServer, WEB_PORT, hashKey } from './web/server.js'
+import { WebDevice } from './web/web-device.js'
+import crypto from 'node:crypto'
 import { appList } from './microapps.js'
 
 app.setName('loupedeck-app')
@@ -63,7 +66,7 @@ function send(channel, data) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
 
-const deviceList = () => registry.map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), status: devices[e.id]?.deviceStatus ?? 'starting' }))
+const deviceList = () => registry.map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting' }))
 const broadcastDevices = () => send('devices', deviceList())
 
 async function saveRegistry() {
@@ -189,6 +192,67 @@ ipcMain.handle('device:duplicate', async (_e, id) => {
     broadcastDevices()
     return newId
 })
+// ---- phones and tablets (web/server.js) ----
+
+// A grid for a reported screen: columns by width, rows to fill the height,
+// keys sized in real pixels so they're sharp
+function webModel(screen, cols = null, rows = null) {
+    const w = Math.max(200, Number(screen?.w) || 390), h = Math.max(200, Number(screen?.h) || 844), dpr = Math.min(4, Math.max(1, Number(screen?.dpr) || 2))
+    cols ??= w < 500 ? 4 : w < 900 ? 6 : 8
+    rows ??= Math.max(1, Math.round(h / (w / cols)))
+    const key = Math.round(Math.max(72, Math.min(240, Math.min(w / cols, h / rows) * dpr)))
+    return `web:${cols}x${rows}:${key}`
+}
+const webServer = new WebServer({
+    port: SANDBOX ? WEB_PORT + 1 : WEB_PORT,
+    log: message => send('log', { device: '*', message }),
+    findClient: hash => registry.find(e => e.web && e.keyHash === hash)?.id ?? null,
+    pair: async ({ screen, name }) => {
+        const key = crypto.randomBytes(24).toString('base64url')
+        const id = `web-${Date.now().toString(36)}`
+        let n = 1
+        while (registry.some(e => e.name === `${name} #${n}`)) n++
+        const entry = { id, model: webModel(screen), name: `${name} #${n}`, serial: null, virtual: true, web: true, keyHash: hashKey(key), screen, profile: `profile-${id}.json` }
+        registry.push(entry)
+        await saveRegistry()
+        await addController(entry)
+        broadcastDevices()
+        send('web:paired', { id })
+        return { id, key }
+    },
+    connect: (id, socket, hello) => {
+        const entry = registry.find(e => e.id === id), c = devices[id]
+        if (!entry || !c) return socket.close()
+        if (hello.screen) { entry.screen = hello.screen; saveRegistry() }
+        const device = new WebDevice({ model: entry.model, name: entry.name, socket })
+        socket.on('input', m => { if (m.t === 'screen') { entry.screen = m.screen; saveRegistry() } })
+        device.hello()
+        c.connectWeb(device)
+    },
+})
+ipcMain.handle('web:pair', async () => {
+    if (!webServer.server?.listening) return { error: `The phone/tablet server isn't running (port ${webServer.port} may be in use)` }
+    return webServer.newPairing()
+})
+// Change a phone or tablet's grid: its controller restarts with the new
+// model, and the page reconnects by itself
+ipcMain.handle('web:grid', async (_e, id, cols, rows) => {
+    const entry = registry.find(e => e.id === id && e.web)
+    if (!entry) return false
+    entry.model = webModel(entry.screen, Math.max(1, Math.min(20, cols | 0)), Math.max(1, Math.min(20, rows | 0)))
+    await saveRegistry()
+    await devices[id]?.stop()
+    delete devices[id]
+    await addController(entry)
+    broadcastDevices()
+    send('reload', { device: id })
+    return true
+})
+ipcMain.handle('web:info', (_e, id) => {
+    const entry = registry.find(e => e.id === id && e.web)
+    return entry ? { screen: entry.screen ?? null, ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
+})
+
 // Delete a virtual unit: like forgetting it, and its profile file is set
 // aside as profile-….json.deleted-<time> (not erased)
 ipcMain.handle('device:delete', async (_e, id) => {
@@ -341,6 +405,7 @@ app.whenReady().then(async () => {
     await loadRegistry()
     for (const entry of registry) await addController(entry)
     setInterval(() => discover(), 3000)
+    await webServer.start().catch(err => send('log', { device: '*', message: `Phone/tablet server not started: ${err.message}` }))
     win = new BrowserWindow({
         width: 1280, height: 860, minWidth: 1000, minHeight: 700,
         title: 'Loupedeck', backgroundColor: '#0d1014', autoHideMenuBar: true,
@@ -369,6 +434,7 @@ app.on('before-quit', async e => {
     keyboard.stop()
     modules.stop()
     focus.stop()
+    webServer.stop()
     await Promise.race([Promise.all(Object.values(devices).map(c => c.stop())), new Promise(r => setTimeout(r, 2000))])
     app.exit(0)
 })
