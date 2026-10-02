@@ -118,6 +118,41 @@ async function focusUi(box, slider) {
   }, 2000)
 }
 
+// Exposure, white balance, gain and brightness, straight to the camera. With
+// an auto box unticked, the manual value is held (re-asserted every 2 s)
+let holdTimer
+async function pictureUi(box, slider) {
+  const holds = []
+  const pair = async (autoName, autoOn, autoOff, autoLabel, valueName, valueLabel) => {
+    const r = await window.camera.v4l2(valueName, 'range')
+    const autoNow = await window.camera.v4l2(autoName)
+    if (!r || autoNow == null) return
+    const auto = Object.assign(document.createElement('input'), { type: 'checkbox', checked: autoNow === autoOn })
+    const l = document.createElement('label'); l.append(autoLabel, auto); box.append(l)
+    const s = slider(valueLabel, r[0], r[1], r[2] || 1, (await window.camera.v4l2(valueName)) ?? r[3], async v => {
+      auto.checked = false
+      await window.camera.v4l2(autoName, autoOff)
+      await window.camera.v4l2(valueName, v)
+    })
+    auto.onchange = async () => {
+      await window.camera.v4l2(autoName, auto.checked ? autoOn : autoOff)
+      if (!auto.checked) await window.camera.v4l2(valueName, Number(s.value))
+    }
+    holds.push(async () => {
+      if (auto.checked) return
+      if ((await window.camera.v4l2(autoName)) !== autoOff) { await window.camera.v4l2(autoName, autoOff); await window.camera.v4l2(valueName, Number(s.value)) }
+    })
+  }
+  await pair('exposure_auto', 3, 1, 'Auto exposure', 'exposure_absolute', 'Exposure')
+  await pair('white_balance_auto', 1, 0, 'Auto white balance', 'white_balance_temperature', 'Colour (K)')
+  for (const [name, label] of [['gain', 'Gain'], ['brightness', 'Brightness']]) {
+    const r = await window.camera.v4l2(name, 'range')
+    if (r) slider(label, r[0], r[1], r[2] || 1, (await window.camera.v4l2(name)) ?? r[3], v => window.camera.v4l2(name, v))
+  }
+  clearInterval(holdTimer)
+  holdTimer = setInterval(() => holds.forEach(h => h()), 2000)
+}
+
 // Sliders for what the camera offers (zoom, pan, tilt, focus), or digital
 // zoom and position when it doesn't
 async function buildControls(track) {
@@ -137,6 +172,7 @@ async function buildControls(track) {
   // Focus goes straight to the camera (see v4l2.py): Autofocus off really
   // holds it, re-asserted every few seconds in case anything turns it back on
   await focusUi(box, slider)
+  await pictureUi(box, slider)
   if (!hw('zoom') && !lensFound) {
     slider('Zoom (digital)', 1, 4, 0.05, digital.zoom, v => { digital.zoom = v })
     slider('Left / right', 0, 1, 0.01, digital.x, v => { digital.x = v })

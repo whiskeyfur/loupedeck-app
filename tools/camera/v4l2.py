@@ -3,12 +3,17 @@
 handling of these isn't reliable on Linux):
   v4l2.py <device> <control> [value]   -> prints the value
   v4l2.py <device> <control> range     -> prints "min max step default"
-Controls: focus_auto, focus_absolute, zoom_absolute, pan_absolute, tilt_absolute."""
+Controls: focus_auto, focus_absolute, zoom_absolute, pan_absolute, tilt_absolute,
+exposure_auto (1 manual, 3 auto), exposure_absolute, white_balance_auto,
+white_balance_temperature, gain, brightness."""
 import fcntl, os, struct, sys
 
 VIDIOC_G_CTRL, VIDIOC_S_CTRL, VIDIOC_QUERYCTRL = 0xC008561B, 0xC008561C, 0xC0445624
 CIDS = {'focus_auto': 0x009a090c, 'focus_absolute': 0x009a090a, 'zoom_absolute': 0x009a090d,
-        'pan_absolute': 0x009a0908, 'tilt_absolute': 0x009a0909}
+        'pan_absolute': 0x009a0908, 'tilt_absolute': 0x009a0909,
+        'exposure_auto': 0x009a0901, 'exposure_absolute': 0x009a0902, 'exposure_auto_priority': 0x009a0903,
+        'white_balance_auto': 0x0098090c, 'white_balance_temperature': 0x0098091a,
+        'gain': 0x00980913, 'brightness': 0x00980900}
 
 dev, name = sys.argv[1], sys.argv[2]
 fd = os.open(dev, os.O_RDWR)
