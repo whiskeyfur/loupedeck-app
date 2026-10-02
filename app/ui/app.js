@@ -90,7 +90,8 @@ const h = (tag, props = {}, ...children) => {
 // This device's picture layout, using its screen calibration if it has one
 // A phone or tablet's picture follows its set-up (webConf: its screen size and button cells)
 let webConf = null
-const lay = () => currentModel?.startsWith('web:') ? webLayout(currentModel, webConf) : layoutFor(currentModel, profile?.calibration)
+const pageWidgets = () => (profile?.pages[profile.page]?.buttonApps ?? []).filter(r => r.cells)
+const lay = () => currentModel?.startsWith('web:') ? webLayout(currentModel, webConf, pageWidgets()) : layoutFor(currentModel, profile?.calibration)
 
 function buildDevice() {
     const ct = document.getElementById('ct')
@@ -1346,6 +1347,35 @@ async function loadDevice(dev, selectId) {
 
 let draggingApp = null
 
+// ---- phones and tablets: display apps on screen cells ----
+// The cell under the pointer in the picture (null if none), from the picture's cell grid
+function cellUnder(e) {
+    const g = lay().web?.grid, ct = document.getElementById('ct')
+    if (!g) return null
+    const r = ct.getBoundingClientRect(), z = Number(ct.style.zoom) || 1
+    const x = (e.clientX - r.left) / z - g.x0, y = (e.clientY - r.top) / z - g.y0
+    const cx = Math.floor(x / g.s), cy = Math.floor(y / g.s)
+    return cx >= 0 && cy >= 0 && cx < g.c && cy < g.r ? cy * g.c + cx : null
+}
+// The cells of a cols × rows block from a top-left cell, if all are free screen
+// cells (ignore: cells that may be reused, a widget's own when moving it)
+function cellBlock(topLeft, [cols, rows], ignore = []) {
+    const g = lay().web?.grid
+    if (!g || topLeft == null) return null
+    const x0 = topLeft % g.c, y0 = Math.floor(topLeft / g.c)
+    if (x0 + cols > g.c || y0 + rows > g.r || x0 < 0 || y0 < 0) return null
+    const free = new Set([...g.free, ...ignore]), out = []
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const c = (y0 + j) * g.c + x0 + i; if (!free.has(c)) return null; out.push(c) }
+    return out
+}
+// Outline cells in the picture (green: fits, red: doesn't)
+function markCells(cells, ok = true) {
+    document.querySelectorAll('#ct .cell-mark').forEach(el => el.remove())
+    const g = lay().web?.grid
+    if (!cells || !g) return
+    for (const c of cells) document.getElementById('ct').append(h('div', { class: `cell-mark ${ok ? 'ok' : 'bad'}`, style: `left:${g.x0 + (c % g.c) * g.s}px;top:${g.y0 + Math.floor(c / g.c) * g.s}px;width:${g.s}px;height:${g.s}px` }))
+}
+
 // Move a button app by dragging any of its keys in the picture: the block
 // follows the pointer (green where it fits, red where it doesn't) and drops
 // on release
@@ -1359,6 +1389,35 @@ function dragButtonApp(e, keyId) {
     const gc = grabbed % bapp.cols, gr = Math.floor(grabbed / bapp.cols)
     const startX = e.clientX, startY = e.clientY
     let moving = false, target = null
+    // On the screen space (a phone or tablet): move by cells
+    if (bapp.cells) {
+        const g = lay().web?.grid
+        const move = ev => {
+            if (!moving && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return
+            moving = true
+            movedApp = true
+            const at = cellUnder(ev)
+            target = null
+            if (at == null || !g) return markCells(null)
+            const tl = at - gc - gr * g.c
+            target = (at % g.c) - gc >= 0 && cellBlock(tl, [bapp.cols, bapp.rows], bapp.cells)
+            markCells(target || [at], Boolean(target))
+        }
+        const up = async () => {
+            window.removeEventListener('mousemove', move)
+            window.removeEventListener('mouseup', up)
+            markCells(null)
+            if (!moving) return
+            setTimeout(() => { movedApp = false }, 50)
+            if (!target || target[0] === bapp.cells[0]) return
+            await api.removeButtonApp(profile.page, bapp.id)
+            const err = await api.addWidget(profile.page, bapp.type, bapp.cols, bapp.rows, target)
+            if (err) log(err)
+        }
+        window.addEventListener('mousemove', move)
+        window.addEventListener('mouseup', up)
+        return
+    }
     const app = { type: bapp.type, min: [bapp.cols, bapp.rows], max: [bapp.cols, bapp.rows], title: bapp.title ?? bapp.type }
     const move = ev => {
         if (!moving && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return
@@ -1398,6 +1457,13 @@ function bappResize(bapp) {
         const list = await api.buttonAppList()
         const def = list[bapp.type] ?? { min: [1, 1], max: [20, 20], title: bapp.title }
         const want = [Math.min(def.max[0], Math.max(def.min[0], Number(cols.value) | 0)), Math.min(def.max[1], Math.max(def.min[1], Number(rows.value) | 0))]
+        if (bapp.cells) {
+            const cells = cellBlock(bapp.cells[0], want, bapp.cells)
+            if (!cells) return log(`No room for ${want[0]} × ${want[1]} screen cells there`)
+            await api.removeButtonApp(profile.page, bapp.id)
+            const err = await api.addWidget(profile.page, bapp.type, want[0], want[1], cells)
+            return err && log(err)
+        }
         const b = blockAt(bapp.keys[0], { ...def, type: bapp.type }, want, bapp.keys)
         if (!b) return log(`No room for ${want[0]} × ${want[1]} buttons there`)
         await api.removeButtonApp(profile.page, bapp.id)
@@ -1444,6 +1510,13 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
         if (!draggingApp) return
         e.preventDefault()
         e.stopPropagation()
+        // A display app on a phone or tablet goes on the screen space
+        if (draggingApp.display && lay().web?.grid) {
+            const at = cellUnder(e)
+            const b = at != null && cellBlock(at, draggingApp.size ?? draggingApp.min)
+            markCells(b || (at != null ? [at] : null), Boolean(b))
+            return
+        }
         const id = keyUnder(e)
         markBlock(null)
         if (!id) return
@@ -1458,6 +1531,15 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
         const app = draggingApp, id = keyUnder(e)
         draggingApp = null
         markBlock(null)
+        if (app.display && lay().web?.grid) {
+            const at = cellUnder(e), size = app.size ?? app.min
+            markCells(null)
+            const b = at != null && (cellBlock(at, size) || cellBlock(at, app.min))
+            if (!b) return log(`${app.title}: needs ${size.join(' × ')} free screen cells there (screen space is what isn't a button; see Set up buttons)`)
+            const sz = cellBlock(at, size) ? size : app.min
+            const err = await api.addWidget(profile.page, app.type, sz[0], sz[1], b)
+            return log(err ? `${app.title}: ${err}` : `${app.title} added on the screen space: ${sz.join(' × ')} cells`)
+        }
         const b = id && (blockAt(id, app, app.size ?? app.min) ?? blockAt(id, app))
         if (!b) return log(`${app.title} needs a block of ${(app.size ?? app.min).join(' × ')} free buttons (at least ${app.min[0]} × ${app.min[1]}) starting where you drop it`)
         const err = await api.addButtonApp(profile.page, app.type, b.cols, b.rows, b.keys)
@@ -1611,6 +1693,8 @@ api.on('pages', d => {
     profile.page = d.page
     profile.pages = d.pages
     Object.assign(previews, d.previews)
+    // A phone or tablet's picture depends on the page's display apps
+    if (currentModel?.startsWith('web:')) { buildDevice(); fitDevice() }
     renderTabs()
     updateDevice()
     if (selected) {

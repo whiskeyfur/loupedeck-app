@@ -262,6 +262,7 @@ export class Controller extends EventEmitter {
         const pg = this.profile.pages[this.profile.page]
         ;(this.profile.lastPage ??= {})[pageModule(pg)] = pg.id
         this.saveProfile()
+        this.sendWidgets()
         await this.pagesChanged()
         for (const id of this.pagedIds) this.pushToDevice(id)
         return this.drawQueue
@@ -517,6 +518,33 @@ export class Controller extends EventEmitter {
         return null
     }
 
+    // A display app on a phone or tablet's screen cells (no buttons needed):
+    // it takes keys nobody uses (from the top down) and sits on those cells
+    async addWidget(pageIndex, type, cols, rows, cells) {
+        const pg = this.profile.pages[pageIndex]
+        const def = buttonAppDef(type)
+        if (!pg || !def?.display) return 'only display apps can go on the screen space'
+        if (cells.length !== cols * rows) return 'bad block'
+        const used = new Set((pg.buttonApps ?? []).flatMap(r => r.keys))
+        const keys = this.controls.filter(c => c.kind === 'key').map(c => c.id).reverse().filter(k => !used.has(k)).slice(0, cells.length).reverse()
+        if (keys.length < cells.length) return `not enough keys for ${cols} × ${rows}: make the grid bigger (right-click the tab, Grid size…)`
+        ;(pg.buttonApps ??= []).push({ id: newPage('').id, type, title: def.title, cols, rows, keys, cells })
+        this.saveProfile()
+        await this.pagesChanged()
+        this.sendWidgets()
+        if (pageIndex === this.profile.page) for (const k of keys) await this.pushToDevice(k)
+        for (const k of keys) this.emit('preview', { id: k, images: await this.preview(k) })
+        return null
+    }
+
+    // Tell a phone or tablet which keys sit on screen cells on the page showing
+    sendWidgets() {
+        if (!this.device?.sendWidgets) return
+        const items = (this.profile.pages[this.profile.page]?.buttonApps ?? []).filter(r => r.cells)
+            .flatMap(r => r.keys.map((k, i) => ({ key: Number(k.slice(3)), cell: r.cells[i] })))
+        this.device.sendWidgets(items)
+    }
+
     async removeButtonApp(pageIndex, appId) {
         const pg = this.profile.pages[pageIndex]
         const record = pg?.buttonApps?.find(r => r.id === appId)
@@ -526,6 +554,7 @@ export class Controller extends EventEmitter {
         delete this.buttonApps?.[appId]
         this.saveProfile()
         await this.pagesChanged()
+        this.sendWidgets()
         if (pageIndex === this.profile.page) for (const k of record.keys) await this.pushToDevice(k)
         for (const k of record.keys) this.emit('preview', { id: k, images: await this.preview(k) })
     }
@@ -790,6 +819,7 @@ export class Controller extends EventEmitter {
     }
 
     async syncAll() {
+        this.sendWidgets()
         await this.device?.setBrightness(this.profile.brightness ?? 0.8)
         for (const c of this.controls) await this.pushToDevice(c.id)
         await this.runApps()

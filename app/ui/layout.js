@@ -107,7 +107,7 @@ export function layoutFor(model, calibration) {
 // block of the rest as screen space (where an app shows), filler elsewhere.
 // Without a set-up for that size, the plain grid.
 // The set-up for the screen's size and angle (see confNow in web/page.html)
-function webConf(web) {
+export function webConf(web) {
     if (!web?.screen) return null
     const b = web.buttons ?? {}, size = `${Math.round(web.screen.w)}x${Math.round(web.screen.h)}`
     // Tilted (not turned) upside down: the right-way-up set-up, as the page turns its picture back
@@ -116,10 +116,12 @@ function webConf(web) {
     if (b[`${size}@${a}`]) return b[`${size}@${a}`]
     if (b[`${size}@${(a + 180) % 360}`]) return flip(b[`${size}@${(a + 180) % 360}`])
     const old = b[size], oldAngle = web.screen.w > web.screen.h ? 90 : 0
-    return old ? (a === oldAngle ? old : a === (oldAngle + 180) % 360 ? flip(old) : null) : null
+    return old ? (a === oldAngle || a === 0 ? old : a === (oldAngle + 180) % 360 ? flip(old) : null) : null
 }
 
-export function webLayout(model, web) {
+// widgets: display apps placed on screen cells ({ keys, cells }); their keys
+// sit on those cells and buttons take the other keys, lowest first
+export function webLayout(model, web, widgets = []) {
     const m = modelInfo(model)
     const conf = webConf(web)
     if (!conf) {
@@ -128,16 +130,19 @@ export function webLayout(model, web) {
         const c = landscape ? Math.max(m.cols, m.rows) : Math.min(m.cols, m.rows), r = m.keys / c
         return cellLayout(c, r, [...Array(m.keys).keys()], m.keys)
     }
-    return cellLayout(conf.cols, conf.rows, [...conf.cells].sort((a, b) => a - b), m.keys)
+    return cellLayout(conf.cols, conf.rows, [...conf.cells].sort((a, b) => a - b), m.keys, widgets)
 }
 
-function cellLayout(c, r, buttons, keys) {
+function cellLayout(c, r, buttons, keys, widgets = []) {
     const s = Math.min(600 / c, 520 / r)
     const x0 = 20 + (600 - c * s) / 2, y0 = 20
     const cell = i => ({ x: x0 + (i % c) * s, y: y0 + Math.floor(i / c) * s, w: s, h: s })
     const pos = {}
-    buttons.slice(0, keys).forEach((cellIndex, k) => { pos[`key${k}`] = cell(cellIndex) })
-    const isScreen = i => !buttons.includes(i)
+    const widgetKeys = new Set(widgets.flatMap(w => w.keys)), widgetCells = new Set(widgets.flatMap(w => w.cells))
+    const buttonKeys = [...Array(keys).keys()].map(k => `key${k}`).filter(k => !widgetKeys.has(k))
+    buttons.slice(0, buttonKeys.length).forEach((cellIndex, k) => { pos[buttonKeys[k]] = cell(cellIndex) })
+    for (const w of widgets) w.keys.forEach((k, i) => { if (w.cells[i] != null && w.cells[i] < c * r) pos[k] = cell(w.cells[i]) })
+    const isScreen = i => !buttons.includes(i) && !widgetCells.has(i)
     // Biggest rectangle of screen cells
     let best = null
     const hts = new Array(c).fill(0)
@@ -156,5 +161,6 @@ function cellLayout(c, r, buttons, keys) {
     const fillers = []
     for (let i = 0; i < c * r; i++) if (isScreen(i) && !inBest(i)) fillers.push(cell(i))
     const app = best ? { x: x0 + best.x * s, y: y0 + best.y * s, w: best.w * s, h: best.h * s } : null
-    return { width: 640, height: Math.round(y0 + r * s + 20), screen: { x: x0, y: y0, w: c * s, h: r * s }, scale: 1, pos, strips: {}, web: { fillers, app } }
+    const free = [...Array(c * r).keys()].filter(i => !buttons.includes(i) && !widgetCells.has(i))
+    return { width: 640, height: Math.round(y0 + r * s + 20), screen: { x: x0, y: y0, w: c * s, h: r * s }, scale: 1, pos, strips: {}, web: { fillers, app, grid: { c, r, s, x0, y0, free, buttons } } }
 }

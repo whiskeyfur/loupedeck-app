@@ -19,6 +19,7 @@
   #grid { position: absolute; inset: 0; }
   .key { position: absolute; border-radius: 10%; overflow: hidden; background: #14181d; transition: transform 60ms; }
   .key.hidden { display: none; }
+  .key.widget { border-radius: 0; background: transparent; }
   #cal { position: fixed; inset: 0; display: none; z-index: 5; }
   #cal.show { display: block; }
   #cal { background: #05080a; }
@@ -149,7 +150,7 @@ function confNow() {
   if (b[`${size}@${a}`]) return b[`${size}@${a}`]
   if (b[`${size}@${(a + 180) % 360}`]) return flip(b[`${size}@${(a + 180) % 360}`])
   const old = b[size], oldAngle = innerWidth > innerHeight ? 90 : 0
-  return old ? (a === oldAngle ? old : a === (oldAngle + 180) % 360 ? flip(old) : null) : null
+  return old ? (a === oldAngle || a === 0 ? old : a === (oldAngle + 180) % 360 ? flip(old) : null) : null
 }
 function deadRects() {
   const d = layout?.dead?.[sizeKey()]
@@ -248,14 +249,22 @@ function fit() {
   document.documentElement.classList.toggle('tilted', tilted())
   const conf = confNow()
   const fill = document.getElementById('fill'), app = document.getElementById('appimg')
-  let placed, rect = null
+  let placed, rect = null, widgetKeys = new Set()
   fill.replaceChildren()
   const hasApp = Boolean(app.getAttribute('src'))
   if (conf) {
     const g = cellGrid(conf)
     const chosen = conf.cells.filter(i => i < g.cells.length).sort((a, b) => a - b)
-    placed = chosen.map(i => g.cells[i])
-    const isScreen = i => !chosen.includes(i)
+    // Display apps on screen cells take their own keys; buttons take the
+    // other keys, lowest first
+    const widgets = (layout.widgets ?? []).filter(w => w.cell < g.cells.length)
+    widgetKeys = new Set(widgets.map(w => w.key))
+    const widgetCells = new Set(widgets.map(w => w.cell))
+    const buttonKeys = [...Array(layout.cols * layout.rows).keys()].filter(k => !widgetKeys.has(k))
+    placed = []
+    chosen.forEach((cellIndex, n) => { if (n < buttonKeys.length) placed[buttonKeys[n]] = g.cells[cellIndex] })
+    for (const w of widgets) placed[w.key] = g.cells[w.cell]
+    const isScreen = i => !chosen.includes(i) && !widgetCells.has(i)
     const big = biggestRect(g.c, g.r, isScreen)
     if (big) rect = { x: g.cells[big.y * g.c + big.x].x, y: g.cells[big.y * g.c + big.x].y, w: big.w * g.s, h: big.h * g.s }
     g.cells.forEach((sl, i) => {
@@ -270,8 +279,10 @@ function fit() {
   ;[...grid.children].forEach((el, i) => {
     const sl = placed[i]
     el.classList.toggle('hidden', !sl)
+    // Display apps' slices join up seamlessly
+    el.classList.toggle('widget', widgetKeys.has(i))
     if (!sl) return
-    const gap = sl.w * 0.06
+    const gap = widgetKeys.has(i) ? 0 : sl.w * 0.06
     Object.assign(el.style, { left: `${sl.x + gap / 2}px`, top: `${sl.y + gap / 2}px`, width: `${sl.w - gap}px`, height: `${sl.h - gap}px` })
   })
   // The app picture fills its block; tell the app its size in real pixels
@@ -355,6 +366,7 @@ function connect() {
     else if (m.t === 'denied') { ws.onclose = null; askCode(m.why) }
     else if (m.t === 'layout') { show(''); layout = m; lastRect = ''; build() }
     else if (m.t === 'dead') { if (layout) { layout.dead = m.dead; fit() } }
+    else if (m.t === 'widgets') { if (layout) { layout.widgets = m.items; lastRect = ''; fit() } }
     else if (m.t === 'buttons') { if (layout) { layout.buttons = m.buttons; lastRect = ''; fit() } }
     else if (m.t === 'screen') {
       const app = document.getElementById('appimg'), had = Boolean(app.getAttribute('src'))

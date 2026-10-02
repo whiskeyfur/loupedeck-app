@@ -157,7 +157,11 @@ For each control you can:
   (main tank, reservoir, low fuel, scooping), **Status lights** (gear,
   hardpoints, scoop, lights, silent running, FA off, mass lock, FSD charge
   and cooldown, overheating, danger, interdiction) and **Hull & shields**.
-  Each drops at a sensible size and can be resized. Code: `app/button-apps.js`, and each game's
+  Each drops at a sensible size and can be resized. On a phone or tablet,
+  display apps go on the **screen space** instead (no buttons needed): drop
+  one on the cells that aren't buttons and it's drawn there seamlessly; drag
+  it to move it, select it to resize or remove it. (It uses spare keys of the
+  device's grid behind the scenes, so a big one may need a bigger Grid size.) Code: `app/button-apps.js`, and each game's
   `modules/<game>/button-apps.js`.
 - **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, or all of them. (The Galleon keyboard's backlight brightness was deliberately left out: it worked, but the device's response times suffered while it was in use. The code is still in `src/galleon-backlight.js`, switched off by `BACKLIGHT_ENABLED` in `app/main.js`.)
 - **Game triggers** (header button): "when this happens in Elite → run

@@ -21,8 +21,14 @@ export function registerButtonApps(module, apps) {
 // The ones for a game ('core' ones always), as the editor lists them
 export const buttonAppList = (modules = null) => Object.fromEntries(Object.entries(REGISTRY)
     .filter(([, r]) => r.module === 'core' || !modules || modules.includes(r.module))
-    .map(([type, r]) => [type, { title: r.App.title, description: r.App.description, min: r.App.min, max: r.App.max, size: r.App.size ?? r.App.min, module: r.module }]))
-export const buttonAppDef = type => REGISTRY[type] ? { ...REGISTRY[type], ...REGISTRY[type].App } : null
+    .map(([type, r]) => [type, { title: r.App.title, description: r.App.description, min: r.App.min, max: r.App.max, size: r.App.size ?? r.App.min, display: Boolean(r.App.display), module: r.module }]))
+// (read each static by name: subclasses inherit them, which spreading would miss)
+export const buttonAppDef = type => {
+    const r = REGISTRY[type]
+    if (!r) return null
+    const A = r.App
+    return { App: A, module: r.module, title: A.title, description: A.description, min: A.min, max: A.max, size: A.size ?? A.min, live: Boolean(A.live), display: Boolean(A.display) }
+}
 
 // Character -> key combo for the virtual keyboard (US layout)
 const SHIFTED = { '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0', '_': 'minus', '+': 'equal', '?': 'slash', ':': 'semicolon', '"': 'apostrophe', '<': 'comma', '>': 'dot', '{': 'leftbrace', '}': 'rightbrace', '|': 'backslash', '~': 'grave' }
