@@ -8,6 +8,7 @@ import path from 'node:path'
 import { openDevice, listDevices, MODELS } from '../src/device.js'
 import { CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
+import { playBoot } from './boot.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { getEliteBindings } from './elite.js'
 import { EliteStatus, CONTEXTS } from './elite-status.js'
@@ -43,6 +44,7 @@ export class Controller extends EventEmitter {
         this.id = this.entry.id
         this.openVirtual = openVirtual
         this.controls = controlsFor(model)
+        this.info = modelInfo(model)
         this.controlIds = new Set(this.controls.map(c => c.id))
         this.pagedIds = this.controls.filter(c => isPaged(c.id)).map(c => c.id)
         this.device = null
@@ -373,6 +375,25 @@ export class Controller extends EventEmitter {
         return this.drawQueue
     }
 
+    // A device just connected: the boot animation (unless turned off), then
+    // everything drawn as it should be
+    async startUp() {
+        await this.device?.setBrightness(this.profile.brightness ?? 0.8)
+        if (this.profile.bootAnimation !== false) await this.playBoot()
+        await this.syncAll()
+    }
+
+    async playBoot() {
+        if (this.booting || !this.device) return
+        await this.drawQueue.catch(() => {})
+        await playBoot(this)
+    }
+
+    setBootAnimation(on) {
+        this.profile.bootAnimation = Boolean(on)
+        this.saveProfile()
+    }
+
     async syncAll() {
         await this.device?.setBrightness(this.profile.brightness ?? 0.8)
         for (const c of this.controls) await this.pushToDevice(c.id)
@@ -401,7 +422,7 @@ export class Controller extends EventEmitter {
                 const info = await Promise.race([device.getInfo(), sleep(2000).then(() => ({}))])
                 this.setDeviceStatus('connected')
                 this.log(`Connected to ${device.type}${info.version ? ` (firmware ${info.version})` : ''}`)
-                await this.syncAll()
+                await this.startUp()
             } catch (err) {
                 this.setDeviceStatus(`not connected: ${err.message}`)
                 await sleep(RETRY_MS)
@@ -417,7 +438,7 @@ export class Controller extends EventEmitter {
             this.attach(device)
             this.setDeviceStatus('connected')
             this.log(`Opened ${device.type}`)
-            await this.syncAll()
+            await this.startUp()
         } catch (err) {
             this.setDeviceStatus(`not connected: ${err.message}`)
         }
@@ -477,6 +498,8 @@ export class Controller extends EventEmitter {
 
     async trigger(id, trig) {
         if (!this.controlIds.has(id)) return
+        // Any input during the boot animation skips it, and does nothing else
+        if (this.booting) { this.bootSkip = true; return }
         const state = this.currentState(id)
         const ignored = this.suppressTurn(id, trig, state)
         this.emit('input', { id, trigger: trig, ignored })

@@ -829,6 +829,7 @@ async function loadDevice(dev, selectId) {
     showStatus(init.status)
     renderDeviceTabs()
     document.getElementById('autopages').checked = profile.autoPages !== false
+    document.getElementById('bootanim').checked = profile.bootAnimation !== false
     document.getElementById('brightness').value = profile.brightness ?? 0.8
     document.getElementById('inspector').replaceChildren(h('p', { class: 'hint' }, `Click a control on the ${deviceNames[dev]} picture, or press it on the device.`))
     fitDevice()
@@ -889,6 +890,8 @@ window.addEventListener('drop', async e => {
     await loadProfileText(await file.text(), file.name)
 })
 document.getElementById('autopages').addEventListener('change', e => { profile.autoPages = e.target.checked; api.setAutoPages(e.target.checked) })
+document.getElementById('bootanim').addEventListener('change', e => { profile.bootAnimation = e.target.checked; api.setBootAnimation(e.target.checked) })
+document.getElementById('boot-play').addEventListener('click', () => api.playBoot())
 document.getElementById('brightness').addEventListener('input', e => { profile.brightness = Number(e.target.value); api.setBrightness(profile.brightness) })
 window.addEventListener('focus', async () => { await refreshElite(); if (selected) renderInspector() })
 

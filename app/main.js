@@ -202,6 +202,8 @@ handle('rules:test', (c, trigger) => c.runRules({ ids: [trigger], initial: false
 handle('control:current', (c, id, index) => c.setCurrent(id, index))
 handle('control:test', (c, id, trigger) => c.trigger(id, trigger))
 handle('brightness', (c, v) => c.setBrightness(v))
+handle('boot:play', async c => { await c.playBoot(); await c.syncAll() })
+handle('boot:set', (c, on) => c.setBootAnimation(on))
 // Profiles from a file: the file's own "model" decides which device it's for,
 // falling back to the device showing in the editor. Returns that device's id.
 handle('profile:load', async (c, text) => {

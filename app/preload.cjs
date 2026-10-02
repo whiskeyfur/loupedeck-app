@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('api', {
     setCurrent: (id, index) => call('control:current', id, index),
     test: (id, trigger) => call('control:test', id, trigger),
     setBrightness: v => call('brightness', v),
+    playBoot: () => call('boot:play'),
+    setBootAnimation: on => call('boot:set', on),
     loadProfile: text => call('profile:load', text),
     pickProfile: () => call('profile:pick'),
     exportProfile: () => call('profile:export'),

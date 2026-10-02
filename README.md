@@ -63,6 +63,12 @@ For each control you can:
 - **Pages**: tabs above the device picture. Each page has its own 12 touch
   keys; knobs, the dial and the buttons are shared by all pages. Double-click a
   tab to rename it; "Duplicate" copies the current page.
+- **Boot animation** (header: "Boot animation", "▶ Boot"): when a device
+  connects, its screen powers on like a CRT, types a ship-systems boot log
+  ("POWER PLANT .... ONLINE"), an Elite-style emblem glitches in with your ship's
+  name, and the keys decrypt one by one from scrolling ciphertext to their real
+  images, ending with "WELCOME, CMDR <name>" from the game's journal. Adapted from
+  galleon-deck's boot animation, in Elite HUD orange. Any press or turn skips it.
 - **Elite state** (per control): bind a key, knob, dial or round button to a
   game state, e.g. Gear. Its states become the game's (Up / Down), the label
   defaults to "Gear", the clear state is dark and the set state lit in the
