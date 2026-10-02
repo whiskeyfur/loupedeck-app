@@ -11,23 +11,34 @@ const SCREEN_X = 108, SCREEN_Y = 36, SCREEN_W = 424
 const cache = {}
 
 // Stream Decks: every control sits on the device's row/column grid; the
-// cells are as big as fit 600px across and 560px down
+// cells are as big as fit 600px across and 560px down. An LCD strip spans the
+// full width of its columns at its own aspect ratio, so its row is as tall as
+// the strip needs (e.g. the Galleon's big screen right above its keys).
 function sdLayout(model, m) {
-    const cell = Math.min(110, 600 / m.cols, 560 / m.rows), gap = cell * 0.12
+    const controls = controlsFor(model)
+    const lcd = controls.find(c => c.kind === 'lcd')
+    const gapOf = cell => cell * 0.12
+    const lcdRowH = cell => lcd ? (lcd.at.columnSpan * cell - gapOf(cell)) * lcd.display.h / lcd.display.w + gapOf(cell) : 0
+    // Pick the cell size so the whole device (with the strip's row) fits
+    let cell = Math.min(110, 600 / m.cols)
+    const rowsH = c => (m.rows - (lcd ? lcd.at.rowSpan : 0)) * c + lcdRowH(c)
+    if (rowsH(cell) > 560) cell *= 560 / rowsH(cell)
+    const gap = gapOf(cell)
+    const rowH = r => lcd && r >= lcd.at.row && r < lcd.at.row + lcd.at.rowSpan ? lcdRowH(cell) / lcd.at.rowSpan : cell
+    const rowY = r => { let y = 34; for (let i = 0; i < r; i++) y += rowH(i); return y }
     const left = 320 - (m.cols * cell) / 2
     const pos = {}
-    for (const c of controlsFor(model)) {
-        const x = left + c.at.column * cell + gap / 2, y = 34 + c.at.row * cell + gap / 2
-        const w = c.at.columnSpan * cell - gap, h = c.at.rowSpan * cell - gap
-        // Keep keys square and the LCD strip at its own aspect ratio
-        if (c.kind === 'lcd') {
-            const k = Math.min(w / c.display.w, h / c.display.h), ww = c.display.w * k, hh = c.display.h * k
-            pos[c.id] = { x: x + (w - ww) / 2, y: y + (h - hh) / 2, w: ww, h: hh }
-        }
-        else if (c.kind === 'knob' || c.kind === 'round') { const s = Math.min(w, h) * (c.kind === 'round' ? 0.6 : 0.8); pos[c.id] = { x: x + (w - s) / 2, y: y + (h - s) / 2, w: s, h: s } }
+    for (const c of controls) {
+        const x = left + c.at.column * cell + gap / 2, y = rowY(c.at.row) + gap / 2
+        const w = c.at.columnSpan * cell - gap
+        let h = 0
+        for (let r = c.at.row; r < c.at.row + c.at.rowSpan; r++) h += rowH(r)
+        h -= gap
+        if (c.kind === 'lcd') pos[c.id] = { x, y, w, h }
+        else if (c.kind === 'knob' || c.kind === 'round') { const sz = Math.min(w, h) * (c.kind === 'round' ? 0.6 : 0.8); pos[c.id] = { x: x + (w - sz) / 2, y: y + (h - sz) / 2, w: sz, h: sz } }
         else pos[c.id] = { x, y, w, h }
     }
-    return { height: Math.round(34 + m.rows * cell + 30), screen: null, scale: 1, pos, strips: {} }
+    return { height: Math.round(rowY(m.rows) + 30), screen: null, scale: 1, pos, strips: {} }
 }
 
 // Loupedeck+: laid out like the product photo (each control's `at` is its
