@@ -44,6 +44,7 @@ export class Controller extends EventEmitter {
         this.openVirtual = openVirtual
         this.controls = controlsFor(model)
         this.controlIds = new Set(this.controls.map(c => c.id))
+        this.pagedIds = this.controls.filter(c => isPaged(c.id)).map(c => c.id)
         this.device = null
         this.deviceStatus = 'connecting'
         this.ownsShared = !keyboard
@@ -169,7 +170,7 @@ export class Controller extends EventEmitter {
         this.profile.page = ((index % n) + n) % n
         this.saveProfile()
         await this.pagesChanged()
-        for (const id of PAGED_IDS) this.pushToDevice(id)
+        for (const id of this.pagedIds) this.pushToDevice(id)
         return this.drawQueue
     }
 
@@ -193,7 +194,7 @@ export class Controller extends EventEmitter {
         pg.parent = parentId || null
         this.saveProfile()
         await this.pagesChanged()
-        for (const id of PAGED_IDS) this.pushToDevice(id)
+        for (const id of this.pagedIds) this.pushToDevice(id)
         return this.drawQueue
     }
 
@@ -314,7 +315,7 @@ export class Controller extends EventEmitter {
     // Tell the editor about pages, with previews for the keys now showing
     async pagesChanged() {
         const previews = {}
-        for (const id of PAGED_IDS) previews[id] = await this.preview(id)
+        for (const id of this.pagedIds) previews[id] = await this.preview(id)
         this.emit('pages', { ...this.pageInfo(), previews })
     }
 
@@ -326,7 +327,7 @@ export class Controller extends EventEmitter {
     // ---- rendering ----
 
     async preview(id) {
-        const control = CONTROL_BY_ID[id]
+        const control = this.controls.find(c => c.id === id) ?? CONTROL_BY_ID[id]
         const states = this.data(id).states
         if (!control.display) return states.map(() => null)
         return Promise.all(states.map(async s => (await renderState(s, control.display.w, control.display.h)).toDataURL()))
@@ -348,7 +349,7 @@ export class Controller extends EventEmitter {
         const job = async () => {
             const device = this.device
             if (!device) return
-            const control = CONTROL_BY_ID[id]
+            const control = this.controls.find(c => c.id === id) ?? CONTROL_BY_ID[id]
             const state = this.currentState(id)
             if (control.led) await device.setButtonColor({ id: Number(id.slice(3)), color: state.led || '#000000' })
             if (!control.display) return
@@ -431,7 +432,8 @@ export class Controller extends EventEmitter {
         })
         device.on('touchstart', ({ changedTouches }) => {
             for (const t of changedTouches) {
-                if (t.target.screen !== 'center' || t.target.key === undefined) continue
+                // The Razer X reports its key presses as touches without a screen
+                if ((t.target.screen && t.target.screen !== 'center') || t.target.key === undefined) continue
                 const id = `key${t.target.key}`
                 this.touchKeys.set(t.id, id)
                 this.trigger(id, 'press')

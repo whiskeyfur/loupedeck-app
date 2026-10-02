@@ -1,11 +1,11 @@
-// Every physical control on the Loupedeck CT, with what it can do.
+// Every physical control across the supported devices, with what it can do.
 //  - triggers: events that can run actions
 //  - display: size of the screen area that shows its current state (if any)
 //  - led: whether it has a color LED
 const PRESS = ['press', 'release']
 const TURN = ['press', 'release', 'cw', 'ccw']
 
-const keys = Array.from({ length: 12 }, (_, i) => ({
+const keys = Array.from({ length: 15 }, (_, i) => ({
     id: `key${i}`, kind: 'key', label: `Touch key ${i + 1}`, triggers: PRESS, display: { w: 90, h: 90 },
 }))
 
@@ -28,14 +28,30 @@ const square = [
 export const CONTROLS = [...keys, ...knobs, ...dial, ...round, ...square]
 export const CONTROL_BY_ID = Object.fromEntries(CONTROLS.map(c => [c.id, c]))
 
-// Which controls each device has. The Razer Stream Controller is a Loupedeck
-// Live: same keys, knobs and round buttons as the CT, without the dial and
-// square buttons.
-export const MODEL_CONTROLS = {
-    ct: CONTROLS,
-    rsc: CONTROLS.filter(c => ['key', 'knob', 'round'].includes(c.kind)),
+// The devices: their key grid on the touch screen (keyX = where the first
+// column starts, in screen pixels), knobs, round LED buttons, and whether they
+// have the side strips (which show knob labels), the CT's dial and square
+// buttons. The Razer Stream Controller is a rebadged Loupedeck Live.
+const SIX_KNOBS = ['knobTL', 'knobCL', 'knobBL', 'knobTR', 'knobCR', 'knobBR']
+export const MODEL_INFO = {
+    ct: { name: 'Loupedeck CT', keys: 12, cols: 4, keySize: 90, screen: [480, 270], keyX: 60, strips: true, knobs: SIX_KNOBS, round: 8, ct: true },
+    live: { name: 'Loupedeck Live', keys: 12, cols: 4, keySize: 90, screen: [480, 270], keyX: 60, strips: true, knobs: SIX_KNOBS, round: 8 },
+    lives: { name: 'Loupedeck Live S', keys: 15, cols: 5, keySize: 90, screen: [480, 270], keyX: 15, strips: false, knobs: ['knobTL', 'knobCL'], round: 4 },
+    rsc: { name: 'Razer Stream Controller', keys: 12, cols: 4, keySize: 90, screen: [480, 270], keyX: 60, strips: true, knobs: SIX_KNOBS, round: 8 },
+    rscx: { name: 'Razer Stream Controller X', keys: 15, cols: 5, keySize: 96, screen: [480, 288], keyX: 0, strips: false, knobs: [], round: 0 },
 }
-export const controlsFor = model => MODEL_CONTROLS[model] ?? CONTROLS
+
+const modelControls = {}
+export function controlsFor(model) {
+    const m = MODEL_INFO[model] ?? MODEL_INFO.ct
+    return (modelControls[model] ??= CONTROLS.flatMap(c => {
+        if (c.kind === 'key') return Number(c.id.slice(3)) < m.keys ? [{ ...c, display: { w: m.keySize, h: m.keySize }, label: m.keySize === 96 ? c.label.replace('Touch key', 'Key') : c.label }] : []
+        // Without side strips a knob has nowhere to show a label
+        if (c.kind === 'knob') return m.knobs.includes(c.id) ? [m.strips ? c : { ...c, display: null }] : []
+        if (c.kind === 'round') return Number(c.id.slice(3)) < m.round ? [c] : []
+        return m.ct ? [c] : [] // dial and square buttons
+    }))
+}
 
 // Which strip and row each knob's label is drawn on
 export const STRIP_SLOTS = {

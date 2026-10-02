@@ -1,17 +1,20 @@
-// On-screen Loupedeck CT / Razer Stream Controller. Shows the frames the app
-// draws and turns mouse input into device input.
-import { LAYOUT, SCREEN, DEVICE_HEIGHT, ROUND_LABELS } from './layout.js'
+// On-screen Loupedeck / Razer device. Shows the frames the app draws and turns
+// mouse input into device input: click keys and buttons; click a knob or the
+// dial to press it, drag left/right to turn it (scrolling turns it too).
+import { layoutFor, ROUND_LABELS } from './layout.js'
+import { MODEL_INFO } from '../controls.js'
 
 const params = new URLSearchParams(location.search)
-const model = params.get('model') ?? 'ct'
-document.title = params.get('name') ?? 'Virtual device'
+const model = MODEL_INFO[params.get('model')] ? params.get('model') : 'ct'
+const info = MODEL_INFO[model]
+const layout = layoutFor(model)
+document.title = params.get('name') ?? `Virtual ${info.name}`
 
-const KNOBS = ['knobTL', 'knobCL', 'knobBL', 'knobTR', 'knobCR', 'knobBR']
-const ROUND = [0, 1, 2, 3, 4, 5, 6, 7]
 const SQUARE = { home: 'Circle', enter: 'Enter', undo: 'Undo', save: 'Save', keyboard: 'Keyboard', fnL: 'Fn', a: 'A ▲', b: 'B ▼', c: 'C ◀', d: 'D ▶', fnR: 'Fn', e: 'E' }
+const DRAG_STEP = 18 // pixels of horizontal drag per knob tick
 
 const ct = document.getElementById('ct')
-ct.style.height = `${DEVICE_HEIGHT[model]}px`
+ct.style.height = `${layout.height}px`
 const send = ev => window.vdev.input(ev)
 
 const el = (tag, cls, style, text) => {
@@ -23,8 +26,10 @@ const el = (tag, cls, style, text) => {
     return e
 }
 const at = p => `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`
+// Mouse movement in picture pixels (the picture may be zoomed to fit)
+const zoom = () => Number(ct.style.zoom) || 1
 
-// Press and release on mouse down/up (release even if the pointer slides off)
+// Buttons: press on mouse down, release on mouse up (even off the button)
 function pressable(node, id) {
     node.addEventListener('mousedown', e => {
         if (e.button !== 0) return
@@ -33,41 +38,70 @@ function pressable(node, id) {
         window.addEventListener('mouseup', () => { node.classList.remove('down'); send({ kind: 'up', id }) }, { once: true })
     })
 }
-// Scrolling turns: up = clockwise
-function turnable(node, id) {
-    node.addEventListener('wheel', e => { e.preventDefault(); send({ kind: 'rotate', id, delta: e.deltaY < 0 ? 1 : -1 }) }, { passive: false })
+
+// Knobs and the dial: a click presses; dragging sideways turns instead
+// (right = clockwise), one tick per DRAG_STEP pixels. The knob graphic turns along.
+function knob(node, id) {
+    let angle = 0
+    const spin = ticks => { angle += ticks * 15; node.style.setProperty('--rot', `${angle}deg`) }
+    node.addEventListener('mousedown', e => {
+        if (e.button !== 0) return
+        e.preventDefault()
+        const startX = e.clientX
+        let sent = 0, dragging = false
+        const move = ev => {
+            const ticks = Math.trunc((ev.clientX - startX) / zoom() / DRAG_STEP)
+            if (!dragging && ticks !== 0) dragging = true
+            while (sent !== ticks) {
+                const delta = ticks > sent ? 1 : -1
+                send({ kind: 'rotate', id, delta })
+                spin(delta)
+                sent += delta
+            }
+        }
+        const up = () => {
+            window.removeEventListener('mousemove', move)
+            node.classList.remove('down')
+            if (!dragging) { send({ kind: 'down', id }); send({ kind: 'up', id }) }
+        }
+        node.classList.add('down')
+        window.addEventListener('mousemove', move)
+        window.addEventListener('mouseup', up, { once: true })
+    })
+    node.addEventListener('wheel', e => {
+        e.preventDefault()
+        const delta = e.deltaY < 0 ? 1 : -1
+        send({ kind: 'rotate', id, delta })
+        spin(delta)
+    }, { passive: false })
 }
 
-// Touch screen: one image of the whole 480x270 screen; touches map to keys
-const screen = el('div', 'vscreen')
+// Touch screen: one image of the whole screen; touches map to keys
+const screen = el('div', 'vscreen', at(layout.screen))
 const screenImg = document.createElement('img')
 screen.append(screenImg)
 screen.addEventListener('mousedown', e => {
     if (e.button !== 0) return
     const r = screen.getBoundingClientRect()
-    const x = (e.clientX - r.left) / r.width * 480, y = (e.clientY - r.top) / r.height * 270
-    if (x < 60 || x >= 420) return // side strips aren't keys
-    const key = Math.floor(y / 90) * 4 + Math.floor((x - 60) / 90)
-    send({ kind: 'touchstart', key })
+    const x = (e.clientX - r.left) / r.width * info.screen[0], y = (e.clientY - r.top) / r.height * info.screen[1]
+    const col = Math.floor((x - info.keyX) / info.keySize), row = Math.floor(y / info.keySize)
+    if (col < 0 || col >= info.cols || row < 0 || row > 2) return // side strips / margins aren't keys
+    send({ kind: 'touchstart', key: row * info.cols + col })
     window.addEventListener('mouseup', () => send({ kind: 'touchend' }), { once: true })
 })
 
-for (const id of KNOBS) {
-    const k = el('div', 'vbtn knob', at(LAYOUT[id]))
-    pressable(k, id)
-    turnable(k, id)
-}
-const leds = ROUND.map(n => {
-    const b = el('div', 'vbtn round', at(LAYOUT[`btn${n}`]), ROUND_LABELS[n])
+for (const id of info.knobs) knob(el('div', 'vbtn knob', at(layout.pos[id])), id)
+const leds = []
+for (let n = 0; n < info.round; n++) {
+    const b = el('div', 'vbtn round', at(layout.pos[`btn${n}`]), ROUND_LABELS[n])
     pressable(b, n)
-    return b
-})
+    leds.push(b)
+}
 let dialImg = null
-if (model === 'ct') {
-    for (const [id, label] of Object.entries(SQUARE)) pressable(el('div', 'vbtn square', at(LAYOUT[id]), label), id)
-    const dial = el('div', 'vbtn dial', at(LAYOUT.knobCT))
-    pressable(dial, 'knobCT')
-    turnable(dial, 'knobCT')
+if (info.ct) {
+    for (const [id, label] of Object.entries(SQUARE)) pressable(el('div', 'vbtn square', at(layout.pos[id]), label), id)
+    const dial = el('div', 'vbtn dial', at(layout.pos.knobCT))
+    knob(dial, 'knobCT')
     const face = document.createElement('div')
     face.className = 'vdial'
     dialImg = document.createElement('img')
@@ -79,15 +113,15 @@ window.vdev.onFrame(frame => {
     screenImg.src = frame.screen
     if (dialImg && frame.knob) dialImg.src = frame.knob
     screen.style.filter = `brightness(${0.25 + 0.75 * frame.brightness})`
-    ROUND.forEach(n => {
+    leds.forEach((b, n) => {
         const color = frame.leds[n] ?? '#000000'
         const off = color.toLowerCase() === '#000000'
-        leds[n].style.borderColor = off ? '#2e343a' : color
-        leds[n].style.boxShadow = off ? '' : `0 0 14px ${color}`
+        b.style.borderColor = off ? '#2e343a' : color
+        b.style.boxShadow = off ? '' : `0 0 14px ${color}`
     })
 })
 
 // Fit the picture to the window
-const fit = () => { ct.style.zoom = Math.min(1, (innerHeight - 50) / DEVICE_HEIGHT[model], (innerWidth - 24) / 640) }
+const fit = () => { ct.style.zoom = Math.min(1, (innerHeight - 50) / layout.height, (innerWidth - 24) / 640) }
 addEventListener('resize', fit)
 fit()

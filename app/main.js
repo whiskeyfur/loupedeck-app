@@ -6,6 +6,7 @@ import { VirtualKeyboard } from './keyboard.js'
 import { Controller } from './controller.js'
 import { VirtualDevice } from './virtual-device.js'
 import { listDevices, MODELS } from '../src/device.js'
+import { layoutFor } from './ui/layout.js'
 import { normalizeImage } from './render.js'
 import { getEliteBindings } from './elite.js'
 import { CONTEXTS, EliteStatus } from './elite-status.js'
@@ -106,7 +107,7 @@ async function discover() {
 async function openVirtual(controller) {
     const { entry } = controller
     const w = new BrowserWindow({
-        width: 700, height: entry.model === 'ct' ? 740 : 470, title: entry.name, backgroundColor: '#0d1014', autoHideMenuBar: true,
+        width: 700, height: layoutFor(entry.model).height + 90, title: entry.name, backgroundColor: '#0d1014', autoHideMenuBar: true,
         webPreferences: { preload: path.join(here, 'preload-virtual.cjs') },
     })
     const device = new VirtualDevice({ model: entry.model, name: entry.name, send: (ch, d) => { if (!w.isDestroyed()) w.webContents.send(ch, d) } })

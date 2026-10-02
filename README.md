@@ -7,9 +7,14 @@ number, listed in `devices.json`, and get their own tab and profile file.
 New units are added automatically as "Loupedeck CT #2" and so on; double-click
 a tab to rename it, right-click it to forget a unit that's unplugged.
 
-**Virtual devices** ("+ Virtual" next to the device tabs) are on-screen CTs or
-Razers in their own windows, for testing without hardware: click buttons and
-keys, scroll over a knob or the dial to turn it, click a knob to press it.
+Supported models: Loupedeck CT, Loupedeck Live, Loupedeck Live S, Razer Stream
+Controller and Razer Stream Controller X (12 or 15 keys, with whichever knobs,
+round buttons, dial and square buttons the model has).
+
+**Virtual devices** ("+ Virtual" next to the device tabs) are on-screen copies
+of any of those models in their own windows, for testing without hardware:
+click keys and buttons; click a knob or the dial to press it, drag it left or
+right to turn it (scrolling works too).
 They behave like real units (own profile, pages, triggers, LEDs). Closing the
 window disconnects one; right-click its tab to reopen or forget it. The Razer has the 12 touch keys, 6 knobs and 8 round
 buttons, without the CT's dial and square buttons.

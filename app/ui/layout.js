@@ -1,22 +1,46 @@
-// Where every control sits on the device pictures (640px wide, traced from
-// the real hardware). Shared by the editor and the virtual device windows.
-// Positions on the 640x650 device picture (traced from the real CT layout)
-export const KEY_W = 424 * 90 / 480, STRIP_W = 424 * 60 / 480, ROW_H = 239 / 3
-export const LAYOUT = {
-    knobTL: { x: 28, y: 52, w: 56, h: 56 }, knobCL: { x: 28, y: 128, w: 56, h: 56 }, knobBL: { x: 28, y: 204, w: 56, h: 56 },
-    knobTR: { x: 556, y: 52, w: 56, h: 56 }, knobCR: { x: 556, y: 128, w: 56, h: 56 }, knobBR: { x: 556, y: 204, w: 56, h: 56 },
-    knobCT: { x: 212, y: 392, w: 216, h: 216 },
-}
-for (let i = 0; i < 12; i++) LAYOUT[`key${i}`] = { x: 108 + STRIP_W + (i % 4) * KEY_W, y: 36 + Math.floor(i / 4) * ROW_H, w: KEY_W, h: ROW_H }
-for (let i = 0; i < 8; i++) LAYOUT[`btn${i}`] = { x: 46 + i * 72, y: 300, w: 42, h: 42 }
-export const SQUARES = { home: [0, 0], enter: [1, 0], undo: [0, 1], save: [1, 1], keyboard: [0, 2], fnL: [1, 2], a: [0, 0], b: [1, 0], c: [0, 1], d: [1, 1], fnR: [0, 2], e: [1, 2] }
-for (const [id, [col, row]] of Object.entries(SQUARES)) {
-    const left = ['home', 'enter', 'undo', 'save', 'keyboard', 'fnL'].includes(id)
-    LAYOUT[id] = { x: (left ? 30 : 470) + col * 74, y: 392 + row * 76, w: 66, h: 66 }
-}
-export const STRIP_SLOTS = { knobTL: [0, 0], knobCL: [0, 1], knobBL: [0, 2], knobTR: [1, 0], knobCR: [1, 1], knobBR: [1, 2] }
-export const ROUND_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8']
+// Where every control sits on each device picture (640px wide, proportions
+// traced from the real hardware). Shared by the editor and the virtual
+// device windows.
+import { MODEL_INFO } from '../controls.js'
 
-export const DEVICE_HEIGHT = { ct: 650, rsc: 372 }
-// The touch screen area (480x270 device pixels) on the picture
-export const SCREEN = { x: 108, y: 36, w: 424, h: 239 }
+export const ROUND_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8']
+const SQUARES = { home: [0, 0], enter: [1, 0], undo: [0, 1], save: [1, 1], keyboard: [0, 2], fnL: [1, 2], a: [0, 0], b: [1, 0], c: [0, 1], d: [1, 1], fnR: [0, 2], e: [1, 2] }
+const KNOB_SPOTS = { knobTL: [0, 0], knobCL: [0, 1], knobBL: [0, 2], knobTR: [1, 0], knobCR: [1, 1], knobBR: [1, 2] }
+const SCREEN_X = 108, SCREEN_Y = 36, SCREEN_W = 424
+
+const cache = {}
+
+// { height, screen: { x, y, w, h }, scale, pos: { controlId: { x, y, w, h } },
+//   strips: { knobId: { x, y, w, h } } }
+export function layoutFor(model) {
+    if (cache[model]) return cache[model]
+    const m = MODEL_INFO[model] ?? MODEL_INFO.ct
+    const scale = SCREEN_W / m.screen[0]
+    const screen = { x: SCREEN_X, y: SCREEN_Y, w: SCREEN_W, h: m.screen[1] * scale }
+    const pos = {}, strips = {}
+    const ks = m.keySize * scale
+    for (let i = 0; i < m.keys; i++) pos[`key${i}`] = { x: screen.x + m.keyX * scale + (i % m.cols) * ks, y: screen.y + Math.floor(i / m.cols) * ks, w: ks, h: ks }
+    // Knobs in columns either side of the screen, one per key row
+    const rowH = screen.h / 3
+    for (const id of m.knobs) {
+        const [side, row] = KNOB_SPOTS[id]
+        pos[id] = { x: side ? 556 : 28, y: screen.y + row * rowH + rowH / 2 - 28, w: 56, h: 56 }
+        if (m.strips) strips[id] = { x: side ? screen.x + 420 * scale : screen.x, y: screen.y + row * rowH, w: 60 * scale, h: rowH }
+    }
+    // Round buttons spread under the screen, 72px apart, centered
+    let bottom = screen.y + screen.h
+    if (m.round) {
+        const y = bottom + 25, first = 320 - ((m.round - 1) * 72) / 2 - 21
+        for (let i = 0; i < m.round; i++) pos[`btn${i}`] = { x: first + i * 72, y, w: 42, h: 42 }
+        bottom = y + 42
+    }
+    if (m.ct) {
+        pos.knobCT = { x: 212, y: 392, w: 216, h: 216 }
+        for (const [id, [col, row]] of Object.entries(SQUARES)) {
+            const left = ['home', 'enter', 'undo', 'save', 'keyboard', 'fnL'].includes(id)
+            pos[id] = { x: (left ? 30 : 470) + col * 74, y: 392 + row * 76, w: 66, h: 66 }
+        }
+        bottom = 608
+    }
+    return (cache[model] = { height: Math.round(bottom + 30), screen, scale, pos, strips })
+}

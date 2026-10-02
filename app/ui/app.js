@@ -1,7 +1,8 @@
 // Editor UI: draws the CT, and edits each control's states and actions.
 import { resolveKey, parentChoices, defaultState } from '../controls.js'
 import { ELITE_BINDINGS, BINDING_BY_ID } from '../elite-bindings.js'
-import { LAYOUT, KEY_W, STRIP_W, ROW_H, STRIP_SLOTS, ROUND_LABELS, DEVICE_HEIGHT } from './layout.js'
+import { layoutFor, ROUND_LABELS } from './layout.js'
+import { MODEL_INFO } from '../controls.js'
 
 const api = window.api
 
@@ -43,9 +44,10 @@ const h = (tag, props = {}, ...children) => {
 function buildDevice() {
     const ct = document.getElementById('ct')
     ct.innerHTML = ''
-    ct.append(h('div', { class: 'screen' }))
+    const sc = layoutFor(currentModel).screen
+    ct.append(h('div', { class: 'screen', style: `left:${sc.x}px;top:${sc.y}px;width:${sc.w}px;height:${sc.h}px` }))
     for (const c of controls) {
-        const p = LAYOUT[c.id]
+        const p = layoutFor(currentModel).pos[c.id]
         const el = h('div', { class: `ctl ${c.kind === 'knob' ? 'knob' : c.kind}`, 'data-id': c.id, title: c.label, style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`, onclick: () => select(c.id) })
         if (c.kind === 'key') el.append(h('img'))
         if (c.kind === 'dial') el.append(h('div', { class: 'dialscreen' }, h('img')))
@@ -53,8 +55,8 @@ function buildDevice() {
         if (c.kind === 'square') el.append(c.label)
         ct.append(el)
         if (c.kind === 'knob') {
-            const [side, row] = STRIP_SLOTS[c.id]
-            ct.append(h('div', { class: 'ctl strip', 'data-id': c.id, 'data-strip': '1', title: `${c.label} label`, style: `left:${side ? 108 + STRIP_W + 4 * KEY_W : 108}px;top:${36 + row * ROW_H}px;width:${STRIP_W}px;height:${ROW_H}px`, onclick: () => select(c.id) }, h('img')))
+            const st = layoutFor(currentModel).strips[c.id]
+            if (st) ct.append(h('div', { class: 'ctl strip', 'data-id': c.id, 'data-strip': '1', title: `${c.label} label`, style: `left:${st.x}px;top:${st.y}px;width:${st.w}px;height:${st.h}px`, onclick: () => select(c.id) }, h('img')))
         }
     }
     updateDevice()
@@ -247,7 +249,7 @@ function renderInspector() {
         'Set on this page, replacing the parent\'s key. ', h('button', { onclick: () => api.inheritKey(profile.page, selected) }, 'Revert to parent\'s key')))
     editing = Math.min(editing, ctl.states.length - 1)
     const st = ctl.states[editing]
-    const kindText = { key: 'Touch key · 90×90 image', knob: 'Knob · label shown on the side strip', dial: 'Big dial · round 240×240 screen', round: 'Round button · color LED', square: 'Square button' }[c.kind]
+    const kindText = { key: `${c.label.startsWith('Touch') ? 'Touch key' : 'Key'} · ${c.display?.w}×${c.display?.h} image`, knob: c.display ? 'Knob · label shown on the side strip' : 'Knob', dial: 'Big dial · round 240×240 screen', round: 'Round button · color LED', square: 'Square button' }[c.kind]
     box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, kindText))
 
     // Elite game state this control follows
@@ -678,7 +680,7 @@ let deviceList = [] // [{ id, name, model, virtual, status }]
 const deviceStatus = {}
 let deviceNames = {}
 const mine = d => d.device === currentDevice || d.device === '*'
-const MODEL_NAMES = { ct: 'Loupedeck CT', rsc: 'Razer Stream Controller' }
+const MODEL_NAMES = Object.fromEntries(Object.entries(MODEL_INFO).map(([id, m]) => [id, m.name]))
 
 function setDeviceList(list) {
     deviceList = list
@@ -757,7 +759,7 @@ async function loadDevice(dev, selectId) {
     selected = null
     editing = 0
     autoOpen = false
-    document.getElementById('ct').style.height = `${DEVICE_HEIGHT[currentModel] ?? 650}px`
+    document.getElementById('ct').style.height = `${layoutFor(currentModel).height}px`
     document.getElementById('ct').dataset.model = currentModel
     buildDevice()
     renderTabs()
@@ -775,7 +777,7 @@ async function loadDevice(dev, selectId) {
 function fitDevice() {
     const stage = document.getElementById('stage'), ct = document.getElementById('ct')
     const tabs = document.getElementById('pages').offsetHeight + document.getElementById('page-auto').offsetHeight
-    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / (DEVICE_HEIGHT[currentModel] ?? 650), (stage.clientWidth - 32) / 640)
+    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / layoutFor(currentModel).height, (stage.clientWidth - 32) / 640)
 }
 new ResizeObserver(fitDevice).observe(document.getElementById('stage'))
 new ResizeObserver(fitDevice).observe(document.getElementById('pages'))

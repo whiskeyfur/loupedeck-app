@@ -1,4 +1,4 @@
-// An on-screen stand-in for a Loupedeck CT or Razer Stream Controller, for
+// An on-screen stand-in for any supported Loupedeck or Razer device, for
 // testing without hardware. It has the same interface the controller uses on
 // the real device library (draw*, setButtonColor, setBrightness, events
 // down/up/rotate/touchstart/touchend/disconnect). What would be drawn on the
@@ -6,11 +6,16 @@
 // turns and touches come back from the window as input events.
 import { EventEmitter } from 'node:events'
 import { createCanvas } from 'canvas'
+import { MODEL_INFO } from './controls.js'
 
-const KEY = 90, COLUMNS = 4, LEFT_STRIP = 60
-// Where each display's (0, 0) sits on the 480x270 touch screen
-const OFFSETS = { left: [0, 0], center: [LEFT_STRIP, 0], right: [420, 0] }
-const SIZES = { left: [60, 270], center: [360, 270], right: [60, 270], knob: [240, 240] }
+// Where each display's (0, 0) sits on the touch screen, and its size. Models
+// with side strips address the screen as left/center/right like the library
+// does; the others have one full-width center display.
+function displays(m) {
+    const [w, h] = m.screen
+    if (m.strips) return { left: { at: [0, 0], size: [60, h] }, center: { at: [60, 0], size: [360, h] }, right: { at: [420, 0], size: [60, h] } }
+    return { center: { at: [0, 0], size: [w, h] } }
+}
 
 export class VirtualDevice extends EventEmitter {
     // send(channel, data) delivers to the device's window
@@ -19,9 +24,11 @@ export class VirtualDevice extends EventEmitter {
         this.model = model
         this.type = `${name} (virtual)`
         this.send = send
-        this.screen = createCanvas(480, 270)
-        this.screen.getContext('2d').fillRect(0, 0, 480, 270)
-        this.knob = model === 'ct' ? createCanvas(240, 240) : null
+        this.info = MODEL_INFO[model]
+        this.displays = displays(this.info)
+        this.screen = createCanvas(...this.info.screen)
+        this.screen.getContext('2d').fillRect(0, 0, ...this.info.screen)
+        this.knob = this.info.ct ? createCanvas(240, 240) : null
         this.leds = {}
         this.brightness = 1
         this.touchIds = 0
@@ -32,18 +39,22 @@ export class VirtualDevice extends EventEmitter {
     }
 
     async drawCanvas({ id, width, height, x = 0, y = 0 }, cb) {
-        if (!SIZES[id] || (id === 'knob' && !this.knob)) throw new Error(`Display '${id}' is not available on this device!`)
-        width ??= SIZES[id][0]
-        height ??= SIZES[id][1]
+        const d = id === 'knob' ? (this.knob && { at: [0, 0], size: [240, 240] }) : this.displays[id]
+        if (!d) throw new Error(`Display '${id}' is not available on this device!`)
+        width ??= d.size[0]
+        height ??= d.size[1]
         const canvas = createCanvas(width, height)
         cb(canvas.getContext('2d'), width, height)
-        if (id === 'knob') this.knob.getContext('2d').drawImage(canvas, x, y)
-        else this.screen.getContext('2d').drawImage(canvas, OFFSETS[id][0] + x, OFFSETS[id][1] + y)
+        const target = id === 'knob' ? this.knob : this.screen
+        target.getContext('2d').drawImage(canvas, d.at[0] + x, d.at[1] + y)
         this.flush()
     }
 
     drawKey(index, cb) {
-        return this.drawCanvas({ id: 'center', width: KEY, height: KEY, x: (index % COLUMNS) * KEY, y: Math.floor(index / COLUMNS) * KEY }, cb)
+        const { keySize: k, cols, keyX } = this.info
+        // keyX is on the whole screen; strip models draw keys on "center", which starts at x=60
+        const x = keyX - this.displays.center.at[0] + (index % cols) * k
+        return this.drawCanvas({ id: 'center', width: k, height: k, x, y: Math.floor(index / cols) * k }, cb)
     }
 
     drawScreen(id, cb) {

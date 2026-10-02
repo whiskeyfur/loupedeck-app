@@ -14,7 +14,7 @@
 //    junk, and retries.
 import { access, constants } from 'node:fs/promises'
 import { SerialPort } from 'serialport'
-import { LoupedeckDevice, LoupedeckCT, RazerStreamController } from 'loupedeck'
+import { LoupedeckDevice, LoupedeckCT, LoupedeckLive, LoupedeckLiveS, RazerStreamController, RazerStreamControllerX } from 'loupedeck'
 import LoupedeckSerialConnection from 'loupedeck/connections/serial.js'
 import { MagicByteLengthParser } from 'loupedeck/parser.js'
 
@@ -107,9 +107,15 @@ export class CT extends robust(LoupedeckCT) {
 
 export class RSC extends robust(RazerStreamController) {}
 
+const is = (vendorId, ...productIds) => d => d.vendorId === vendorId && productIds.includes(d.productId)
+
+// Ids match MODEL_INFO in app/controls.js
 export const MODELS = {
-    ct: { name: 'Loupedeck CT', match: d => d.vendorId === 0x2ec2 && CT_PRODUCT_IDS.includes(d.productId), Class: CT },
-    rsc: { name: 'Razer Stream Controller', match: d => d.vendorId === 0x1532 && d.productId === 0x0d06, Class: RSC },
+    ct: { name: 'Loupedeck CT', match: is(0x2ec2, ...CT_PRODUCT_IDS), Class: CT },
+    live: { name: 'Loupedeck Live', match: is(0x2ec2, 0x0004), Class: robust(LoupedeckLive) },
+    lives: { name: 'Loupedeck Live S', match: is(0x2ec2, 0x0006), Class: robust(LoupedeckLiveS) },
+    rsc: { name: 'Razer Stream Controller', match: is(0x1532, 0x0d06), Class: RSC },
+    rscx: { name: 'Razer Stream Controller X', match: is(0x1532, 0x0d09), Class: robust(RazerStreamControllerX) },
 }
 
 // Every attached device we support: [{ model, serial, path, productId }]
