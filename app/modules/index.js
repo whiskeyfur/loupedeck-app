@@ -17,7 +17,9 @@ const DETECT_MS = 5000
 async function processes() {
     const out = []
     for (const pid of (await readdir('/proc').catch(() => [])).filter(p => /^\d+$/.test(p))) {
-        try { out.push((await readFile(`/proc/${pid}/cmdline`, 'latin1')).replace(/\0/g, ' ')) } catch {}
+        // Only the program and its first argument (wine/proton launchers), so a
+        // shell or grep that merely mentions a game's exe doesn't count
+        try { out.push((await readFile(`/proc/${pid}/cmdline`, 'latin1')).split('\0').slice(0, 2).join(' ')) } catch {}
     }
     return out
 }
