@@ -261,12 +261,19 @@ function renderTabs() {
     profile.pages.forEach((pg, i) => {
         if (pageModule(pg) !== game) return
         const parent = profile.pages.find(p => p.id === pg.parent)
-        const tab = h('button', { class: `tab${i === profile.page ? ' active' : ''}`, title: `${parent ? `Inherits from ${parent.name} · ` : ''}Click to show · double-click to rename · right-click to delete`, onclick: () => i !== profile.page && api.setPage(i) }, parent ? `↳ ${pg.name || `Page ${i + 1}`}` : (pg.name || `Page ${i + 1}`))
+        const tab = h('button', { class: `tab${i === profile.page ? ' active' : ''}`, title: `${parent ? `Inherits from ${parent.name} · ` : ''}Click to show · double-click to rename · right-click for more`, onclick: () => i !== profile.page && api.setPage(i) }, parent ? `↳ ${pg.name || `Page ${i + 1}`}` : (pg.name || `Page ${i + 1}`))
+        // Right-click: the page's menu
         tab.addEventListener('contextmenu', e => {
             e.preventDefault()
-            if (gamePages < 2) return log(`Can't delete the only ${moduleName(game)} page`)
+            const name = pg.name || `Page ${i + 1}`
             // Defer past the right-click so no native menu or grab is still active
-            setTimeout(async () => { if (await ask(`Delete "${pg.name || `Page ${i + 1}`}" and its key settings?`, 'Delete')) api.deletePage(i) }, 0)
+            setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
+                ['Rename', () => tab.dispatchEvent(new MouseEvent('dblclick'))],
+                ['Duplicate', () => api.duplicatePage(i)],
+                ['Add child page', async () => { if (i !== profile.page) await api.setPage(i); api.addPage('child') }],
+                ['Show this page when…', () => editPageTriggers(i)],
+                gamePages > 1 ? ['Delete', async () => { if (await ask(`Delete "${name}" and its key settings?`, 'Delete')) api.deletePage(i) }] : null,
+            ]), 0)
         })
         tab.addEventListener('dblclick', () => {
             const input = h('input', { type: 'text', value: pg.name || '', class: 'tab-edit' })
@@ -307,25 +314,66 @@ function renderAuto() {
     const own = Object.keys(pg.keys ?? {}).filter(k => pg.keys[k]?.states?.length).length
     box.append(h('div', { class: 'auto-summary' }, h('span', {}, 'Parent page'), parentSel,
         h('span', {}, pg.parent ? `${own} of 12 keys set on this page; the rest show the parent's, shadowed.` : '')))
-    if (!contexts.length) return
+    const rules = pg.focus ?? []
+    const parts = [
+        ...rules.map(r => `${r.field === 'title' ? 'a window titled' : ''} "${r.value}" is in focus`.trim()),
+        ...mine.map(label),
+    ]
     box.append(h('div', { class: 'auto-summary' },
-        h('span', {}, mine.length ? `Shows automatically in ${moduleName(game)} when: ${mine.map(label).join(', ')}` : 'Not shown automatically'),
-        h('button', { class: 'tab-btn', onclick: () => { autoOpen = !autoOpen; renderAuto() } }, autoOpen ? 'Done' : 'Edit…')))
-    if (!autoOpen) return
+        h('span', {}, parts.length ? `Shows automatically when: ${parts.join(', ')}` : 'Not shown automatically'),
+        h('button', { class: 'tab-btn', onclick: () => editPageTriggers(profile.page) }, 'Edit…')))
+}
+
+// "Show this page when…": an app comes into focus (window class or title),
+// or, for game pages, the game reports a situation
+async function editPageTriggers(index) {
+    const pg = profile.pages[index]
+    if (!pg) return
+    const game = pageModule(pg)
+    const contexts = gameContexts(game), current = nowContexts(game)
+    const rules = structuredClone(pg.focus ?? [])
+    let auto = [...(pg.auto ?? [])]
+    const list = h('div', { class: 'focus-rules' })
+    const drawRules = () => list.replaceChildren(...(rules.length ? rules.map((r, k) => h('div', { class: 'row' },
+        h('select', { onchange: e => { r.field = e.target.value } }, [['class', 'App (window class)'], ['title', 'Window title']].map(([v, t]) => h('option', { value: v, selected: (r.field ?? 'class') === v }, t))),
+        h('span', { class: 'hint' }, 'contains'),
+        h('input', { type: 'text', value: r.value ?? '', placeholder: r.field === 'title' ? 'part of the title' : 'e.g. firefox, code, steam_app_359320', oninput: e => { r.value = e.target.value } }),
+        h('button', { class: 'danger', title: 'Remove', onclick: () => { rules.splice(k, 1); drawRules() } }, '✕'))) : [h('p', { class: 'hint' }, 'No apps yet.')]))
+    drawRules()
+    const useFocused = h('button', { onclick: async () => {
+        const w = await api.lastFocus()
+        if (!w) return log('No other app has been in focus yet')
+        rules.push({ field: 'class', value: w.cls || w.instance })
+        drawRules()
+    } }, 'Add the app last in focus')
     const grid = h('div', { class: 'auto-grid' })
     for (const ctx of contexts) {
-        const owner = profile.pages.findIndex((p, i) => i !== profile.page && pageModule(p) === game && p.auto?.includes(ctx.id))
+        const owner = profile.pages.findIndex((p, i) => i !== index && pageModule(p) === game && p.auto?.includes(ctx.id))
         const box2 = h('input', { type: 'checkbox' })
-        box2.checked = mine.includes(ctx.id)
-        box2.addEventListener('change', () => {
-            const next = contexts.map(c => c.id).filter(id => id === ctx.id ? box2.checked : mine.includes(id))
-            pg.auto = next
-            api.setPageAuto(profile.page, next)
-        })
+        box2.checked = auto.includes(ctx.id)
+        box2.addEventListener('change', () => { auto = contexts.map(c => c.id).filter(id => id === ctx.id ? box2.checked : auto.includes(id)) })
         grid.append(h('label', { class: `inline${current.includes(ctx.id) ? ' now' : ''}` }, box2, ctx.label,
             owner >= 0 && h('span', { class: 'hint' }, `(also ${profile.pages[owner].name})`)))
     }
-    box.append(grid, h('p', { class: 'hint' }, 'When several match, the most specific wins (the list runs from most to least specific). Highlighted = where you are now. Pages only switch when your situation changes, so you can still flip pages by hand.'))
+    const close = () => overlay.remove()
+    const saveAll = async () => {
+        close()
+        await api.setPageFocus(index, rules)
+        if (contexts.length) await api.setPageAuto(index, auto)
+    }
+    const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close() } },
+        h('div', { class: 'dialog page-triggers' },
+            h('p', {}, h('strong', {}, `Show "${pg.name || `Page ${index + 1}`}" when…`)),
+            h('h3', {}, 'An app is in focus'),
+            h('p', { class: 'hint' }, 'The page shows when one of these comes to the front, and the page from before comes back when you switch to an app no page wants. Click into the app first, then "Add the app last in focus".'),
+            list,
+            h('div', { class: 'row' }, h('button', { onclick: () => { rules.push({ field: 'class', value: '' }); drawRules() } }, '+ Add app'), useFocused),
+            contexts.length && h('h3', {}, `In ${moduleName(game)}`),
+            contexts.length && grid,
+            contexts.length && h('p', { class: 'hint' }, 'When several match, the most specific wins. Highlighted = where you are now.'),
+            h('p', { class: 'hint' }, 'Pages only switch when something changes, so you can still flip pages by hand. "Auto pages" at the top turns all of this off.'),
+            h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { onclick: close }, 'Cancel'), h('button', { class: 'primary', onclick: saveAll }, 'Save'))))
+    document.body.append(overlay)
 }
 
 // Header: the game picker and where the active game says you are
@@ -1078,9 +1126,10 @@ function setDeviceList(list) {
 }
 
 // A small menu under an element; items are [label, fn] (falsy items skipped)
+// A menu under an element, or at a point ({ x, y }, for right-clicks)
 function popup(anchor, items) {
     document.querySelector('.menu')?.remove()
-    const r = anchor.getBoundingClientRect()
+    const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, bottom: anchor.y - 4 }
     const menu = h('div', { class: 'menu', style: `left:${r.left}px;top:${r.bottom + 4}px` },
         items.filter(Boolean).map(([label, fn]) => h('button', { onclick: () => { menu.remove(); fn() } }, label)))
     document.body.append(menu)

@@ -154,3 +154,6 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 .row.symbols .sym-search { width: 100%; }
 .sym-grid { flex: 1; display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 3px; }
 .sym-grid .sym { min-width: 0; padding: 2px 0; }
+.page-triggers { width: min(620px, 92vw); max-height: 86vh; overflow-y: auto; }
+.page-triggers h3 { margin: 14px 0 4px; }
+.focus-rules .row { gap: 6px; }

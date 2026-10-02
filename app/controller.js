@@ -11,6 +11,7 @@ import { renderState } from './render.js'
 import { createApp, renderApp, renderToast, isLive, appList, appModule } from './microapps.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { coreBoot } from './boot.js'
+import { focusMatches } from './focus.js'
 
 const RETRY_MS = 3000
 
@@ -50,7 +51,7 @@ export class Controller extends EventEmitter {
     // entry: this unit's registry record { id, name, serial, virtual }; with no
     // serial yet it takes the first unclaimed device of its model and learns it.
     // openVirtual(controller) opens an on-screen device for virtual entries.
-    constructor({ profilePath, model = 'ct', keyboard, entry, openVirtual, modules, settings, backlight = null }) {
+    constructor({ profilePath, model = 'ct', keyboard, entry, openVirtual, modules, settings, backlight = null, focus = null }) {
         super()
         this.profilePath = profilePath
         this.model = model
@@ -89,6 +90,7 @@ export class Controller extends EventEmitter {
             on(m, 'boarding', vehicle => { if (m.id === this.game) this.boarded(vehicle) })
         }
         on(modules, 'active', id => this.setGame(id))
+        if (focus) on(focus, 'focus', win => this.focusPage(win))
         on(modules, 'changed', () => { this.startApps(); this.syncAll() })
         this.drawQueue = Promise.resolve()
     }
@@ -334,6 +336,50 @@ export class Controller extends EventEmitter {
             }
             return
         }
+    }
+
+    // A page can show while an app is in focus (page.focus: [{ field: 'class' |
+    // 'title', value }]). When focus moves to a matching app, its page shows;
+    // when it moves on to an app no page wants, the page from before comes back.
+    focusPage(win) {
+        if (!this.profile || this.profile.autoPages === false) return
+        const index = this.profile.pages.findIndex(p => pageModule(p) === this.game && (p.focus ?? []).some(r => focusMatches(r, win)))
+        const showing = this.profile.pages[this.profile.page]
+        if (index >= 0) {
+            if (index === this.profile.page) return
+            if (!this.focusShown) this.focusReturn = showing?.id
+            this.focusShown = this.profile.pages[index].id
+            this.log(`${win.cls || win.title} in focus → ${this.profile.pages[index].name}`)
+            return this.setPage(index)
+        }
+        // Back to where we were, unless the page was changed by hand meanwhile
+        if (this.focusShown && showing?.id === this.focusShown) {
+            const back = this.profile.pages.findIndex(p => p.id === this.focusReturn)
+            this.focusShown = this.focusReturn = null
+            if (back >= 0) return this.setPage(back)
+        }
+        this.focusShown = this.focusReturn = null
+    }
+
+    setPageFocus(index, rules) {
+        const pg = this.profile.pages[index]
+        if (!pg) return
+        pg.focus = (rules ?? []).filter(r => String(r.value ?? '').trim()).map(r => ({ field: r.field === 'title' ? 'title' : 'class', value: String(r.value).trim() }))
+        if (!pg.focus.length) delete pg.focus
+        this.saveProfile()
+        return this.pagesChanged()
+    }
+
+    // A copy of any page (not just the one showing), placed after it
+    duplicatePage(index) {
+        const src = this.profile.pages[index]
+        if (!src) return
+        const copy = { ...structuredClone(src), id: newPage('').id, name: `${src.name} copy` }
+        delete copy.auto
+        delete copy.focus
+        this.profile.pages.splice(index + 1, 0, copy)
+        if (this.profile.page > index) this.profile.page++
+        return this.setPage(index + 1)
     }
 
     // ---- controls bound to a game state ----

@@ -190,6 +190,14 @@ the page it last showed for that game, and a game with no pages yet gets a
 first page. Page tabs, "Next page" actions and auto pages stay within the
 game. Profiles from before modules have all their pages tagged Elite.
 
+**Right-click a page tab** for Rename, Duplicate, Add child page, Show this
+page when… and Delete. "Show this page when…" picks what brings the page up:
+**an app coming into focus** (its window class or title contains some text;
+"Add the app last in focus" fills it in from the app you just used) and, on
+game pages, the game's situations. When focus moves on to an app no page
+wants, the page from before comes back. Focus is read with `xprop`, so it
+works on X11 (not Wayland). "Auto pages" in the header turns all of this off.
+
 **Boot animations follow the game**: Elite's cockpit (HUD orange, one
 sequence per vehicle), EVE's capsule coming online (white and blue, hexagon
 emblem, "Welcome, capsuleer"), and a plain teal device start-up for Desktop.

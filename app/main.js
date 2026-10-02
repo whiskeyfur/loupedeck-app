@@ -12,6 +12,7 @@ import { normalizeImage } from './render.js'
 import { Settings } from './settings.js'
 import { Modules } from './modules/index.js'
 import { GalleonBacklight } from '../src/galleon-backlight.js'
+import { FocusWatcher } from './focus.js'
 import { appList } from './microapps.js'
 
 app.setName('loupedeck-app')
@@ -48,6 +49,8 @@ modules.setMaxListeners(0) // every device controller listens
 // Set to true to bring back "Galleon keyboard backlight" in the Brightness action.
 const BACKLIGHT_ENABLED = false
 const backlight = BACKLIGHT_ENABLED ? new GalleonBacklight() : null
+const focus = new FocusWatcher() // the app window in focus, for pages that follow it
+focus.setMaxListeners(0)
 const elite = () => modules.get('elite')
 const eve = () => modules.get('eve')
 const registryPath = path.join(userData, 'devices.json')
@@ -91,7 +94,7 @@ function nextName(model, virtual) {
 
 async function addController(entry) {
     const controller = new Controller({
-        model: entry.model, entry, keyboard, openVirtual, modules, settings, backlight,
+        model: entry.model, entry, keyboard, openVirtual, modules, settings, backlight, focus,
         profilePath: path.join(userData, entry.profile),
     })
     controller.peers = devices // lets "Switch page" reach other devices
@@ -245,6 +248,9 @@ handle('key:inherit', (c, page, id) => c.inheritKey(page, id))
 handle('page:rename', (c, i, name) => c.renamePage(i, name))
 handle('page:delete', (c, i) => c.deletePage(i))
 handle('page:auto', (c, i, contexts) => c.setPageAuto(i, contexts))
+handle('page:focus', (c, i, rules) => c.setPageFocus(i, rules))
+handle('page:duplicate', (c, i) => c.duplicatePage(i))
+ipcMain.handle('focus:last', () => focus.lastOther)
 handle('autopages', (c, on) => c.setAutoPages(on))
 handle('rules:update', (c, rules) => c.updateRules(rules))
 handle('rules:test', (c, trigger) => c.runRules({ ids: [trigger], initial: false, data: {}, test: true }))
@@ -297,6 +303,7 @@ app.whenReady().then(async () => {
     if (!SANDBOX) keyboard.start()
     await settings.load()
     await modules.start()
+    focus.start()
     for (const ev of ['active', 'changed']) modules.on(ev, () => send('modules', modulesInfo()))
     // Running state shows in the Modules view; only send when it changes
     let running = ''
@@ -331,6 +338,7 @@ app.on('before-quit', async e => {
     // Close the serial session cleanly so the device accepts the next connect
     keyboard.stop()
     modules.stop()
+    focus.stop()
     await Promise.race([Promise.all(Object.values(devices).map(c => c.stop())), new Promise(r => setTimeout(r, 2000))])
     app.exit(0)
 })
