@@ -157,7 +157,13 @@ For each control you can:
   (main tank, reservoir, low fuel, scooping), **Status lights** (gear,
   hardpoints, scoop, lights, silent running, FA off, mass lock, FSD charge
   and cooldown, overheating, danger, interdiction) and **Hull & shields**.
-  Each drops at a sensible size and can be resized. On a phone or tablet,
+  Each drops at a sensible size and can be resized. **Desktop** pages get
+  1×1 stat apps for this computer (`app/stat-apps.js`, sampled every 2 s by
+  `app/system-stats.js`): **CPU** (load, temperature), **GPU** (load,
+  temperature, power; NVIDIA via nvidia-smi or AMD via sysfs), **VRAM**,
+  **Memory**, **Disk** (root, space free), **Network** (down/up),
+  **Temperatures** (CPU, plus a liquid cooler's coolant if it reports one)
+  and **Load & uptime**; the arcs turn amber at 70% and red at 90%. On a phone or tablet,
   display apps go on the **screen space** instead (no buttons needed): drop
   one on the cells that aren't buttons and it's drawn there seamlessly; drag
   it to move it, select it to resize or remove it. (It uses spare keys of the

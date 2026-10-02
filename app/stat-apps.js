@@ -1,0 +1,90 @@
+// Desktop button apps showing this computer's stats, one per key (1×1, can
+// be made bigger): CPU, GPU, VRAM, RAM, disk, network, temperatures, load.
+// Display only; redrawn as the numbers change (system-stats.js).
+import { registerButtonApps } from './button-apps.js'
+import { systemStats } from './system-stats.js'
+
+const HUD = '"Nimbus Sans Narrow"', MONO = '"JetBrains Mono"'
+function fit(ctx, text, family, max, width, weight = 'bold') {
+    let size = Math.max(6, Math.round(max))
+    do { ctx.font = `${weight} ${size}px ${family}`; size -= 1 } while (ctx.measureText(text).width > width && size > 6)
+}
+const bytes = n => n == null ? '–' : n >= 1e12 ? `${(n / 1e12).toFixed(1)}T` : n >= 1e9 ? `${(n / 1e9).toFixed(1)}G` : n >= 1e6 ? `${(n / 1e6).toFixed(0)}M` : `${(n / 1e3).toFixed(0)}K`
+const rate = n => n == null ? '–' : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB/s` : n >= 1e3 ? `${(n / 1e3).toFixed(0)} KB/s` : `${Math.round(n)} B/s`
+// Gauge colour: the theme's until it runs hot
+const level = (pct, t) => pct == null ? t.dim : pct >= 90 ? '#ff3030' : pct >= 70 ? '#ffb000' : t.main
+
+class StatApp {
+    static live = true
+    static display = true
+    static min = [1, 1]
+    static max = [3, 3]
+    static size = [1, 1]
+    constructor(record) { this.record = record; systemStats.use() }
+    get d() { return systemStats.data }
+    // [label, percent for the arc (or null), big value, small line]
+    read() { return ['', null, '–', ''] }
+    state() { return { display: true, sig: JSON.stringify(this.read()) } }
+    press() { return {} }
+    draw(ctx, w, h, t) {
+        const [label, pct, value, sub] = this.read()
+        ctx.fillStyle = t.bg; ctx.fillRect(0, 0, w, h)
+        const cx = w / 2, cy = h * 0.54, r = Math.min(w, h) * 0.38
+        ctx.lineCap = 'round'; ctx.lineWidth = Math.max(3, r * 0.14)
+        ctx.strokeStyle = t.dim; ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke()
+        if (pct != null) { ctx.strokeStyle = level(pct, t); ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * Math.max(0.01, Math.min(1, pct / 100)))); ctx.stroke() }
+        ctx.lineCap = 'butt'
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+        ctx.fillStyle = t.main; fit(ctx, label, HUD, h * 0.15, w * 0.9); ctx.fillText(label, cx, h * 0.11)
+        ctx.fillStyle = t.hot; fit(ctx, value, HUD, r * 0.62, r * 1.5); ctx.fillText(value, cx, cy)
+        if (sub) { ctx.fillStyle = t.accent ?? t.hot; fit(ctx, sub, MONO, h * 0.11, w * 0.92, 'normal'); ctx.fillText(sub, cx, h * 0.9) }
+    }
+}
+
+class CpuApp extends StatApp {
+    static title = 'CPU'
+    static description = 'CPU load, with its temperature'
+    read() { const d = this.d; return ['CPU', d.cpu ?? null, d.cpu != null ? `${Math.round(d.cpu)}%` : '–', d.cpuTemp != null ? `${Math.round(d.cpuTemp)}°C` : `${d.cores ?? ''} cores`] }
+}
+class GpuApp extends StatApp {
+    static title = 'GPU'
+    static description = 'GPU load, with its temperature and power'
+    read() { const d = this.d; return ['GPU', d.gpu ?? null, d.gpu != null ? `${Math.round(d.gpu)}%` : 'n/a', [d.gpuTemp != null ? `${Math.round(d.gpuTemp)}°C` : '', d.gpuPower ? `${Math.round(d.gpuPower)}W` : ''].filter(Boolean).join(' ')] }
+}
+class VramApp extends StatApp {
+    static title = 'VRAM'
+    static description = 'Graphics memory in use'
+    read() { const d = this.d, pct = d.gpuMemTotal ? 100 * d.gpuMemUsed / d.gpuMemTotal : null; return ['VRAM', pct, pct != null ? `${Math.round(pct)}%` : 'n/a', d.gpuMemTotal ? `${bytes(d.gpuMemUsed)}/${bytes(d.gpuMemTotal)}` : ''] }
+}
+class MemApp extends StatApp {
+    static title = 'Memory'
+    static description = 'RAM in use (and swap)'
+    read() { const d = this.d; return ['RAM', d.mem ?? null, d.mem != null ? `${Math.round(d.mem)}%` : '–', d.memTotal ? `${bytes(d.memUsed)}/${bytes(d.memTotal)}` : ''] }
+}
+class DiskApp extends StatApp {
+    static title = 'Disk'
+    static description = 'The root disk: space used'
+    read() { const d = this.d; return ['DISK', d.disk ?? null, d.disk != null ? `${Math.round(d.disk)}%` : '–', d.diskTotal ? `${bytes(d.diskTotal - d.diskUsed)} free` : ''] }
+}
+class NetApp extends StatApp {
+    static title = 'Network'
+    static description = 'Download and upload rates'
+    read() { const d = this.d; return ['NET', null, `↓${rate(d.netDown).replace(' ', '')}`, `↑ ${rate(d.netUp)}`] }
+}
+class TempApp extends StatApp {
+    static title = 'Temperatures'
+    static description = 'CPU temperature, with the coolant (liquid cooler) or GPU'
+    read() { const d = this.d; return ['TEMP', d.cpuTemp != null ? d.cpuTemp : null, d.cpuTemp != null ? `${Math.round(d.cpuTemp)}°` : '–', d.coolant != null ? `coolant ${d.coolant.toFixed(1)}°` : d.gpuTemp != null ? `gpu ${Math.round(d.gpuTemp)}°` : ''] }
+}
+class LoadApp extends StatApp {
+    static title = 'Load & uptime'
+    static description = 'Load average (1 minute) and how long the computer has been up'
+    read() {
+        const d = this.d, up = d.uptime ?? 0
+        const upText = up > 86400 ? `${Math.floor(up / 86400)}d ${Math.floor(up / 3600) % 24}h` : `${Math.floor(up / 3600)}h ${Math.floor(up / 60) % 60}m`
+        return ['LOAD', d.load && d.cores ? 100 * d.load[0] / d.cores : null, d.load ? d.load[0].toFixed(2) : '–', `up ${upText}`]
+    }
+}
+
+// On Desktop pages ('none' is the Desktop module)
+registerButtonApps('none', { 'sys-cpu': CpuApp, 'sys-gpu': GpuApp, 'sys-vram': VramApp, 'sys-mem': MemApp, 'sys-disk': DiskApp, 'sys-net': NetApp, 'sys-temp': TempApp, 'sys-load': LoadApp })

@@ -13,6 +13,8 @@ import { VirtualKeyboard } from './keyboard.js'
 import { coreBoot } from './boot.js'
 import { focusMatches } from './focus.js'
 import { createButtonApp, buttonAppDef } from './button-apps.js'
+import './stat-apps.js'
+import { systemStats } from './system-stats.js'
 import { themeFor } from './themes.js'
 import { createCanvas } from 'canvas'
 
@@ -94,6 +96,8 @@ export class Controller extends EventEmitter {
         }
         on(modules, 'active', id => this.setGame(id))
         if (focus) on(focus, 'focus', win => this.focusPage(win))
+        // Desktop's stat button apps redraw as the computer's numbers change
+        on(systemStats, 'update', () => this.refreshButtonApps('none'))
         on(modules, 'changed', () => { this.startApps(); this.syncAll() })
         this.drawQueue = Promise.resolve()
     }
