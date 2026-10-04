@@ -1584,6 +1584,31 @@ document.getElementById('rules-btn').addEventListener('click', () => select(RULE
 document.getElementById('apps-btn').addEventListener('click', () => select(APPS))
 document.getElementById('modules-btn').addEventListener('click', () => select(MODULES))
 document.getElementById('game-pick').addEventListener('change', e => api.setGame(e.target.value))
+// The boot animation, played on the device, shown in the picture too
+api.on('bootframe', d => {
+    if (!mine(d)) return
+    const ct = document.getElementById('ct')
+    if (d.done) {
+        ct.classList.remove('booting')
+        document.querySelectorAll('#ct .bootstrip').forEach(el => el.remove())
+        updateDevice()
+        return
+    }
+    ct.classList.add('booting')
+    if (d.id === 'left' || d.id === 'right') {
+        // A whole side strip: laid over the knob labels there
+        const parts = Object.entries(lay().strips).filter(([id]) => (d.id === 'left' ? /L$/ : /R$/).test(id)).map(([, r]) => r)
+        if (!parts.length) return
+        const x = parts[0].x, y = Math.min(...parts.map(p => p.y)), w = parts[0].w, hh = Math.max(...parts.map(p => p.y + p.h)) - y
+        let el = ct.querySelector(`.bootstrip[data-side="${d.id}"]`)
+        if (!el) { el = h('div', { class: 'bootstrip', 'data-side': d.id, style: `left:${x}px;top:${y}px;width:${w}px;height:${hh}px` }, h('img')); ct.append(el) }
+        el.querySelector('img').src = d.image
+        return
+    }
+    const sel = d.id === 'knob' ? '#ct [data-id="knobCT"] .dialscreen img' : `#ct [data-id="${d.id}"] img`
+    const img = document.querySelector(sel)
+    if (img) img.src = d.image
+})
 api.on('appframe', d => {
     if (!mine(d)) return
     if (d.image) appFrames[d.surface] = d.image

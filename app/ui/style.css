@@ -172,3 +172,5 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 #ct .cell-mark { position: absolute; pointer-events: none; box-sizing: border-box; border-radius: 6px; }
 #ct .cell-mark.ok { outline: 3px solid #39d353; outline-offset: -3px; }
 #ct .cell-mark.bad { outline: 3px solid #ff4040; outline-offset: -3px; }
+#ct .bootstrip { position: absolute; z-index: 3; pointer-events: none; overflow: hidden; }
+#ct .bootstrip img { width: 100%; height: 100%; display: block; }

@@ -396,8 +396,9 @@ function* tileFrames(keys, info, opts) {
 //           SRV, on foot and fighter boots)
 // Resolves when done or skipped (controller.bootSkip, set by any input).
 export async function playBoot(controller, { theme = THEMES.core, info, modes = null }) {
-    const device = controller.device
-    if (!device) return
+    const real = controller.device
+    if (!real) return
+    const device = mirrored(controller, real)
     T = typeof theme === 'string' ? THEMES[theme] : theme
     // Keys on the page showing now, and how they'll look when it's done
     const keyControls = controller.controls.filter(c => c.kind === 'key' && c.display)
@@ -430,7 +431,7 @@ export async function playBoot(controller, { theme = THEMES.core, info, modes = 
                 dial: Boolean(m.ct),
             })
             for (const frame of frames) {
-                if (controller.bootSkip || controller.device !== device) break
+                if (controller.bootSkip || controller.device !== real) break
                 const due = Date.now() + 1000 / FPS
                 if (frame.panel) await device.drawScreen('lcd', ctx => ctx.drawImage(frame.panel, 0, 0))
                 await drawKeys(frame.keys)
@@ -445,7 +446,7 @@ export async function playBoot(controller, { theme = THEMES.core, info, modes = 
         } else if (lcd) {
             // A deck with its own screen (the Galleon's): boot log there, keys alongside
             for (const [frame, keyUpdates] of panelFrames(lcd.display.w, lcd.display.h, keys, info)) {
-                if (controller.bootSkip || controller.device !== device) break
+                if (controller.bootSkip || controller.device !== real) break
                 const due = Date.now() + 1000 / FPS
                 await device.drawScreen('lcd', ctx => ctx.drawImage(frame, 0, 0))
                 await drawKeys(keyUpdates)
@@ -457,7 +458,7 @@ export async function playBoot(controller, { theme = THEMES.core, info, modes = 
             const dialEmblem = m.ct ? emblem(240, 240, info.emblem, '') : null
             let lastStrips = ''
             for (const frame of tileFrames(keys, info)) {
-                if (controller.bootSkip || controller.device !== device) break
+                if (controller.bootSkip || controller.device !== real) break
                 const due = Date.now() + 1000 / FPS
                 await drawKeys(frame.keys)
                 if (m.strips) {
@@ -488,6 +489,34 @@ export async function playBoot(controller, { theme = THEMES.core, info, modes = 
         controller.log(`Boot animation stopped: ${err.message}`)
     } finally {
         controller.booting = false
+        // The editor's picture goes back to the keys' own images
+        controller.emit('bootframe', { done: true })
+    }
+}
+
+// The device, with everything the boot draws also shown in the editor's
+// picture of it (each control's latest frame, at most ~15 a second)
+function mirrored(controller, device) {
+    const last = {}
+    const size = id => {
+        if (id === 'knob') return [240, 240]
+        if (id === 'left' || id === 'right') return [60, controller.info.screen?.[1] ?? 270]
+        const c = controller.control(id)
+        return c?.display ? [c.display.w, c.display.h] : null
+    }
+    const show = (id, cb) => {
+        const now = Date.now()
+        if (now - (last[id] ?? 0) < 66) return
+        last[id] = now
+        const sz = size(id)
+        if (!sz) return
+        const c = createCanvas(...sz)
+        cb(c.getContext('2d'), ...sz)
+        controller.emit('bootframe', { id, image: c.toDataURL() })
+    }
+    return {
+        async drawKey(i, cb) { await device.drawKey(i, cb); show(`key${i}`, cb) },
+        async drawScreen(id, cb) { await device.drawScreen(id, cb); show(id, cb) },
     }
 }
 
