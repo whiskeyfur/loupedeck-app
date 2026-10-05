@@ -151,7 +151,7 @@ export class Controller extends EventEmitter {
     }
 
     status() {
-        return { connection: this.deviceStatus, keyboard: this.keyboard.status }
+        return { connection: this.deviceStatus, keyboard: this.keyboard.status, standIn: Boolean(this.device?.standIn) }
     }
 
     log(message) {
@@ -969,12 +969,22 @@ export class Controller extends EventEmitter {
         // Phones and tablets connect to the app's web server (web/server.js)
         if (this.entry.web) return this.setDeviceStatus('waiting for the phone or tablet to open its page')
         if (this.entry.virtual) return this.connectVirtual()
-        while (!this.stopping && !this.device) {
+        if (this.looping) return
+        this.looping = true
+        // Keeps looking while an on-screen stand-in is open, and takes over from it
+        while (!this.stopping && (!this.device || this.device.standIn)) {
             try {
                 const claimed = this.claimedSerials()
                 const found = (await listDevices()).find(d => d.model === this.model && (this.entry.serial ? d.serial === this.entry.serial : !claimed.has(d.serial)))
                 if (!found) throw new Error(`no ${MODELS[this.model].name}${this.entry.serial ? ` with serial ${this.entry.serial}` : ''} plugged in`)
                 const device = await openDevice(this.model, { path: found.path, productId: found.productId, reconnectInterval: false })
+                // Plugged in while standing in on screen: the window gives way
+                if (this.device?.standIn) {
+                    const stand = this.device
+                    this.device = null
+                    stand.close()
+                    this.log(`${this.name} plugged in: on-screen stand-in closed`)
+                }
                 if (!this.entry.serial && found.serial) {
                     this.entry.serial = found.serial
                     this.emit('entry', this.entry)
@@ -985,9 +995,26 @@ export class Controller extends EventEmitter {
                 this.log(`Connected to ${device.type}${info.version ? ` (firmware ${info.version})` : ''}`)
                 await this.startUp()
             } catch (err) {
-                this.setDeviceStatus(`not connected: ${err.message}`)
+                if (!this.device?.standIn) this.setDeviceStatus(`not connected: ${err.message}`)
                 await sleep(RETRY_MS)
             }
+        }
+        this.looping = false
+    }
+
+    // A unit that isn't plugged in can stand in as an on-screen window for now,
+    // with its own profile; plugging it in (or closing the window) ends that
+    async openStandIn() {
+        if (this.device || this.stopping || !this.openVirtual || this.entry.virtual || this.entry.web) return
+        try {
+            const device = await this.openVirtual(this)
+            device.standIn = true
+            this.attach(device)
+            this.setDeviceStatus('connected')
+            this.log(`${this.name} isn't plugged in: showing it on screen for now`)
+            await this.startUp()
+        } catch (err) {
+            this.log(`Couldn't show ${this.name} on screen: ${err.message}`)
         }
     }
 
@@ -1060,6 +1087,12 @@ export class Controller extends EventEmitter {
             }
             if (this.entry.virtual) {
                 this.setDeviceStatus('window closed')
+                return
+            }
+            // The stand-in window was closed: back to looking for the real one
+            if (device.standIn) {
+                this.setDeviceStatus('not connected (on-screen stand-in closed)')
+                this.connectLoop()
                 return
             }
             this.setDeviceStatus('disconnected, retrying')

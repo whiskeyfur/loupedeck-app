@@ -77,7 +77,7 @@ function send(channel, data) {
 // Phones and tablets (web/server.js) are only shown, and the web server only
 // runs, with the webDevices feature on
 const shown = e => !e.web || feature('webDevices')
-const deviceList = () => registry.filter(shown).map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting' }))
+const deviceList = () => registry.filter(shown).map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting', standIn: Boolean(devices[e.id]?.device?.standIn) }))
 const broadcastDevices = () => send('devices', deviceList())
 
 async function saveRegistry() {
@@ -147,6 +147,8 @@ async function openVirtual(controller) {
     const device = new VirtualDevice({ model: entry.model, name: entry.name, send: (ch, d) => { if (!w.isDestroyed()) w.webContents.send(ch, d) } })
     vdevs[entry.id] = { device, win: w }
     w.on('closed', () => { delete vdevs[entry.id]; device.close() })
+    // Closed from this side (a stand-in whose real unit was plugged in)
+    device.on('disconnect', () => { if (!w.isDestroyed()) w.close() })
     await w.loadFile(path.join(here, 'ui', 'virtual.html'), { query: { model: entry.model, name: entry.name } })
     // Dev aids, as for the main window: a script to run, and a capture
     if (process.env.LOUPEDECK_VDEVSCRIPT) {
@@ -184,6 +186,10 @@ ipcMain.handle('device:addVirtual', async (_e, model) => {
     await addController(entry)
     broadcastDevices()
     return id
+})
+ipcMain.handle('device:standIn', async (_e, id) => {
+    if (vdevs[id]) return vdevs[id].win.focus()
+    await devices[id]?.openStandIn()
 })
 ipcMain.handle('device:openWindow', async (_e, id) => {
     if (vdevs[id]) return vdevs[id].win.focus()

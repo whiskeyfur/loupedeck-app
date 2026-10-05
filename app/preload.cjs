@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
     renameDevice: (id, name) => ipcRenderer.invoke('device:rename', id, name),
     addVirtual: model => ipcRenderer.invoke('device:addVirtual', model),
     openWindow: id => ipcRenderer.invoke('device:openWindow', id),
+    standIn: id => ipcRenderer.invoke('device:standIn', id),
     forgetDevice: id => ipcRenderer.invoke('device:forget', id),
     duplicateDevice: id => ipcRenderer.invoke('device:duplicate', id),
     deleteDevice: id => ipcRenderer.invoke('device:delete', id),

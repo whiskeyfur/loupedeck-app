@@ -1183,7 +1183,7 @@ function recordKeys(input, button, done) {
 
 function showStatus(s) {
     const dev = document.getElementById('device-status'), kb = document.getElementById('keyboard-status')
-    dev.textContent = `Device: ${s.connection}`
+    dev.textContent = `Device: ${s.connection}${s.standIn ? ' (on screen)' : ''}`
     dev.title = s.connection
     dev.className = `pill ${s.connection === 'connected' ? 'ok' : 'bad'}`
     kb.textContent = `Keyboard: ${s.keyboard}`
@@ -1205,6 +1205,7 @@ const refreshAllPages = async () => { allPages = await api.allPages() }
 let currentDevice = null, currentModel = 'ct'
 let deviceList = [] // [{ id, name, model, virtual, status }]
 const deviceStatus = {}
+const standIns = {} // unplugged units shown as on-screen windows for now, by id
 let deviceNames = {}
 const mine = d => d.device === currentDevice || d.device === '*'
 const MODEL_NAMES = Object.fromEntries([...Object.keys(MODEL_INFO), ...SD_MODEL_IDS].map(id => [id, modelInfo(id).name]))
@@ -1212,7 +1213,7 @@ const MODEL_NAMES = Object.fromEntries([...Object.keys(MODEL_INFO), ...SD_MODEL_
 function setDeviceList(list) {
     deviceList = list
     deviceNames = Object.fromEntries(list.map(d => [d.id, d.name]))
-    for (const d of list) deviceStatus[d.id] = d.status
+    for (const d of list) { deviceStatus[d.id] = d.status; standIns[d.id] = d.standIn }
 }
 
 // A small menu under an element; items are [label, fn] (falsy items skipped)
@@ -1268,6 +1269,9 @@ function renderDeviceTabs() {
                     ])
                 }],
                 d.virtual && !d.web && [connected ? 'Show window' : 'Open window', () => api.openWindow(d.id)],
+                // Not plugged in: stand in as an on-screen device until it is
+                !d.virtual && !d.web && standIns[d.id] && ['Show on-screen window', () => api.standIn(d.id)],
+                !d.virtual && !d.web && !connected && ['Show on screen for now', () => api.standIn(d.id)],
                 d.virtual && deviceList.length > 1 && ['Delete', async () => {
                     if (await ask(`Delete "${d.name}"? Its window closes and it leaves the app. Its profile is set aside (renamed .deleted), not erased.`, 'Delete')) {
                         await api.deleteDevice(d.id)
@@ -1732,6 +1736,7 @@ api.on('modules', info => {
 })
 api.on('status', d => {
     deviceStatus[d.device] = d.connection
+    standIns[d.device] = d.standIn
     renderDeviceTabs()
     if (mine(d)) showStatus(d)
 })
