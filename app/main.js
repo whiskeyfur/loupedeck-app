@@ -79,7 +79,7 @@ function send(channel, data) {
 // Phones and tablets (web/server.js) are only shown, and the web server only
 // runs, with the webDevices feature on
 const shown = e => !e.web || feature('webDevices')
-const deviceList = () => registry.filter(shown).map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting', standIn: Boolean(devices[e.id]?.device?.standIn) }))
+const deviceList = () => registry.filter(shown).map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting', standIn: Boolean(devices[e.id]?.device?.standIn), standInWhenUnplugged: Boolean(e.standInWhenUnplugged) }))
 const broadcastDevices = () => send('devices', deviceList())
 
 async function saveRegistry() {
@@ -188,6 +188,17 @@ ipcMain.handle('device:addVirtual', async (_e, model) => {
     await addController(entry)
     broadcastDevices()
     return id
+})
+// Show a unit on screen by itself whenever it's unplugged
+ipcMain.handle('device:standInWhenUnplugged', async (_e, id, on) => {
+    const entry = registry.find(e => e.id === id)
+    if (!entry || entry.virtual || entry.web) return
+    if (on) entry.standInWhenUnplugged = true
+    else delete entry.standInWhenUnplugged
+    await saveRegistry()
+    broadcastDevices()
+    const c = devices[id]
+    if (on && c && !c.device) { c.standInClosed = false; await c.openStandIn() }
 })
 ipcMain.handle('device:standIn', async (_e, id) => {
     if (vdevs[id]) return vdevs[id].win.focus()

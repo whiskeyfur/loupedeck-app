@@ -992,12 +992,15 @@ export class Controller extends EventEmitter {
                     this.emit('entry', this.entry)
                 }
                 this.attach(device)
+                this.standInClosed = false
                 const info = await Promise.race([device.getInfo(), sleep(2000).then(() => ({}))])
                 this.setDeviceStatus('connected')
                 this.log(`Connected to ${device.type}${info.version ? ` (firmware ${info.version})` : ''}`)
                 await this.startUp()
             } catch (err) {
                 if (!this.device?.standIn) this.setDeviceStatus(`not connected: ${err.message}`)
+                // Set to show on screen while unplugged (and not closed by hand since)
+                if (!this.device && this.entry.standInWhenUnplugged && !this.standInClosed) await this.openStandIn()
                 await sleep(RETRY_MS)
             }
         }
@@ -1092,6 +1095,7 @@ export class Controller extends EventEmitter {
             }
             // The stand-in window was closed: back to looking for the real one
             if (device.standIn) {
+                this.standInClosed = true // not reopened by itself until the unit has been back
                 this.setDeviceStatus('not connected (on-screen stand-in closed)')
                 this.connectLoop()
                 return

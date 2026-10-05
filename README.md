@@ -12,6 +12,10 @@ window and Delete (virtual devices; the profile is set aside as
 An unplugged real unit also offers **Show on screen for now**: it stands in as
 an on-screen window with its own profile and pages, until you close the window
 or plug the unit in (the window then closes and the real one takes over).
+**Show on screen when unplugged** (a tick on the tab's right-click menu, set any
+time, kept in `devices.json`) does that by itself whenever the unit is
+unplugged; closing the window by hand keeps it closed until the unit has been
+plugged in again.
 
 Supported models: Loupedeck CT, Loupedeck Live, Loupedeck Live S, Razer Stream
 Controller, Razer Stream Controller X, the older Loupedeck+, every Elgato Stream

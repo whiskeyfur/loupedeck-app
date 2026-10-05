@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
     addVirtual: model => ipcRenderer.invoke('device:addVirtual', model),
     openWindow: id => ipcRenderer.invoke('device:openWindow', id),
     standIn: id => ipcRenderer.invoke('device:standIn', id),
+    standInWhenUnplugged: (id, on) => ipcRenderer.invoke('device:standInWhenUnplugged', id, on),
     forgetDevice: id => ipcRenderer.invoke('device:forget', id),
     duplicateDevice: id => ipcRenderer.invoke('device:duplicate', id),
     deleteDevice: id => ipcRenderer.invoke('device:delete', id),

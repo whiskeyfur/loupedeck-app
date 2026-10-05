@@ -1279,6 +1279,10 @@ function renderDeviceTabs() {
                 // Not plugged in: stand in as an on-screen device until it is
                 !d.virtual && !d.web && standIns[d.id] && ['Show on-screen window', () => api.standIn(d.id)],
                 !d.virtual && !d.web && !connected && ['Show on screen for now', () => api.standIn(d.id)],
+                !d.virtual && !d.web && [`${d.standInWhenUnplugged ? '✓ ' : ''}Show on screen when unplugged`, async () => {
+                    await api.standInWhenUnplugged(d.id, !d.standInWhenUnplugged)
+                    log(`${d.name}: ${d.standInWhenUnplugged ? 'no longer shown on screen when unplugged' : 'shown on screen whenever it\'s unplugged'}`)
+                }],
                 d.virtual && deviceList.length > 1 && ['Delete', async () => {
                     if (await ask(`Delete "${d.name}"? Its window closes and it leaves the app. Its profile is set aside (renamed .deleted), not erased.`, 'Delete')) {
                         await api.deleteDevice(d.id)
