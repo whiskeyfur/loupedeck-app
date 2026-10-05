@@ -47,11 +47,19 @@ const keyboard = new VirtualKeyboard()
 const settings = new Settings(path.join(app.getPath('userData'), 'settings.json'))
 const modules = new Modules({ settings, log: message => send('log', { device: '*', message }) })
 modules.setMaxListeners(0) // every device controller listens
-// The Galleon keyboard backlight is deliberately left out: it worked, but response
-// times suffered while it was in use.
-// Set to true to bring back "Galleon keyboard backlight" in the Brightness action.
-const BACKLIGHT_ENABLED = false
-const backlight = BACKLIGHT_ENABLED ? new GalleonBacklight() : null
+// Features that can be switched on or off in Settings (settings.features):
+//   webDevices        phones and tablets (the web server on port 7483, pairing)
+//   tiltSelect        "upside down means tilted to switch" for phones/tablets
+//                     (iPadOS was unreliable about it)
+//   keyboardBacklight the Galleon keyboard's backlight in the Brightness action
+//                     (it worked, but response times suffered while in use)
+export const FEATURES = {
+    webDevices: { label: 'Phones and tablets', description: 'iPhones, iPads and other phones/tablets as button grids, through a web server on port 7483 with QR pairing.', default: true },
+    tiltSelect: { label: 'Tilt to switch (phones/tablets)', description: 'Lets a phone or tablet treat upside down as "tilted to switch pages" with the picture kept readable. iPadOS reports it unreliably.', default: true },
+    keyboardBacklight: { label: 'Galleon keyboard backlight', description: 'Adds the Galleon keyboard\'s backlight to the Brightness action. Works, but the keyboard responded more slowly while it was in use.', default: true },
+}
+const feature = name => (settings.get('features') ?? {})[name] ?? FEATURES[name].default
+const backlight = new GalleonBacklight()
 const focus = new FocusWatcher() // the app window in focus, for pages that follow it
 focus.setMaxListeners(0)
 const elite = () => modules.get('elite')
@@ -66,11 +74,9 @@ function send(channel, data) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
 
-// Phones and tablets (web/server.js) are locked out for now: no web server,
-// no pairing, and paired ones are kept in devices.json but not shown. Set
-// WEB_DEVICES to true to bring them back.
-const WEB_DEVICES = false
-const shown = e => WEB_DEVICES || !e.web
+// Phones and tablets (web/server.js) are only shown, and the web server only
+// runs, with the webDevices feature on
+const shown = e => !e.web || feature('webDevices')
 const deviceList = () => registry.filter(shown).map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting' }))
 const broadcastDevices = () => send('devices', deviceList())
 
@@ -102,7 +108,7 @@ function nextName(model, virtual) {
 
 async function addController(entry) {
     const controller = new Controller({
-        model: entry.model, entry, keyboard, openVirtual, modules, settings, backlight, focus,
+        model: entry.model, entry, keyboard, openVirtual, modules, settings, backlight, focus, feature,
         profilePath: path.join(userData, entry.profile),
     })
     controller.peers = devices // lets "Switch page" reach other devices
@@ -291,7 +297,7 @@ const webServer = new WebServer({
     },
 })
 ipcMain.handle('web:pair', async () => {
-    if (!WEB_DEVICES) return { error: 'Phones and tablets are switched off for now' }
+    if (!feature('webDevices')) return { error: 'Phones and tablets are switched off (Settings)' }
     if (!webServer.server?.listening) return { error: `The phone/tablet server isn't running (port ${webServer.port} may be in use)` }
     return webServer.newPairing()
 })
@@ -325,13 +331,11 @@ ipcMain.handle('web:calibrate', async (_e, id, cmd) => {
     return true
 })
 // What upside down means for a device: 'turn' (turned round) or 'tilt' (tilted
-// to switch pages; the picture is turned back to read right). Tilt is set
-// aside for now (iPadOS made it unreliable): with TILT_SELECT off, every
-// device is treated as turned round. The code stays for later.
-const TILT_SELECT = false
-const flipModeOf = entry => TILT_SELECT && entry.flipMode === 'tilt' ? 'tilt' : 'turn'
+// to switch pages; the picture is turned back to read right). With the
+// tiltSelect feature off, every device is treated as turned round.
+const flipModeOf = entry => feature('tiltSelect') && entry.flipMode === 'tilt' ? 'tilt' : 'turn'
 ipcMain.handle('web:flip', async (_e, id, mode) => {
-    if (!TILT_SELECT) return
+    if (!feature('tiltSelect')) return
     const entry = registry.find(e => e.id === id && e.web)
     if (!entry) return
     entry.flipMode = mode === 'tilt' ? 'tilt' : 'turn'
@@ -342,7 +346,7 @@ ipcMain.handle('web:flip', async (_e, id, mode) => {
 })
 ipcMain.handle('web:info', (_e, id) => {
     const entry = registry.find(e => e.id === id && e.web)
-    return entry ? { screen: entry.screen ?? null, buttons: entry.buttons ?? {}, flipMode: flipModeOf(entry), tiltSelect: TILT_SELECT, dead: Object.keys(entry.dead ?? {}), ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
+    return entry ? { screen: entry.screen ?? null, buttons: entry.buttons ?? {}, flipMode: flipModeOf(entry), tiltSelect: feature('tiltSelect'), dead: Object.keys(entry.dead ?? {}), ...(({ cols, rows, keySize }) => ({ cols, rows, keySize }))(modelInfo(entry.model)) } : null
 })
 
 // Delete a virtual unit: like forgetting it, and its profile file is set
@@ -487,7 +491,32 @@ handle('profile:export', async c => {
 // Page names of every device, for "Switch page … on <device>"
 ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })), surfaces: c.surfaces(), apps: c.appChoices() }])))
 ipcMain.handle('devices', () => deviceList())
-ipcMain.handle('backlight:available', () => backlight?.available() ?? false)
+ipcMain.handle('backlight:available', () => feature('keyboardBacklight') ? backlight.available() : false)
+// Settings → Features: what each is, and whether it's on
+ipcMain.handle('features:get', () => Object.fromEntries(Object.entries(FEATURES).map(([id, f]) => [id, { ...f, on: feature(id) }])))
+ipcMain.handle('features:set', async (_e, id, on) => {
+    if (!FEATURES[id]) return
+    await settings.set('features', { ...(settings.get('features') ?? {}), [id]: Boolean(on) })
+    if (id === 'webDevices') {
+        // Start or stop the web server, and show or hide the paired devices
+        if (on) {
+            await webServer.start().catch(err => send('log', { device: '*', message: `Phone/tablet server not started: ${err.message}` }))
+            for (const entry of registry.filter(e => e.web && !devices[e.id])) await addController(entry)
+        } else {
+            webServer.stop()
+            for (const entry of registry.filter(e => e.web && devices[e.id])) { await devices[entry.id].stop(); delete devices[entry.id] }
+        }
+        broadcastDevices()
+    }
+    if (id === 'tiltSelect') {
+        // Connected phones and tablets pick up the change straight away
+        for (const entry of registry.filter(e => e.web)) {
+            const d = devices[entry.id]?.device
+            if (d) { d.flipMode = flipModeOf(entry); d.hello() }
+        }
+    }
+    send('features', {})
+})
 ipcMain.handle('elite:bindings', () => elite().keybinds())
 ipcMain.handle('image:pick', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }] })
@@ -507,7 +536,7 @@ app.whenReady().then(async () => {
     await loadRegistry()
     for (const entry of registry.filter(shown)) await addController(entry)
     setInterval(() => discover(), 3000)
-    if (WEB_DEVICES) await webServer.start().catch(err => send('log', { device: '*', message: `Phone/tablet server not started: ${err.message}` }))
+    if (feature('webDevices')) await webServer.start().catch(err => send('log', { device: '*', message: `Phone/tablet server not started: ${err.message}` }))
     win = new BrowserWindow({
         width: 1280, height: 860, minWidth: 1000, minHeight: 700,
         title: 'Loupedeck', backgroundColor: '#0d1014', autoHideMenuBar: true,

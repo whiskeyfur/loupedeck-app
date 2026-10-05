@@ -174,7 +174,7 @@ For each control you can:
   it to move it, select it to resize or remove it. (It uses spare keys of the
   device's grid behind the scenes, so a big one may need a bigger Grid size.) Code: `app/button-apps.js`, and each game's
   `modules/<game>/button-apps.js`.
-- **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, or all of them. (The Galleon keyboard's backlight brightness was deliberately left out: it worked, but the device's response times suffered while it was in use. The code is still in `src/galleon-backlight.js`, switched off by `BACKLIGHT_ENABLED` in `app/main.js`.)
+- **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, or all of them. The Galleon keyboard's backlight can be picked too when **Settings → Galleon keyboard backlight** is on. (It was left out for a while because the device's response times suffered while it was in use; switch it off there if that happens.)
 - **Game triggers** (header button): "when this happens in Elite → run
   actions". Triggers cover every Status.json flag turning on/off (52), the
   GUI screen opened, legal state, fire group and pip changes, the auto-page
@@ -214,11 +214,18 @@ Settings save automatically to `~/.config/loupedeck-app/profile.json`.
 Only one program can use the device at a time, so close the app before running
 the scripts below.
 
+## Settings
+
+The **Settings** button lists features you can switch on or off, each taking
+effect straight away (kept in `settings.json` under `features`; all on unless
+switched off): phones and tablets, tilt to switch, and the Galleon keyboard
+backlight in the Brightness action.
+
 ## Phones and tablets
 
-**Locked out for now** (`WEB_DEVICES` in `app/main.js` and `webDevicesOn` in
-`app/ui/app.js`): no web server, no pairing, and paired devices are kept in
-`devices.json` but not shown. What follows is how it works when switched on.
+Switched on or off under **Settings** ("Phones and tablets"). Off means no web
+server, no pairing, and paired devices are kept in `devices.json` but not
+shown; switching it back on brings them back.
 
 "+ Virtual → Phone or tablet…" shows a QR code: scan it with an iPhone,
 iPad or Android device on the same network (or open the address it shows and
@@ -238,9 +245,10 @@ first time, a copy of the one before), since the buttons and dead areas sit
 in different places. The editor shows which one you're editing next to the
 page tabs. Button set-ups are per way up too; turned round 180°, a set-up
 not done for that way is reused turned round (same physical cells, so dead
-areas stay avoided). (A "tilted to switch" mode, where lifting the bottom edge called up the
-upside-down pages with the picture kept readable, is set aside for now:
-`TILT_SELECT` in `app/main.js`.) Without a set-up, the keys are laid out the other way (4×9 in
+areas stay avoided). (A "tilted to switch" mode, where lifting the bottom edge calls up the
+upside-down pages with the picture kept readable, is picked per device with
+"Upside down means…" on its right-click menu, when **Settings → Tilt to switch**
+is on. iPadOS reports it unreliably.) Without a set-up, the keys are laid out the other way (4×9 in
 portrait becomes 9×4 in landscape). **Set up buttons** (at the bottom of its screen,
 or right-click its tab in the app): the screen shows the cell grid; tap the
 cells you want as buttons (they number themselves in order) and Save.

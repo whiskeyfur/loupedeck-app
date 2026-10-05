@@ -33,7 +33,7 @@ let triggers = [], triggerById = {}, recentEvents = []
 // offers (situations, triggers, lamp bindings, values, action types)
 let mods = { active: 'none', choice: 'auto', modules: [], contexts: {}, current: {}, triggers: [], bindings: [], values: [], actionTypes: {} }
 let BINDINGS = [], BINDING_BY_ID = {}, ACTION_TYPES = { ...CORE_ACTIONS }
-const RULES = '__rules', APPS = '__apps', MODULES = '__modules'
+const RULES = '__rules', APPS = '__apps', MODULES = '__modules', SETTINGS = '__settings'
 // 'none' (no game) is shown as Desktop
 const moduleName = id => id === 'none' ? 'Desktop' : (mods.modules.find(m => m.id === id)?.name ?? id)
 // The game of the page showing: its tabs, auto-page situations
@@ -413,7 +413,7 @@ async function refreshElite() {
 async function select(id) {
     await refreshElite()
     selected = id
-    if (id === RULES || id === APPS || id === MODULES) { renderInspector(); updateDevice(); return }
+    if (id === RULES || id === APPS || id === MODULES || id === SETTINGS) { renderInspector(); updateDevice(); return }
     editing = data(id).current
     renderInspector()
     updateDevice()
@@ -450,6 +450,7 @@ function renderInspector() {
     if (selected === RULES) return renderRules(box)
     if (selected === APPS) return renderApps(box)
     if (selected === MODULES) return renderModules(box)
+    if (selected === SETTINGS) return renderSettings(box)
     const c = byId[selected], ctl = data(selected)
     const bapp = isPaged(selected) && (profile.pages[profile.page].buttonApps ?? []).find(r => r.keys.includes(selected))
     if (bapp) {
@@ -665,6 +666,38 @@ function showAppFrames() {
 }
 
 // ---------- game modules ----------
+
+// Settings: features that can be switched on or off
+const FEATURE_NOTES = {
+    webDevices: 'If a firewall is on, let the phone in, e.g. sudo ufw allow from 10.0.0.0/24 to any port 7483.',
+    tiltSelect: 'Pick it per device: right-click a phone or tablet, then "Upside down means…".',
+    keyboardBacklight: 'Pick it per action: Brightness → "Galleon keyboard backlight" or "all devices and the keyboard". Needs 72-galleon-backlight.rules installed.',
+}
+async function renderSettings(box) {
+    const features = await api.features()
+    if (selected !== SETTINGS) return
+    box.append(h('h2', {}, 'Settings'), h('div', { class: 'sub' }, 'Features you can switch on or off. Changes take effect straight away.'))
+    for (const [id, f] of Object.entries(features)) {
+        const on = h('input', { type: 'checkbox' })
+        on.checked = f.on
+        on.addEventListener('change', () => api.setFeature(id, on.checked))
+        box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, on, h('strong', {}, f.label))),
+            h('p', { class: 'hint' }, f.description, FEATURE_NOTES[id] ? ' ' + FEATURE_NOTES[id] : ''))
+    }
+}
+// What's switched on, for the menus that depend on it
+async function refreshFeatures() {
+    const f = await api.features().catch(() => ({}))
+    webDevicesOn = Boolean(f.webDevices?.on)
+    tiltOn = Boolean(f.tiltSelect?.on)
+    await refreshFeatures()
+}
+api.on('features', async () => {
+    await refreshFeatures()
+    if (selected === SETTINGS) renderInspector()
+    else if (selected && byId[selected]) renderInspector() // the Brightness action's device list
+    if (currentModel?.startsWith('web:')) webConf = await api.webInfo(currentDevice)
+})
 
 async function renderModules(box) {
     box.append(h('h2', {}, 'Games'),
@@ -1226,7 +1259,7 @@ function renderDeviceTabs() {
                 }],
                 d.web && connected && ['Set up buttons…', () => calibrateWeb(d)],
                 // (set aside for now: shown only when TILT_SELECT is on in main.js)
-                d.web && webTilt[d.id] && ['Upside down means…', async () => {
+                d.web && tiltOn && ['Upside down means…', async () => {
                     const info = await api.webInfo(d.id)
                     const pick = async mode => { await api.webFlip(d.id, mode); log(`${d.name}: upside down now means ${mode === 'tilt' ? 'tilted to switch (picture turned back to read right)' : 'turned round'}`) }
                     popup({ x: e.clientX, y: e.clientY }, [
@@ -1290,10 +1323,10 @@ async function pairPhone() {
     pairedHook = id => { if (!closed) { close(); loadDevice(id) } }
 }
 let pairedHook = null
-// Phones and tablets are switched off for now (WEB_DEVICES in main.js)
-const webDevicesOn = false
-// Devices offering the (set-aside) tilt select option, by id
-const webTilt = {}
+// Phones and tablets can be switched off in Settings
+let webDevicesOn = false
+// Tilt select can be switched off in Settings
+let tiltOn = false
 
 // Find a tablet's dead screen areas: its screen fills with cells to rub; the
 // ones never touched are avoided by the keys (per orientation)
@@ -1339,7 +1372,6 @@ async function loadDevice(dev, selectId) {
     currentModel = init.model
     webConf = currentModel.startsWith('web:') ? await api.webInfo(dev) : null
     bappDefs = { ...bappDefs, ...await api.buttonAppList() }
-    if (webConf) webTilt[dev] = Boolean(webConf.tiltSelect)
     await refreshAllPages()
     recentEvents = []
     appFrames = {}
@@ -1583,6 +1615,7 @@ new ResizeObserver(fitDevice).observe(document.getElementById('page-auto'))
 document.getElementById('rules-btn').addEventListener('click', () => select(RULES))
 document.getElementById('apps-btn').addEventListener('click', () => select(APPS))
 document.getElementById('modules-btn').addEventListener('click', () => select(MODULES))
+document.getElementById('settings-btn').addEventListener('click', () => select(SETTINGS))
 document.getElementById('game-pick').addEventListener('change', e => api.setGame(e.target.value))
 // The boot animation, played on the device, shown in the picture too
 api.on('bootframe', d => {

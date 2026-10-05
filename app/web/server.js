@@ -77,8 +77,12 @@ export class WebServer {
     }
 
     stop() {
+        // Drop open pages too, so the port is free to start again
+        for (const socket of this.wss?.clients ?? []) socket.terminate()
         this.wss?.close()
+        this.server?.closeAllConnections?.()
         this.server?.close()
+        this.wss = this.server = null
     }
 
     // A new one-time pairing code, with the address and QR code to open it
