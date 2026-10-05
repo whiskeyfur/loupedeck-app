@@ -251,7 +251,7 @@ not done for that way is reused turned round (same physical cells, so dead
 areas stay avoided). (A "tilted to switch" mode, where lifting the bottom edge calls up the
 upside-down pages with the picture kept readable, is picked per device with
 "Upside down means…" on its right-click menu, when **Settings → Tilt to switch**
-is on. iPadOS reports it unreliably.) Without a set-up, the keys are laid out the other way (4×9 in
+(nested under Phones and tablets, and only on with it) is on. iPadOS reports it unreliably.) Without a set-up, the keys are laid out the other way (4×9 in
 portrait becomes 9×4 in landscape). **Set up buttons** (at the bottom of its screen,
 or right-click its tab in the app): the screen shows the cell grid; tap the
 cells you want as buttons (they number themselves in order) and Save.

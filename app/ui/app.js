@@ -677,19 +677,26 @@ async function renderSettings(box) {
     const features = await api.features()
     if (selected !== SETTINGS) return
     box.append(h('h2', {}, 'Settings'), h('div', { class: 'sub' }, 'Features you can switch on or off. Changes take effect straight away.'))
-    for (const [id, f] of Object.entries(features)) {
+    // Nested features (tilt under phones and tablets) sit indented under their
+    // parent and are greyed out while it's off
+    const add = (id, f, depth) => {
+        const parentOff = f.parent && !features[f.parent].on
         const on = h('input', { type: 'checkbox' })
         on.checked = f.on
+        on.disabled = parentOff
         on.addEventListener('change', () => api.setFeature(id, on.checked))
-        box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, on, h('strong', {}, f.label))),
-            h('p', { class: 'hint' }, f.description, FEATURE_NOTES[id] ? ' ' + FEATURE_NOTES[id] : ''))
+        const indent = `margin-left:${depth * 26}px${parentOff ? ';opacity:.45' : ''}`
+        box.append(h('div', { class: 'row', style: indent }, h('label', { class: 'inline' }, on, h('strong', {}, f.label))),
+            h('p', { class: 'hint', style: indent }, f.description, FEATURE_NOTES[id] ? ' ' + FEATURE_NOTES[id] : '', parentOff ? ` Needs ${features[f.parent].label} on.` : ''))
+        for (const [cid, c] of Object.entries(features)) if (c.parent === id) add(cid, c, depth + 1)
     }
+    for (const [id, f] of Object.entries(features)) if (!f.parent) add(id, f, 0)
 }
 // What's switched on, for the menus that depend on it
 async function refreshFeatures() {
     const f = await api.features().catch(() => ({}))
     webDevicesOn = Boolean(f.webDevices?.on)
-    tiltOn = Boolean(f.tiltSelect?.on)
+    tiltOn = Boolean(f.tiltSelect?.on && f.webDevices?.on)
     await refreshFeatures()
 }
 api.on('features', async () => {

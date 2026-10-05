@@ -55,10 +55,12 @@ modules.setMaxListeners(0) // every device controller listens
 //                     (it worked, but response times suffered while in use)
 export const FEATURES = {
     webDevices: { label: 'Phones and tablets', description: 'iPhones, iPads and other phones/tablets as button grids, through a web server on port 7483 with QR pairing.', default: true },
-    tiltSelect: { label: 'Tilt to switch (phones/tablets)', description: 'Lets a phone or tablet treat upside down as "tilted to switch pages" with the picture kept readable. iPadOS reports it unreliably.', default: true },
+    tiltSelect: { parent: 'webDevices', label: 'Tilt to switch', description: 'Lets a phone or tablet treat upside down as "tilted to switch pages" with the picture kept readable. iPadOS reports it unreliably.', default: true },
     keyboardBacklight: { label: 'Galleon keyboard backlight', description: 'Adds the Galleon keyboard\'s backlight to the Brightness action. Works, but the keyboard responded more slowly while it was in use.', default: true },
 }
-const feature = name => (settings.get('features') ?? {})[name] ?? FEATURES[name].default
+// A feature nested under another (tilt under phones and tablets) is only on with it
+const feature = name => (!FEATURES[name].parent || feature(FEATURES[name].parent)) && ((settings.get('features') ?? {})[name] ?? FEATURES[name].default)
+const featureChosen = name => (settings.get('features') ?? {})[name] ?? FEATURES[name].default
 const backlight = new GalleonBacklight()
 const focus = new FocusWatcher() // the app window in focus, for pages that follow it
 focus.setMaxListeners(0)
@@ -499,7 +501,7 @@ ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map
 ipcMain.handle('devices', () => deviceList())
 ipcMain.handle('backlight:available', () => feature('keyboardBacklight') ? backlight.available() : false)
 // Settings → Features: what each is, and whether it's on
-ipcMain.handle('features:get', () => Object.fromEntries(Object.entries(FEATURES).map(([id, f]) => [id, { ...f, on: feature(id) }])))
+ipcMain.handle('features:get', () => Object.fromEntries(Object.entries(FEATURES).map(([id, f]) => [id, { ...f, on: featureChosen(id) }])))
 ipcMain.handle('features:set', async (_e, id, on) => {
     if (!FEATURES[id]) return
     await settings.set('features', { ...(settings.get('features') ?? {}), [id]: Boolean(on) })
@@ -514,7 +516,7 @@ ipcMain.handle('features:set', async (_e, id, on) => {
         }
         broadcastDevices()
     }
-    if (id === 'tiltSelect') {
+    if (id === 'tiltSelect' || id === 'webDevices') {
         // Connected phones and tablets pick up the change straight away
         for (const entry of registry.filter(e => e.web)) {
             const d = devices[entry.id]?.device
