@@ -969,15 +969,17 @@ export class Controller extends EventEmitter {
         // Phones and tablets connect to the app's web server (web/server.js)
         if (this.entry.web) return this.setDeviceStatus('waiting for the phone or tablet to open its page')
         if (this.entry.virtual) return this.connectVirtual()
-        if (this.looping) return
-        this.looping = true
+        // The newest loop wins: an older one can still be stuck in a start-up
+        // on a unit that was unplugged mid-way
+        const gen = this.loopGen = (this.loopGen ?? 0) + 1
         // Keeps looking while an on-screen stand-in is open, and takes over from it
-        while (!this.stopping && (!this.device || this.device.standIn)) {
+        while (!this.stopping && gen === this.loopGen && (!this.device || this.device.standIn)) {
             try {
                 const claimed = this.claimedSerials()
                 const found = (await listDevices()).find(d => d.model === this.model && (this.entry.serial ? d.serial === this.entry.serial : !claimed.has(d.serial)))
                 if (!found) throw new Error(`no ${MODELS[this.model].name}${this.entry.serial ? ` with serial ${this.entry.serial}` : ''} plugged in`)
                 const device = await openDevice(this.model, { path: found.path, productId: found.productId, reconnectInterval: false })
+                if (gen !== this.loopGen) { device.close(); break }
                 // Plugged in while standing in on screen: the window gives way
                 if (this.device?.standIn) {
                     const stand = this.device
@@ -999,7 +1001,6 @@ export class Controller extends EventEmitter {
                 await sleep(RETRY_MS)
             }
         }
-        this.looping = false
     }
 
     // A unit that isn't plugged in can stand in as an on-screen window for now,
