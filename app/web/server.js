@@ -69,10 +69,16 @@ export class WebServer {
         })
         this.wss = new WebSocketServer({ server: this.server, path: '/ws', maxPayload: 64 * 1024 })
         this.wss.on('connection', socket => this.onSocket(socket))
-        await new Promise((resolve, reject) => {
+        // ws passes the server's errors on; without a listener there, a busy
+        // port would throw instead of failing the start
+        const listening = new Promise((resolve, reject) => {
+            this.wss.on('error', reject)
             this.server.once('error', reject)
             this.server.listen(this.port, '0.0.0.0', resolve)
         })
+        await listening
+        this.wss.removeAllListeners('error')
+        this.wss.on('error', err => this.log(`Phone/tablet server: ${err.message}`))
         this.log(`Phone/tablet server on port ${this.port}`)
     }
 

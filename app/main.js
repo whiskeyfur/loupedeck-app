@@ -76,6 +76,27 @@ function send(channel, data) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
 
+// Start the phone/tablet server. Right after a restart the old copy can still
+// hold the port for a few seconds, so a busy port is tried again for a while
+let webStarting = null
+function startWebServer() {
+    webStarting ??= (async () => {
+        for (let tries = 0; feature('webDevices') && !webServer.server?.listening; tries++) {
+            try {
+                await webServer.start()
+            } catch (err) {
+                webServer.stop()
+                if (err.code !== 'EADDRINUSE' || tries >= 30) {
+                    send('log', { device: '*', message: `Phone/tablet server not started: ${err.message}` })
+                    break
+                }
+                await new Promise(r => setTimeout(r, 1000))
+            }
+        }
+    })().finally(() => { webStarting = null })
+    return webStarting
+}
+
 // Phones and tablets (web/server.js) are only shown, and the web server only
 // runs, with the webDevices feature on
 const shown = e => !e.web || feature('webDevices')
@@ -519,7 +540,7 @@ ipcMain.handle('features:set', async (_e, id, on) => {
     if (id === 'webDevices') {
         // Start or stop the web server, and show or hide the paired devices
         if (on) {
-            await webServer.start().catch(err => send('log', { device: '*', message: `Phone/tablet server not started: ${err.message}` }))
+            await startWebServer()
             for (const entry of registry.filter(e => e.web && !devices[e.id])) await addController(entry)
         } else {
             webServer.stop()
@@ -555,7 +576,7 @@ app.whenReady().then(async () => {
     await loadRegistry()
     for (const entry of registry.filter(shown)) await addController(entry)
     setInterval(() => discover(), 3000)
-    if (feature('webDevices')) await webServer.start().catch(err => send('log', { device: '*', message: `Phone/tablet server not started: ${err.message}` }))
+    if (feature('webDevices')) startWebServer()
     win = new BrowserWindow({
         width: 1280, height: 860, minWidth: 1000, minHeight: 700,
         title: 'Loupedeck', backgroundColor: '#0d1014', autoHideMenuBar: true,
