@@ -416,3 +416,10 @@ is backed up next to it first (`profile.json.bak-<time>`).
   weapons deployed, scoop open, silent running), plus round-button lamps
   (docked, landed, lights, night vision, fuel scooping, shields down, low
   oxygen, low health). Display only: nothing on it sends keys.
+
+## License
+
+ISC (see `LICENSE`). Third-party components and notices are in
+`THIRD_PARTY_NOTICES.md` and in the app under **Licenses & notices** at the
+bottom of the window; full license texts are in `licenses/`. After changing
+dependencies, run `npm run notices` to regenerate them (`tools/gen-notices.mjs`).

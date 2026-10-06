@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('api', {
     devices: () => ipcRenderer.invoke('devices'),
     backlightAvailable: () => ipcRenderer.invoke('backlight:available'),
     features: () => ipcRenderer.invoke('features:get'),
+    notices: () => ipcRenderer.invoke('notices'),
+    openExternal: url => ipcRenderer.invoke('open:external', url),
     setFeature: (id, on) => ipcRenderer.invoke('features:set', id, on),
     renameDevice: (id, name) => ipcRenderer.invoke('device:rename', id, name),
     addVirtual: model => ipcRenderer.invoke('device:addVirtual', model),

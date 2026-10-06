@@ -7,10 +7,11 @@
     "start": "node src/demo.js",
     "events": "node src/events.js",
     "app": "electron app/main.js",
-    "camera": "electron tools/camera/main.cjs"
+    "camera": "electron tools/camera/main.cjs",
+    "notices": "node tools/gen-notices.mjs"
   },
   "keywords": [],
-  "author": "",
+  "author": "John Walker",
   "license": "ISC",
   "description": "Control a Loupedeck CT from Linux",
   "type": "module",

@@ -693,6 +693,46 @@ function pageTree(allowed) {
     return out
 }
 
+// Licenses & notices: the app's license, the notices it needs, and every
+// third-party component with its license text (folded; search to filter)
+async function showNotices() {
+    const n = await api.notices()
+    const link = url => url ? h('a', { href: '#', onclick: e => { e.preventDefault(); api.openExternal(url) } }, url) : ''
+    const item = (title, license, url, text, open = false) => {
+        const d = h('details', { 'data-q': `${title} ${license}`.toLowerCase() }, h('summary', {}, h('strong', {}, title), h('span', { class: 'lic' }, license)))
+        // Texts are built only when opened: some are long
+        d.addEventListener('toggle', () => { if (d.open && !d.querySelector('pre')) d.append(url ? h('p', {}, link(url)) : '', h('pre', {}, text)) })
+        if (open) d.open = true
+        return d
+    }
+    const search = h('input', { type: 'search', placeholder: 'Filter components by name or license' })
+    const parts = h('div', {},
+        h('h3', {}, `${n.app.name}: ${n.app.license}`), h('pre', {}, n.app.text),
+        h('h3', {}, 'Notices'),
+        n.notices.map(x => h('div', {}, h('p', {}, h('strong', {}, x.title), h('br'), x.text, x.url ? h('br') : '', link(x.url)))),
+        h('h3', {}, 'Electron'), item(`Electron ${n.electron.version}`, n.electron.license, n.electron.url, n.electron.text),
+        h('h3', {}, `Native libraries (${n.native.length})`),
+        h('p', { class: 'hint' }, 'Bundled inside npm packages. The LGPL ones are separate shared libraries that can be replaced; their source is at each link.'),
+        n.native.map(x => item(`${x.name} · in ${x.inside}`, x.license, x.url, x.text)),
+        h('h3', {}, `npm packages (${n.packages.length})`), search,
+        h('div', { class: 'pkgs' }, n.packages.map(x => item(`${x.name} ${x.version}`, x.license, x.url, x.text))),
+        h('h3', {}, 'License texts'),
+        n.texts.map(x => item(x.id, '', null, x.text)))
+    search.addEventListener('input', () => {
+        const q = search.value.trim().toLowerCase()
+        for (const d of parts.querySelectorAll('.pkgs details')) d.style.display = !q || d.dataset.q.includes(q) ? '' : 'none'
+    })
+    const close = () => { overlay.remove(); window.removeEventListener('keydown', onKey) }
+    const onKey = e => { if (e.key === 'Escape') close() }
+    window.addEventListener('keydown', onKey)
+    const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close() } },
+        h('div', { class: 'dialog notices' },
+            h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Licenses & notices'), h('span', { class: 'spacer', style: 'flex:1' }), h('button', { onclick: close }, 'Close')),
+            h('div', { class: 'notices-body' }, parts)))
+    document.body.append(overlay)
+}
+document.getElementById('notices-link').addEventListener('click', e => { e.preventDefault(); showNotices() })
+
 // The app one page shows on a screen: the game's (default), none, or its own
 function pageAppRow(surface, info) {
     const pg = profile.pages[profile.page], own = pg.apps ?? {}

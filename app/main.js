@@ -606,6 +606,10 @@ handle('profile:export', async c => {
 ipcMain.handle('pages:all', () => Object.fromEntries(Object.entries(devices).map(([id, c]) => [id, { name: c.name, pages: (c.profile?.pages ?? []).map(p => ({ id: p.id, name: p.name })), surfaces: c.surfaces(), apps: c.appChoices() }])))
 ipcMain.handle('devices', () => deviceList())
 ipcMain.handle('backlight:available', () => feature('keyboardBacklight') ? backlight.available() : false)
+// Licenses & notices (app/notices.json, from tools/gen-notices.mjs), and
+// their links, opened in the browser
+ipcMain.handle('notices', async () => JSON.parse(await readFile(path.join(here, 'notices.json'), 'utf8')))
+ipcMain.handle('open:external', (_e, url) => { if (/^https?:\/\//.test(String(url))) shell.openExternal(String(url)) })
 // Settings → Features: what each is, and whether it's on
 ipcMain.handle('features:get', () => Object.fromEntries(Object.entries(FEATURES).map(([id, f]) => [id, { ...f, on: featureChosen(id) }])))
 ipcMain.handle('features:set', async (_e, id, on) => {
