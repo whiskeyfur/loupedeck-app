@@ -1577,8 +1577,11 @@ function bappResize(bapp) {
         const def = list[bapp.type] ?? { min: [1, 1], max: [20, 20], title: bapp.title }
         const want = [Math.min(def.max[0], Math.max(def.min[0], Number(cols.value) | 0)), Math.min(def.max[1], Math.max(def.min[1], Number(rows.value) | 0))]
         if (bapp.cells) {
-            const cells = cellBlock(bapp.cells[0], want, bapp.cells)
-            if (!cells) return log(`No room for ${want[0]} × ${want[1]} screen cells there`)
+            // Grows over buttons too (they turn into its cells on this page)
+            const cells = cellBlock(bapp.cells[0], want, bapp.cells, true)
+            if (!cells) return log(`No room for ${want[0]} × ${want[1]} cells there: it would run off the screen or into another app`)
+            const dev = currentDevice, page = profile.page
+            if (await api.webRoomFor(dev, cells.length - bapp.cells.length)) { await loadDevice(dev); await api.setPage(page) }
             await api.removeButtonApp(profile.page, bapp.id)
             const err = await api.addWidget(profile.page, bapp.type, want[0], want[1], cells)
             return err && log(err)
