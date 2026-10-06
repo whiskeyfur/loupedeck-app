@@ -182,7 +182,10 @@ For each control you can:
   device's grid behind the scenes, so a big one may need a bigger Grid size.) Other button apps (the
   keyboard, say) dropped on screen space make the cells they land on buttons,
   on that page only; a button cell they cover keeps its key, hidden, so the
-  other buttons don't move. The device gets more keys by itself if it needs them. Code: `app/button-apps.js`, and each game's
+  other buttons don't move. The device gets more keys by itself if it needs them.
+  A page can also start from **All buttons (no screen space)**, picked as its
+  Parent page: every cell is a button there, whatever the buttons set-up says,
+  and its child pages are laid out the same way. Code: `app/button-apps.js`, and each game's
   `modules/<game>/button-apps.js`.
 - **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, or all of them. The Galleon keyboard's backlight can be picked too when **Settings → Galleon keyboard backlight** is on. (It was left out for a while because the device's response times suffered while it was in use; switch it off there if that happens.)
 - **Game triggers** (header button): "when this happens in Elite → run

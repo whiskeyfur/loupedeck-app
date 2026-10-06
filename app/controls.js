@@ -227,6 +227,19 @@ export function parentChoices(profile, page) {
     return profile.pages.map((p, i) => i).filter(i => !isDescendant(profile.pages[i]))
 }
 
+// A phone or tablet page laid out as all buttons (no screen space, its buttons
+// set-up ignored): picked as its parent ("All buttons"), and passed on to its
+// child pages
+export const ALL_BUTTONS = '__all_buttons'
+export function pageAllButtons(profile, page) {
+    const seen = new Set()
+    for (let p = profile.pages[page]; p && !seen.has(p.id); p = profile.pages.find(x => x.id === p.parent)) {
+        if (p.layout === 'buttons') return true
+        seen.add(p.id)
+    }
+    return false
+}
+
 // The stored data ({ current, states }) for a control, on the given page
 export function controlData(profile, id, page = profile.page) {
     return isPaged(id) ? resolveKey(profile, page, id).data : profile.controls[id]

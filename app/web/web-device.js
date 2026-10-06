@@ -30,7 +30,7 @@ export class WebDevice extends EventEmitter {
     // The page's layout, and every key it should show
     hello() {
         const { cols, rows, keySize, keys } = this.info
-        this.send({ t: 'layout', cols, rows, keySize, keys, dead: this.dead, buttons: this.buttons, flipMode: this.flipMode, widgets: this.widgets ?? [] })
+        this.send({ t: 'layout', cols, rows, keySize, keys, dead: this.dead, buttons: this.buttons, flipMode: this.flipMode, widgets: this.widgets ?? [], allButtons: Boolean(this.allButtons) })
         if (this.screenImg) this.send({ t: 'screen', img: this.screenImg })
         for (const [i, img] of Object.entries(this.images)) this.send({ t: 'key', i: Number(i), img })
     }
@@ -48,12 +48,14 @@ export class WebDevice extends EventEmitter {
     }
 
     // Display apps on screen cells: [{ key: index, cell }]
-    sendWidgets(items) {
-        const json = JSON.stringify(items)
+    // allButtons: the page showing ignores the buttons set-up (all buttons)
+    sendWidgets(items, allButtons = false) {
+        const json = JSON.stringify([items, allButtons])
         if (json === this.lastWidgets) return
         this.lastWidgets = json
         this.widgets = items
-        this.send({ t: 'widgets', items })
+        this.allButtons = allButtons
+        this.send({ t: 'widgets', items, allButtons })
     }
 
     clearScreen() {

@@ -247,7 +247,8 @@ function build() {
 function fit() {
   if (!layout) return
   document.documentElement.classList.toggle('tilted', tilted())
-  const conf = confNow()
+  // A page set to all buttons ignores the set-up
+  const conf = layout.allButtons ? null : confNow()
   const fill = document.getElementById('fill'), app = document.getElementById('appimg')
   let placed, rect = null, widgetKeys = new Set()
   fill.replaceChildren()
@@ -370,7 +371,7 @@ function connect() {
     else if (m.t === 'denied') { ws.onclose = null; askCode(m.why) }
     else if (m.t === 'layout') { show(''); layout = m; lastRect = ''; build() }
     else if (m.t === 'dead') { if (layout) { layout.dead = m.dead; fit() } }
-    else if (m.t === 'widgets') { if (layout) { layout.widgets = m.items; lastRect = ''; fit() } }
+    else if (m.t === 'widgets') { if (layout) { layout.widgets = m.items; layout.allButtons = Boolean(m.allButtons); lastRect = ''; fit() } }
     else if (m.t === 'buttons') { if (layout) { layout.buttons = m.buttons; lastRect = ''; fit() } }
     else if (m.t === 'screen') {
       const app = document.getElementById('appimg'), had = Boolean(app.getAttribute('src'))

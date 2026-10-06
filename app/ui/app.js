@@ -1,5 +1,5 @@
 // Editor UI: draws the CT, and edits each control's states and actions.
-import { resolveKey, parentChoices, defaultState, pageModule } from '../controls.js'
+import { resolveKey, parentChoices, defaultState, pageModule, ALL_BUTTONS, pageAllButtons } from '../controls.js'
 import { layoutFor, webLayout, ROUND_LABELS } from './layout.js'
 import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo } from '../controls.js'
 import { JOURNAL_FIELDS } from '../modules/elite/journal-fields.js'
@@ -91,7 +91,9 @@ const h = (tag, props = {}, ...children) => {
 // A phone or tablet's picture follows its set-up (webConf: its screen size and button cells)
 let webConf = null
 const pageWidgets = () => (profile?.pages[profile.page]?.buttonApps ?? []).filter(r => r.cells)
-const lay = () => currentModel?.startsWith('web:') ? webLayout(currentModel, webConf, pageWidgets()) : layoutFor(currentModel, profile?.calibration)
+// A page set to "All buttons" ignores the phone or tablet's buttons set-up
+const allButtonsNow = () => Boolean(profile && pageAllButtons(profile, profile.page))
+const lay = () => currentModel?.startsWith('web:') ? webLayout(currentModel, allButtonsNow() ? { ...webConf, buttons: {} } : webConf, allButtonsNow() ? [] : pageWidgets()) : layoutFor(currentModel, profile?.calibration)
 
 function buildDevice() {
     const ct = document.getElementById('ct')
@@ -356,7 +358,9 @@ function renderAuto() {
     const contexts = gameContexts(game), current = nowContexts(game)
     const label = id => contexts.find(c => c.id === id)?.label ?? id
     const parentSel = h('select', { onchange: e => api.setPageParent(profile.page, e.target.value) },
-        h('option', { value: '', selected: !pg.parent }, 'None (blank keys)'),
+        h('option', { value: '', selected: !pg.parent && pg.layout !== 'buttons' }, 'None (blank keys)'),
+        // Phones and tablets: a starting layout with every cell a button
+        currentModel?.startsWith('web:') ? h('option', { value: ALL_BUTTONS, selected: !pg.parent && pg.layout === 'buttons' }, 'All buttons (no screen space)') : '',
         parentChoices(profile, profile.page).filter(i => i !== profile.page).map(i => h('option', { value: profile.pages[i].id, selected: pg.parent === profile.pages[i].id }, pageName(i))))
     const own = Object.keys(pg.keys ?? {}).filter(k => pg.keys[k]?.states?.length).length
     box.append(h('div', { class: 'auto-summary' }, h('span', {}, 'Parent page'), parentSel,
@@ -1856,7 +1860,13 @@ api.on('pages', d => {
     profile.pages = d.pages
     Object.assign(previews, d.previews)
     // A phone or tablet's picture depends on the page's display apps
-    if (currentModel?.startsWith('web:')) { buildDevice(); fitDevice() }
+    if (currentModel?.startsWith('web:')) {
+        const ct = document.getElementById('ct')
+        ct.style.height = `${lay().height}px`
+        ct.style.width = `${lay().width ?? 640}px`
+        buildDevice()
+        fitDevice()
+    }
     renderTabs()
     updateDevice()
     if (selected) {

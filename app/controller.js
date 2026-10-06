@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { openDevice, listDevices, MODELS } from '../src/device.js'
-import { CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, fullPage, pageModule, upgradeProfile, resolveKey, parentChoices } from './controls.js'
+import { ALL_BUTTONS, pageAllButtons, CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, fullPage, pageModule, upgradeProfile, resolveKey, parentChoices } from './controls.js'
 import { renderState } from './render.js'
 import { createApp, renderApp, renderToast, isLive, appList, appModule } from './microapps.js'
 import { VirtualKeyboard } from './keyboard.js'
@@ -327,11 +327,19 @@ export class Controller extends EventEmitter {
     async setPageParent(index, parentId) {
         const pg = this.profile.pages[index]
         if (!pg) return
-        const parentIndex = this.profile.pages.findIndex(p => p.id === parentId)
-        if (parentId && !parentChoices(this.profile, index).includes(parentIndex)) return
-        pg.parent = parentId || null
+        // "All buttons": no parent page, laid out as buttons everywhere
+        if (parentId === ALL_BUTTONS) {
+            pg.parent = null
+            pg.layout = 'buttons'
+        } else {
+            const parentIndex = this.profile.pages.findIndex(p => p.id === parentId)
+            if (parentId && !parentChoices(this.profile, index).includes(parentIndex)) return
+            pg.parent = parentId || null
+            delete pg.layout
+        }
         this.saveProfile()
         await this.pagesChanged()
+        this.sendWidgets()
         for (const id of this.pagedIds) this.pushToDevice(id)
         return this.drawQueue
     }
@@ -546,9 +554,10 @@ export class Controller extends EventEmitter {
     // Tell a phone or tablet which keys sit on screen cells on the page showing
     sendWidgets() {
         if (!this.device?.sendWidgets) return
-        const items = (this.profile.pages[this.profile.page]?.buttonApps ?? []).filter(r => r.cells)
+        const allButtons = pageAllButtons(this.profile, this.profile.page)
+        const items = allButtons ? [] : (this.profile.pages[this.profile.page]?.buttonApps ?? []).filter(r => r.cells)
             .flatMap(r => r.keys.map((k, i) => ({ key: Number(k.slice(3)), cell: r.cells[i], ...(buttonAppDef(r.type)?.display ? {} : { button: true }) })))
-        this.device.sendWidgets(items)
+        this.device.sendWidgets(items, allButtons)
     }
 
     // The actions a button app runs when pressed (set in the editor)
