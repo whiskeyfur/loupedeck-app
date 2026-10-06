@@ -555,7 +555,7 @@ export class Controller extends EventEmitter {
     sendWidgets() {
         if (!this.device?.sendWidgets) return
         const allButtons = pageAllButtons(this.profile, this.profile.page)
-        const items = allButtons ? [] : (this.profile.pages[this.profile.page]?.buttonApps ?? []).filter(r => r.cells)
+        const items = (this.profile.pages[this.profile.page]?.buttonApps ?? []).filter(r => r.cells)
             .flatMap(r => r.keys.map((k, i) => ({ key: Number(k.slice(3)), cell: r.cells[i], ...(buttonAppDef(r.type)?.display ? {} : { button: true }) })))
         this.device.sendWidgets(items, allButtons)
     }

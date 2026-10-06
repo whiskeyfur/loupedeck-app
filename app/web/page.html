@@ -199,6 +199,10 @@ function arrange() {
 // across the short side), as many as fill the screen side to side and top to
 // bottom, then stretched a little to use all of it. A set-up keeps the
 // columns × rows it was made on.
+function allCells() {
+  const g = cellGrid()
+  return { cols: g.c, rows: g.r, cells: [...Array(g.c * g.r).keys()] }
+}
 function cellGrid(conf = null) {
   const box = safeBox()
   if (conf) {
@@ -247,8 +251,9 @@ function build() {
 function fit() {
   if (!layout) return
   document.documentElement.classList.toggle('tilted', tilted())
-  // A page set to all buttons ignores the set-up
-  const conf = layout.allButtons ? null : confNow()
+  // A page set to all buttons ignores the set-up: every cell of the plain grid
+  // is a button, though apps can still take cells
+  const conf = layout.allButtons ? allCells() : confNow()
   const fill = document.getElementById('fill'), app = document.getElementById('appimg')
   let placed, rect = null, widgetKeys = new Set()
   fill.replaceChildren()

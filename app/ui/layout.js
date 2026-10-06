@@ -121,14 +121,16 @@ export function webConf(web) {
 
 // widgets: display apps placed on screen cells ({ keys, cells }); their keys
 // sit on those cells and buttons take the other keys, lowest first
-export function webLayout(model, web, widgets = []) {
+// allButtons: the page ignores the set-up; every cell of the plain grid is a
+// button, though apps can still take cells
+export function webLayout(model, web, widgets = [], allButtons = false) {
     const m = modelInfo(model)
-    const conf = webConf(web)
+    const conf = allButtons ? null : webConf(web)
     if (!conf) {
         // The plain grid, turned the way the device is
         const landscape = web?.screen && web.screen.w > web.screen.h
         const c = landscape ? Math.max(m.cols, m.rows) : Math.min(m.cols, m.rows), r = (m.cols * m.rows) / c
-        return cellLayout(c, r, [...Array(m.cols * m.rows).keys()], m.keys)
+        return cellLayout(c, r, [...Array(m.cols * m.rows).keys()], m.keys, allButtons ? widgets : [])
     }
     return cellLayout(conf.cols, conf.rows, [...conf.cells].sort((a, b) => a - b), m.keys, widgets)
 }

@@ -349,7 +349,10 @@ ipcMain.handle('web:roomFor', async (_e, id, n) => {
     const entry = registry.find(e => e.id === id && e.web)
     const c = devices[id]
     if (!entry || !c) return false
-    const chosen = Math.max(0, ...Object.values(entry.buttons ?? {}).map(b => b?.cells?.length ?? 0))
+    // Keys already buttons: the biggest set-up, or the whole grid on "All buttons" pages
+    const grid = /^web:(\d+)x(\d+)/.exec(entry.model)
+    const chosen = Math.max(0, ...Object.values(entry.buttons ?? {}).map(b => b?.cells?.length ?? 0),
+        c.profile.pages.some(p => p.layout === 'buttons') && grid ? grid[1] * grid[2] : 0)
     const onCells = Math.max(0, ...c.profile.pages.map(p => (p.buttonApps ?? []).filter(r => r.cells).reduce((t, r) => t + r.keys.length, 0)))
     const need = chosen + onCells + (n | 0)
     const m0 = /^web:(\d+)x(\d+):(\d+)/.exec(entry.model)

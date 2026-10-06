@@ -93,7 +93,7 @@ let webConf = null
 const pageWidgets = () => (profile?.pages[profile.page]?.buttonApps ?? []).filter(r => r.cells)
 // A page set to "All buttons" ignores the phone or tablet's buttons set-up
 const allButtonsNow = () => Boolean(profile && pageAllButtons(profile, profile.page))
-const lay = () => currentModel?.startsWith('web:') ? webLayout(currentModel, allButtonsNow() ? { ...webConf, buttons: {} } : webConf, allButtonsNow() ? [] : pageWidgets()) : layoutFor(currentModel, profile?.calibration)
+const lay = () => currentModel?.startsWith('web:') ? webLayout(currentModel, webConf, pageWidgets(), allButtonsNow()) : layoutFor(currentModel, profile?.calibration)
 
 function buildDevice() {
     const ct = document.getElementById('ct')
@@ -175,7 +175,8 @@ function updateDevice() {
             el.querySelector('.from')?.remove()
             // Game-bound controls already show their state, so skip the 1/2 badge
             if (ctl.states.length > 1 && !ctl.binding && !el.dataset.strip) el.append(h('span', { class: 'badge' }, `${ctl.current + 1}/${ctl.states.length}`))
-            const shadow = inherited(c.id)
+            // A button app's keys are its own, wherever they came from
+            const shadow = !inApp && inherited(c.id)
             el.classList.toggle('inherited', shadow)
             if (shadow) el.append(h('span', { class: 'from' }, `↑ ${pageName(ownerOf(c.id))}`))
         }
@@ -1517,7 +1518,7 @@ function dragButtonApp(e, keyId) {
             target = null
             if (at == null || !g) return markCells(null)
             const tl = at - gc - gr * g.c
-            target = (at % g.c) - gc >= 0 && cellBlock(tl, [bapp.cols, bapp.rows], bapp.cells, !bappDefs[bapp.type]?.display)
+            target = (at % g.c) - gc >= 0 && cellBlock(tl, [bapp.cols, bapp.rows], bapp.cells, true)
             markCells(target || [at], Boolean(target))
         }
         const up = async () => {
@@ -1630,7 +1631,7 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
         // A display app on a phone or tablet goes on the screen space
         if (draggingApp.display && lay().web?.grid) {
             const at = cellUnder(e)
-            const b = at != null && cellBlock(at, draggingApp.size ?? draggingApp.min)
+            const b = at != null && (cellBlock(at, draggingApp.size ?? draggingApp.min, [], true) || cellBlock(at, draggingApp.min, [], true))
             markCells(b || (at != null ? [at] : null), Boolean(b))
             return
         }
@@ -1660,11 +1661,14 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
         if (app.display && lay().web?.grid) {
             const at = cellUnder(e), size = app.size ?? app.min
             markCells(null)
-            const b = at != null && (cellBlock(at, size) || cellBlock(at, app.min))
-            if (!b) return log(`${app.title}: needs ${size.join(' × ')} free screen cells there (screen space is what isn't a button; see Set up buttons)`)
-            const sz = cellBlock(at, size) ? size : app.min
-            const err = await api.addWidget(profile.page, app.type, sz[0], sz[1], b)
-            return log(err ? `${app.title}: ${err}` : `${app.title} added on the screen space: ${sz.join(' × ')} cells`)
+            // Buttons it lands on become its screen space (on this page)
+            const b = at != null && (cellBlock(at, size, [], true) || cellBlock(at, app.min, [], true))
+            if (!b) return log(`${app.title}: needs ${size.join(' × ')} cells there that no other app uses`)
+            const sz = cellBlock(at, size, [], true) ? size : app.min
+            const dev = currentDevice, page = profile.page
+            if (await api.webRoomFor(dev, b.length)) { await loadDevice(dev); await api.setPage(page) }
+            const err = await api.addWidget(page, app.type, sz[0], sz[1], b)
+            return log(err ? `${app.title}: ${err}` : `${app.title} added: ${sz.join(' × ')} cells`)
         }
         const b = id && (blockAt(id, app, app.size ?? app.min) ?? blockAt(id, app))
         markCells(null)

@@ -177,7 +177,8 @@ For each control you can:
   nvidia-settings; Disk: Disk Usage Analyzer; Network and Temperatures:
   System Monitor's resources), which you can change or remove. On a phone or tablet,
   display apps go on the **screen space** instead (no buttons needed): drop
-  one on the cells that aren't buttons and it's drawn there seamlessly; drag
+  one on any cells and it's drawn there seamlessly, buttons it lands on
+  turning into its screen space on that page (they keep their keys, hidden); drag
   it to move it, select it to resize or remove it. (It uses spare keys of the
   device's grid behind the scenes, so a big one may need a bigger Grid size.) Other button apps (the
   keyboard, say) dropped on screen space make the cells they land on buttons,
@@ -185,7 +186,7 @@ For each control you can:
   other buttons don't move. The device gets more keys by itself if it needs them.
   A page can also start from **All buttons (no screen space)**, picked as its
   Parent page: every cell is a button there, whatever the buttons set-up says,
-  and its child pages are laid out the same way. Code: `app/button-apps.js`, and each game's
+  and its child pages are laid out the same way (apps can still take cells). Code: `app/button-apps.js`, and each game's
   `modules/<game>/button-apps.js`.
 - **Brightness** action: brighter or dimmer by a step, or set to a level, on this device, another one, or all of them. The Galleon keyboard's backlight can be picked too when **Settings → Galleon keyboard backlight** is on. (It was left out for a while because the device's response times suffered while it was in use; switch it off there if that happens.)
 - **Game triggers** (header button): "when this happens in Elite → run
