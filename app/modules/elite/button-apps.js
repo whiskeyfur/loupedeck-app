@@ -107,6 +107,9 @@ export class PowerTriangleApp extends DisplayApp {
         P.forEach(([x, y], i) => {
             ctx.fillStyle = colors[i]
             fit(ctx, `${names[i]} ${pips ? pips[i] / 2 : '–'}`, HUD, r * 0.26, r * 0.9)
+            // A backing in the background colour, so the ring doesn't run through the text
+            ctx.strokeStyle = t.bg; ctx.lineWidth = Math.max(3, r * 0.09); ctx.lineJoin = 'round'
+            ctx.strokeText(`${names[i]} ${pips ? pips[i] / 2 : '–'}`, x + (i === 1 ? 0 : (i ? 1 : -1) * r * 0.05), y + (i === 1 ? -r * 0.2 : r * 0.24))
             ctx.fillText(`${names[i]} ${pips ? pips[i] / 2 : '–'}`, x + (i === 1 ? 0 : (i ? 1 : -1) * r * 0.05), y + (i === 1 ? -r * 0.2 : r * 0.24))
         })
         if (pips) {
@@ -139,31 +142,59 @@ export class RouteMapApp extends DisplayApp {
         const { system, route } = this.data()
         ctx.fillStyle = t.bg; ctx.fillRect(0, 0, w, h)
         ctx.textBaseline = 'middle'
-        const head = Math.min(h * 0.22, 40)
+        // Header sized to the block's short side, so it's neither lost on a
+        // big block nor crowding a small one
+        const u = Math.min(w, h)
+        const head = Math.max(14, Math.min(u * 0.22, 44))
         ctx.fillStyle = t.main
         const title = route.length ? `ROUTE · ${route.length} JUMP${route.length === 1 ? '' : 'S'}` : 'NO ROUTE PLOTTED'
         ctx.textAlign = 'left'; fit(ctx, title, HUD, head * 0.75, w * 0.6); ctx.fillText(title, w * 0.02, head / 2)
         if (route.length) { ctx.textAlign = 'right'; ctx.fillStyle = t.hot; const dest = route[route.length - 1][0]; fit(ctx, dest, HUD, head * 0.6, w * 0.38, 'normal'); ctx.fillText(dest, w * 0.98, head / 2) }
-        const stops = [[system ?? '?', null], ...route].slice(0, Math.max(2, Math.floor(w / Math.max(40, h * 0.3))))
-        const y = head + (h - head) * 0.42, x0 = w * 0.06, x1 = w * 0.94
-        const step = stops.length > 1 ? (x1 - x0) / (stops.length - 1) : 0
-        ctx.strokeStyle = t.dim; ctx.lineWidth = Math.max(2, h * 0.02)
-        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + step * (stops.length - 1), y); ctx.stroke()
-        const rad = Math.max(4, Math.min(step * 0.22, (h - head) * 0.16))
-        stops.forEach(([name, cls], i) => {
-            const x = x0 + step * i
+        const foot = Math.max(12, Math.min(u * 0.1, 26))
+        const all = [[system ?? '?', null], ...route]
+        // Tall blocks list the jumps down the side; wide ones run left to right
+        const tall = h > w * 0.75
+        const room = (tall ? h - head - foot : w) 
+        const pitch = tall ? Math.max(34, Math.min(90, w * 0.35)) : Math.max(70, Math.min(170, (h - head) * 0.9))
+        const stops = all.slice(0, Math.max(2, Math.floor(room / pitch)))
+        const step = room / stops.length
+        const star = (x, y, cls, i, rad) => {
             ctx.fillStyle = i === 0 ? t.main : STAR_COLORS[cls?.[0]] ?? '#888'
             ctx.beginPath(); ctx.arc(x, y, i === 0 ? rad * 0.8 : rad, 0, Math.PI * 2); ctx.fill()
             if (cls && SCOOPABLE.test(cls)) { ctx.strokeStyle = '#30d060'; ctx.lineWidth = Math.max(2, rad * 0.25); ctx.beginPath(); ctx.arc(x, y, rad * 1.5, 0, Math.PI * 2); ctx.stroke() }
-            ctx.textAlign = 'center'
-            ctx.fillStyle = i === 0 ? t.main : t.hot
-            if (cls) { fit(ctx, cls, MONO, rad * 1.1, step * 0.9, 'normal'); ctx.fillText(cls, x, y + rad * 2.4) }
-            const label = i === 0 ? 'HERE' : name
-            fit(ctx, label, HUD, Math.min(rad * 1.3, (h - head) * 0.13), Math.max(30, step * 0.95), 'normal')
-            ctx.fillText(label, x, y - rad * 2.2)
-        })
+        }
+        ctx.strokeStyle = t.dim; ctx.lineWidth = Math.max(2, u * 0.02)
+        if (tall) {
+            const x = Math.min(w * 0.16, 40), y0 = head + step / 2
+            const rad = Math.max(4, Math.min(step * 0.2, w * 0.07, 24))
+            ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 + step * (stops.length - 1)); ctx.stroke()
+            stops.forEach(([name, cls], i) => {
+                const y = y0 + step * i
+                star(x, y, cls, i, rad)
+                const tx = x + rad * 2 + 6, tw = w - tx - 4, size = Math.min(step * 0.42, 30)
+                ctx.textAlign = 'left'; ctx.fillStyle = i === 0 ? t.main : t.hot
+                const label = i === 0 ? 'HERE' : name
+                fit(ctx, label, HUD, size, tw * (cls ? 0.78 : 1), 'normal'); ctx.fillText(label, tx, y)
+                if (cls) { ctx.textAlign = 'right'; fit(ctx, cls, MONO, size * 0.8, tw * 0.2, 'normal'); ctx.fillText(cls, w - 4, y) }
+            })
+        } else {
+            const band = h - head - foot, y = head + band * 0.48
+            const rad = Math.max(4, Math.min(step * 0.16, band * 0.14, 24))
+            ctx.beginPath(); ctx.moveTo(step / 2, y); ctx.lineTo(step * (stops.length - 0.5), y); ctx.stroke()
+            stops.forEach(([name, cls], i) => {
+                const x = step * (i + 0.5)
+                star(x, y, cls, i, rad)
+                ctx.textAlign = 'center'
+                ctx.fillStyle = i === 0 ? t.main : t.hot
+                const size = Math.min(band * 0.2, step * 0.2, 30)
+                if (cls) { fit(ctx, cls, MONO, size * 0.9, step * 0.9, 'normal'); ctx.fillText(cls, x, Math.min(y + rad * 1.5 + size, h - foot - size * 0.4)) }
+                const label = i === 0 ? 'HERE' : name
+                fit(ctx, label, HUD, size, step * 0.94, 'normal')
+                ctx.fillText(label, x, Math.max(head + size * 0.6, y - rad * 1.5 - size * 0.7))
+            })
+        }
         ctx.textAlign = 'left'; ctx.fillStyle = '#30d060'
-        fit(ctx, '◯ scoopable', MONO, h * 0.07, w * 0.4, 'normal'); ctx.fillText('◯ scoopable', w * 0.02, h - h * 0.07)
+        fit(ctx, '◯ scoopable', MONO, foot * 0.7, w * 0.5, 'normal'); ctx.fillText('◯ scoopable', w * 0.02, h - foot / 2)
     }
 }
 
@@ -182,20 +213,30 @@ export class FuelApp extends DisplayApp {
         const { main, res, cap, low, scooping } = this.data()
         ctx.fillStyle = t.bg; ctx.fillRect(0, 0, w, h)
         const pct = main != null && cap ? Math.max(0, Math.min(1, main / cap)) : null
-        const tx = w * 0.18, tw = w * 0.64, ty = h * 0.12, th = h * 0.7
-        ctx.strokeStyle = t.main; ctx.lineWidth = Math.max(2, w * 0.03); ctx.strokeRect(tx, ty, tw, th)
-        if (pct != null) { ctx.fillStyle = low ? '#ff3030' : scooping ? '#30d060' : t.main; ctx.fillRect(tx + 3, ty + th * (1 - pct) + 3, tw - 6, th * pct - 6) }
+        // Sizes from the short side; a wide block lays the tank on its side
+        const u = Math.min(w, h), wide = w > h * 1.3
+        const top = Math.max(14, u * 0.16), bottom = Math.max(14, u * 0.14), resH = Math.max(4, u * 0.05)
+        const tx = wide ? w * 0.04 : w * 0.18, tw = wide ? w * 0.92 : w * 0.64
+        const ty = top, th = h - top - bottom - resH * 2
+        const fill = low ? '#ff3030' : scooping ? '#30d060' : t.main, lw = Math.max(2, Math.min(6, u * 0.03))
+        ctx.strokeStyle = t.main; ctx.lineWidth = lw; ctx.strokeRect(tx, ty, tw, th)
+        if (pct != null) {
+            ctx.fillStyle = fill
+            if (wide) ctx.fillRect(tx + lw, ty + lw, (tw - 2 * lw) * pct, th - 2 * lw)
+            else ctx.fillRect(tx + lw, ty + lw + (th - 2 * lw) * (1 - pct), tw - 2 * lw, (th - 2 * lw) * pct)
+        }
         // Reservoir (0.0-~1 t on most ships)
-        ctx.fillStyle = t.dim; ctx.fillRect(tx, h * 0.86, tw, h * 0.03)
-        if (res != null) { ctx.fillStyle = t.hot; ctx.fillRect(tx, h * 0.86, tw * Math.max(0, Math.min(1, res / 1.0)), h * 0.03) }
+        const ry = ty + th + resH * 0.7
+        ctx.fillStyle = t.dim; ctx.fillRect(tx, ry, tw, resH)
+        if (res != null) { ctx.fillStyle = t.hot; ctx.fillRect(tx, ry, tw * Math.max(0, Math.min(1, res / 1.0)), resH) }
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
         ctx.fillStyle = low ? '#ff3030' : t.hot
         const text = pct != null ? `${Math.round(pct * 100)}%` : '–'
-        fit(ctx, text, HUD, Math.min(w * 0.3, h * 0.12), tw * 0.9); ctx.fillText(text, w / 2, ty + th / 2)
+        fit(ctx, text, HUD, Math.min(th * 0.5, tw * 0.4, 90), tw * 0.9); ctx.fillText(text, w / 2, ty + th / 2)
         ctx.fillStyle = t.main
         const sub = scooping ? 'SCOOPING' : low ? 'LOW FUEL' : main != null ? `${main.toFixed(1)} t` : 'FUEL'
-        fit(ctx, sub, HUD, h * 0.06, w * 0.95, 'normal'); ctx.fillText(sub, w / 2, h * 0.05)
-        fit(ctx, 'RES', MONO, h * 0.04, w * 0.5, 'normal'); ctx.fillText(res != null ? `res ${res.toFixed(2)}` : 'res', w / 2, h * 0.95)
+        fit(ctx, sub, HUD, top * 0.75, w * 0.95, 'normal'); ctx.fillText(sub, w / 2, top / 2)
+        fit(ctx, 'res 0.00', MONO, bottom * 0.7, w * 0.9, 'normal'); ctx.fillText(res != null ? `res ${res.toFixed(2)}` : 'res', w / 2, h - bottom / 2)
     }
 }
 
@@ -215,7 +256,13 @@ export class StatusLightsApp extends DisplayApp {
     draw(ctx, w, h, t) {
         const { on } = this.data()
         ctx.fillStyle = t.bg; ctx.fillRect(0, 0, w, h)
-        const cols = w >= h ? 4 : 3, rows = Math.ceil(LAMPS.length / cols)
+        // The lamp grid that best suits the block: lamps about twice as wide as tall
+        let cols = 1, best = Infinity
+        for (let c = 1; c <= LAMPS.length; c++) {
+            const r = Math.ceil(LAMPS.length / c), bad = Math.abs(Math.log((w / c) / (h / r) / 2)) + (c * r - LAMPS.length) * 0.05
+            if (bad < best) { best = bad; cols = c }
+        }
+        const rows = Math.ceil(LAMPS.length / cols)
         const cw = w / cols, ch = h / rows
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
         LAMPS.forEach(([label, , color], i) => {
@@ -227,7 +274,7 @@ export class StatusLightsApp extends DisplayApp {
             ctx.strokeStyle = lit ? color : t.dim; ctx.lineWidth = 2
             ctx.strokeRect(x + cw * 0.06, y + ch * 0.1, cw * 0.88, ch * 0.8)
             ctx.fillStyle = lit ? '#05070a' : t.dim
-            fit(ctx, label, HUD, ch * 0.32, cw * 0.8)
+            fit(ctx, label, HUD, Math.min(ch * 0.32, cw * 0.22, 44), cw * 0.8)
             ctx.fillText(label, x + cw / 2, y + ch / 2)
         })
     }
