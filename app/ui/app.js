@@ -231,6 +231,40 @@ function askGrid({ cols: c0 = 8, rows: r0 = 4, max = GRID_MAX, note = '' } = {})
     })
 }
 
+// A phone or tablet's button size: a slider in points (the device's own
+// units), and the grid that gives, as many as fit; turned sideways the same
+// grid lies the other way
+function askButtonSize({ screen, cols: c0, rows: r0 }) {
+    const short = Math.min(screen.w, screen.h), long = Math.max(screen.w, screen.h)
+    const gridFor = pt => {
+        const c = Math.max(1, Math.min(20, Math.floor(short / pt + 1e-6))), r = Math.max(1, Math.min(20, Math.floor(long / pt + 1e-6)))
+        return { c, r, real: Math.min(short / c, long / r) }
+    }
+    const now = Math.floor(Math.min(short / Math.min(c0, r0), long / Math.max(c0, r0)))
+    return new Promise(resolve => {
+        const min = Math.max(24, Math.ceil(Math.max(short, long) / 20)), max = Math.floor(short)
+        const slider = h('input', { type: 'range', min, max, step: 1, value: Math.min(max, Math.max(min, now)), style: 'width:100%' })
+        const out = h('p', {})
+        const show = () => {
+            const g = gridFor(Number(slider.value))
+            out.textContent = `${Math.round(g.real)} pt buttons: ${g.c} across by ${g.r} down, ${g.c * g.r} in all (upright)`
+        }
+        slider.addEventListener('input', show)
+        show()
+        const close = ok => { overlay.remove(); const g = gridFor(Number(slider.value)); resolve(ok ? [g.c, g.r] : null) }
+        const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close(false) } },
+            h('div', { class: 'dialog' }, h('p', {}, 'How big should the buttons be?'),
+                h('div', { class: 'row' }, h('span', { class: 'hint' }, 'Smaller'), slider, h('span', { class: 'hint' }, 'Bigger')), out,
+                h('p', { class: 'hint' }, `Its screen is ${Math.round(short)} × ${Math.round(long)} points (about 44 is a comfortable fingertip). Buttons fill the screen at the nearest size that fits. A buttons set-up already done keeps its own cells; do it again for the new size.`),
+                h('div', { class: 'row', style: 'justify-content:flex-end' },
+                    h('button', { onclick: () => close(false) }, 'Cancel'),
+                    h('button', { class: 'primary', onclick: () => close(true) }, 'Apply'))))
+        overlay.addEventListener('keydown', e => { if (e.key === 'Enter') close(true); if (e.key === 'Escape') close(false) })
+        document.body.append(overlay)
+        slider.focus()
+    })
+}
+
 // Find a symbol by its Unicode name: every word typed must appear in the
 // name or group ("warn", "up arrow", "fuel"), or type the character or U+26A0
 function searchSymbols(pick) {
@@ -1263,6 +1297,12 @@ function renderDeviceTabs() {
                 d.web && ['Grid size…', async () => {
                     const info = await api.webInfo(d.id)
                     const size = await askGrid({ cols: info?.cols ?? 4, rows: info?.rows ?? 6, max: { cols: 20, rows: 20 }, note: info?.screen ? `Its screen is ${Math.round(info.screen.w)} × ${Math.round(info.screen.h)} points. Keys stay square and as big as fit.` : 'Keys stay square and as big as fit.' })
+                    if (size) { await api.webGrid(d.id, ...size); if (d.id === currentDevice) loadDevice(d.id) }
+                }],
+                d.web && ['Button size…', async () => {
+                    const info = await api.webInfo(d.id)
+                    if (!info?.screen) return log(`${d.name}: open its page once first, so its screen size is known`)
+                    const size = await askButtonSize(info)
                     if (size) { await api.webGrid(d.id, ...size); if (d.id === currentDevice) loadDevice(d.id) }
                 }],
                 d.web && connected && ['Set up buttons…', () => calibrateWeb(d)],

@@ -242,7 +242,8 @@ profile and pages like any other device. The app's web server listens on port
 once, for 10 minutes, and each paired device gets its own key (only a hash
 of it is stored). The page reports its screen size and pixel density; the
 grid starts at 4 columns on a phone (6 or 8 on a tablet) with as many rows as
-fit, and "Grid size…" on the device tab's right-click menu changes it. Keys
+fit, and "Grid size…" on the device tab's right-click menu changes it. "Button size…" there does the same with a slider: pick how big the buttons
+should be, and the grid becomes as many as fit at that size. Keys
 are drawn at the screen's real resolution.
 
 Each of the **four ways up** (portrait, portrait upside down, landscape,
