@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "main": "app/main.js",
   "scripts": {
-    "test": "node --check src/device.js && node --check src/demo.js && node --check src/events.js",
-    "start": "node src/demo.js",
-    "events": "node src/events.js",
+    "start": "electron app/main.js",
     "app": "electron app/main.js",
+    "demo": "node src/demo.js",
+    "test": "node --check src/device.js && node --check src/demo.js && node --check src/events.js",
+    "events": "node src/events.js",
     "camera": "electron tools/camera/main.cjs",
     "notices": "node tools/gen-notices.mjs"
   },

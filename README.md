@@ -58,7 +58,7 @@ websocket-style framing.
 ## Desktop app
 
 ```bash
-npm run app
+npm start        # or: npm run app
 ```
 
 (Also in the Cinnamon menu as "Loupedeck CT".) The window shows the CT layout;
@@ -368,7 +368,8 @@ boot animations, EDDN/EDSM/Inara.
   devices show.
 
 - `npm run events` prints every button, knob and touch event.
-- `npm start` runs the interactive demo:
+- `npm run demo` runs the interactive demo (a Loupedeck CT plugged in, and the
+  app closed):
   - the 12 touch keys show labels; tapping one toggles its color and buzzes
   - round buttons 0–7 cycle their LED color
   - top-left knob changes screen brightness
