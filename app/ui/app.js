@@ -175,8 +175,9 @@ function updateDevice() {
             el.querySelector('.from')?.remove()
             // Game-bound controls already show their state, so skip the 1/2 badge
             if (ctl.states.length > 1 && !ctl.binding && !el.dataset.strip) el.append(h('span', { class: 'badge' }, `${ctl.current + 1}/${ctl.states.length}`))
-            // A button app's keys are its own, wherever they came from
-            const shadow = !inApp && inherited(c.id)
+            // Shown faded only when it comes from a parent page: a key set nowhere
+            // is just blank, and a button app's keys are its own
+            const shadow = !inApp && inherited(c.id) && ownerOf(c.id) >= 0
             el.classList.toggle('inherited', shadow)
             if (shadow) el.append(h('span', { class: 'from' }, `↑ ${pageName(ownerOf(c.id))}`))
         }
