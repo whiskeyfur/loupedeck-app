@@ -263,6 +263,7 @@ export class Controller extends EventEmitter {
 
     async setPage(index) {
         const n = this.profile.pages.length
+        const apps = this.appSig()
         this.profile.page = ((index % n) + n) % n
         const pg = this.profile.pages[this.profile.page]
         ;(this.profile.lastPage ??= {})[pageModule(pg)] = pg.id
@@ -270,6 +271,7 @@ export class Controller extends EventEmitter {
         this.sendWidgets()
         await this.pagesChanged()
         for (const id of this.pagedIds) this.pushToDevice(id)
+        await this.appsMaybeChanged(apps)
         return this.drawQueue
     }
 
@@ -876,10 +878,19 @@ export class Controller extends EventEmitter {
         return appList(this.modules.enabled(this.game) ? [this.game] : [])
     }
 
+    // A page can show its own app on a screen (or none), instead of the game's
+    pageApps() {
+        return this.profile?.pages[this.profile.page]?.apps ?? {}
+    }
+    appFor(surface) {
+        const own = this.pageApps()
+        return surface in own ? own[surface] : this.gameApps()[surface]
+    }
+
     startApps() {
         this.apps = {}
         for (const s of this.surfaces()) {
-            const id = this.gameApps()[s.id]
+            const id = this.appFor(s.id)
             const module = appModule(id)
             if (!id || (module !== 'core' && !this.modules.enabled(module))) continue
             // Core apps get this device's details (the orientation app)
@@ -888,10 +899,36 @@ export class Controller extends EventEmitter {
     }
 
     async setApp(surface, appId) {
+        const before = this.appSig()
         this.gameApps(true)[surface] = appId || null
         this.saveProfile()
+        await this.appsMaybeChanged(before)
+    }
+
+    // One page's own app on a screen: an app id, 'none' (nothing), or '' (the game's)
+    async setPageApp(pageIndex, surface, appId) {
+        const pg = this.profile.pages[pageIndex]
+        if (!pg) return
+        const before = this.appSig()
+        if (!appId) { if (pg.apps) delete pg.apps[surface]; if (pg.apps && !Object.keys(pg.apps).length) delete pg.apps }
+        else (pg.apps ??= {})[surface] = appId === 'none' ? null : appId
+        this.saveProfile()
+        await this.pagesChanged()
+        await this.appsMaybeChanged(before)
+    }
+
+    appSig() { return JSON.stringify(this.surfaces().map(s => this.appFor(s.id) ?? null)) }
+
+    // What the screens show changed (a page switch, or a new pick): restart the
+    // apps, and give screens left without one back to what they show otherwise
+    async appsMaybeChanged(before) {
+        if (this.appSig() === before) return
         this.startApps()
-        if (!appId) { this.emit('appframe', { surface, image: null }); this.device?.clearScreen?.() }
+        for (const s of this.surfaces()) {
+            if (this.apps[s.id]) continue
+            this.emit('appframe', { surface: s.id, image: null })
+            if (s.id === 'lcd') this.device?.clearScreen?.()
+        }
         await this.syncAll()
     }
 

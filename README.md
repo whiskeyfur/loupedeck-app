@@ -76,7 +76,9 @@ For each control you can:
 - **Apps** (header button): microapps for the screens that aren't keys: the
   side strips of Loupedeck-style devices (replacing the knob labels there) or a
   Stream Deck's own screen (the Galleon's). They follow the game; tap the screen
-  on the device to flip through views. **Market**: trade ideas from the station
+  on the device to flip through views. Click a screen in the picture for its
+  details: the game's app there, and the app on the page showing (the game's,
+  none, or its own, switched with the page). **Market**: trade ideas from the station
   you're docked at (the best discounted goods here and where within 40 ly pays
   most for them, profit per ton), and where to sell each commodity you carry
   (here vs the best nearby, with pad size and demand). Data from the game's

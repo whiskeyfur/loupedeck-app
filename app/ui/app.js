@@ -33,7 +33,10 @@ let triggers = [], triggerById = {}, recentEvents = []
 // offers (situations, triggers, lamp bindings, values, action types)
 let mods = { active: 'none', choice: 'auto', modules: [], contexts: {}, current: {}, triggers: [], bindings: [], values: [], actionTypes: {} }
 let BINDINGS = [], BINDING_BY_ID = {}, ACTION_TYPES = { ...CORE_ACTIONS }
-const RULES = '__rules', APPS = '__apps', MODULES = '__modules', SETTINGS = '__settings'
+const RULES = '__rules', APPS = '__apps', MODULES = '__modules', SETTINGS = '__settings', SCREEN = '__screen'
+// The screen picked in the picture (SCREEN view): 'lcd', 'left' or 'right'
+let screenSurface = 'lcd'
+const pickScreen = surface => { screenSurface = surface; select(SCREEN) }
 // 'none' (no game) is shown as Desktop
 const moduleName = id => id === 'none' ? 'Desktop' : (mods.modules.find(m => m.id === id)?.name ?? id)
 // The game of the page showing: its tabs, auto-page situations
@@ -103,7 +106,7 @@ function buildDevice() {
     // Phones and tablets: screen space (its app shows here) and filler cells
     const web = lay().web
     for (const f of web?.fillers ?? []) ct.append(h('div', { class: 'web-filler', style: `left:${f.x + 2}px;top:${f.y + 2}px;width:${f.w - 4}px;height:${f.h - 4}px` }))
-    if (web?.app) { const a = web.app; ct.append(h('div', { class: 'ctl lcd web-screen', 'data-id': 'lcd', title: 'Screen space: pick its app under Apps', style: `left:${a.x + 2}px;top:${a.y + 2}px;width:${a.w - 4}px;height:${a.h - 4}px`, onclick: () => select(APPS) }, h('img'))) }
+    if (web?.app) { const a = web.app; ct.append(h('div', { class: 'ctl lcd web-screen', 'data-id': 'lcd', title: 'Screen space: click for its app', style: `left:${a.x + 2}px;top:${a.y + 2}px;width:${a.w - 4}px;height:${a.h - 4}px`, onclick: () => pickScreen('lcd') }, h('img'))) }
     for (const c of controls) {
         const p = lay().pos[c.id]
         if (!p) continue // a key with no button cell on this set-up
@@ -157,6 +160,7 @@ function dragToTurn(el, id, vertical = false) {
 
 function updateDevice() {
     queueMicrotask(showAppFrames)
+    document.querySelectorAll('#ct .web-screen').forEach(el => el.classList.toggle('selected', selected === SCREEN && screenSurface === 'lcd'))
     for (const c of controls) {
         const ctl = data(c.id)
         const inApp = (profile.pages[profile.page].buttonApps ?? []).some(r => r.keys.includes(c.id))
@@ -453,7 +457,7 @@ async function refreshElite() {
 async function select(id) {
     await refreshElite()
     selected = id
-    if (id === RULES || id === APPS || id === MODULES || id === SETTINGS) { renderInspector(); updateDevice(); return }
+    if (id === RULES || id === APPS || id === MODULES || id === SETTINGS || id === SCREEN) { renderInspector(); updateDevice(); return }
     editing = data(id).current
     renderInspector()
     updateDevice()
@@ -491,6 +495,7 @@ function renderInspector() {
     if (selected === APPS) return renderApps(box)
     if (selected === MODULES) return renderModules(box)
     if (selected === SETTINGS) return renderSettings(box)
+    if (selected === SCREEN) return renderScreen(box)
     const c = byId[selected], ctl = data(selected)
     const bapp = isPaged(selected) && (profile.pages[profile.page].buttonApps ?? []).find(r => r.keys.includes(selected))
     if (bapp) {
@@ -529,6 +534,16 @@ function renderInspector() {
     const st = ctl.states[editing]
     const kindText = { key: `${c.label.startsWith('Touch') ? 'Touch key' : 'Key'} · ${c.display?.w}×${c.display?.h} image`, knob: c.display ? 'Knob · label shown on the side strip' : 'Knob', dial: 'Big dial · round 240×240 screen', round: 'Round button · color LED', lcd: `Screen strip · ${c.display?.w}×${c.display?.h} image`, square: 'Square button' }[c.kind]
     box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, kindText))
+
+    // The app this page shows on the screen
+    if (c.kind === 'lcd') {
+        const slot = h('div')
+        box.append(slot)
+        api.appsInfo().then(info => {
+            if (info.surfaces.some(s => s.id === 'lcd')) slot.append(h('h3', {}, 'App on this screen'), pageAppRow('lcd', info),
+                h('p', { class: 'hint' }, 'Pick one for this page only, or leave it on the game\'s (set under Apps).'))
+        })
+    }
 
     // A deck's screen above its keys can be calibrated to line up with them
     if (c.kind === 'lcd' && controls.some(k => k.kind === 'key')) {
@@ -649,6 +664,34 @@ function renderInspector() {
 
 // ---------- microapps ----------
 
+// A screen picked in the picture: its app for the game, and for this page
+async function renderScreen(box) {
+    const info = await api.appsInfo()
+    if (selected !== SCREEN) return
+    const s = info.surfaces.find(x => x.id === screenSurface)
+    if (!s) return box.append(h('p', { class: 'hint' }, 'This device has no such screen.'))
+    const sel = h('select', { onchange: e => api.setApp(s.id, e.target.value || null) },
+        h('option', { value: '' }, 'None'), info.apps.map(a => h('option', { value: a.id, selected: info.assigned[s.id] === a.id }, a.title)))
+    box.append(h('h2', {}, s.label), h('div', { class: 'sub' }, `${s.w}×${s.h} · what it shows on ${moduleName(info.game)} pages, and on this page`),
+        h('div', { class: 'row' }, h('span', { class: 'hint' }, `${moduleName(info.game)} pages`), sel),
+        pageAppRow(s.id, info),
+        h('p', { class: 'hint' }, 'The game\'s pick shows on every page of that game, unless a page picks its own (or none).'),
+        appFrames[s.id] ? h('div', { class: 'preview-big' }, h('img', { src: appFrames[s.id], 'data-app': s.id, style: s.w < 120 ? 'width:auto;height:200px' : 'width:100%' })) : '',
+        h('div', { class: 'row' }, h('button', { onclick: () => select(APPS) }, 'All apps and alerts…')))
+}
+
+// The app one page shows on a screen: the game's (default), none, or its own
+function pageAppRow(surface, info) {
+    const pg = profile.pages[profile.page], own = pg.apps ?? {}
+    const value = !(surface in own) ? '' : own[surface] ?? 'none'
+    const game = info.apps.find(a => a.id === info.assigned[surface])
+    const sel = h('select', { onchange: e => api.setPageApp(profile.page, surface, e.target.value) },
+        h('option', { value: '', selected: value === '' }, `Same as the game's (${game?.title ?? 'none'})`),
+        h('option', { value: 'none', selected: value === 'none' }, 'None on this page'),
+        info.apps.map(a => h('option', { value: a.id, selected: value === a.id }, a.title)))
+    return h('div', { class: 'row' }, h('span', { class: 'hint' }, `On ${pageName(profile.page)}`), sel)
+}
+
 async function renderApps(box) {
     const info = await api.appsInfo()
     // Button apps: dragged onto the device picture, where they take a block of keys
@@ -667,7 +710,7 @@ async function renderApps(box) {
         const sel = h('select', { onchange: e => api.setApp(s.id, e.target.value || null) },
             h('option', { value: '' }, 'None'), info.apps.map(a => h('option', { value: a.id, selected: info.assigned[s.id] === a.id }, a.title)))
         const chosen = info.apps.find(a => a.id === info.assigned[s.id])
-        box.append(h('h3', {}, `${s.label} · ${s.w}×${s.h}`), h('div', { class: 'row' }, sel),
+        box.append(h('h3', {}, `${s.label} · ${s.w}×${s.h}`), h('div', { class: 'row' }, h('span', { class: 'hint' }, `${moduleName(info.game)} pages`), sel), pageAppRow(s.id, info),
             chosen ? h('p', { class: 'hint' }, chosen.description) : '',
             appFrames[s.id] ? h('div', { class: 'preview-big' }, h('img', { src: appFrames[s.id], 'data-app': s.id, style: s.w < 120 ? 'width:auto;height:200px' : 'width:100%' })) : '')
     }
@@ -699,7 +742,7 @@ function showAppFrames() {
         const parts = Object.entries(l.strips).filter(([id]) => (side === 'left' ? /L$/ : /R$/).test(id)).map(([, r]) => r)
         if (!parts.length) continue
         const x = parts[0].x, y = Math.min(...parts.map(p => p.y)), w = parts[0].w, hh = Math.max(...parts.map(p => p.y + p.h)) - y
-        document.getElementById('ct').append(h('div', { class: 'appstrip', title: 'Microapp', style: `left:${x}px;top:${y}px;width:${w}px;height:${hh}px`, onclick: () => select(APPS) }, h('img', { src: appFrames[side] })))
+        document.getElementById('ct').append(h('div', { class: `appstrip${selected === SCREEN && screenSurface === side ? ' selected' : ''}`, title: 'Microapp: click for its app', style: `left:${x}px;top:${y}px;width:${w}px;height:${hh}px`, onclick: () => pickScreen(side) }, h('img', { src: appFrames[side] })))
     }
     const lcdImg = document.querySelector('#ct [data-id="lcd"] img')
     if (lcdImg && appFrames.lcd) lcdImg.src = appFrames.lcd

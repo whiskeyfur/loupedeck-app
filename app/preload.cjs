@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('api', {
     resetCalibration: () => call('calibrate:reset'),
     appsInfo: () => call('apps:info'),
     setApp: (surface, appId) => call('apps:set', surface, appId),
+    setPageApp: (page, surface, appId) => call('apps:setPage', page, surface, appId),
     refreshApps: () => call('apps:refresh'),
     setAlerts: surface => call('alerts:set', surface),
     getSettings: () => ipcRenderer.invoke('settings:get'),

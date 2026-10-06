@@ -174,3 +174,5 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 #ct .cell-mark.bad { outline: 3px solid #ff4040; outline-offset: -3px; }
 #ct .bootstrip { position: absolute; z-index: 3; pointer-events: none; overflow: hidden; }
 #ct .bootstrip img { width: 100%; height: 100%; display: block; }
+/* A screen picked in the picture (its app in the Screen view) */
+#ct .web-screen.selected, .appstrip.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
