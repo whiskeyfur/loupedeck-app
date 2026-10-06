@@ -9,6 +9,9 @@ a tab to rename it. Right-click a device tab for Rename, Play boot animation,
 Duplicate into a virtual device (same model, copy of its profile), Show/Open
 window and Delete (virtual devices; the profile is set aside as
 `.deleted-<time>`, not erased), or Forget (an unplugged real unit).
+The **Decks** button (also "+ Virtual → Browse all decks…") shows every model
+the app supports as a scrolling list of pictures; click one to add it as a
+virtual deck.
 An unplugged real unit also offers **Show on screen for now**: it stands in as
 an on-screen window with its own profile and pages, until you close the window
 or plug the unit in (the window then closes and the real one takes over).

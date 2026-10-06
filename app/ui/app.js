@@ -1,7 +1,7 @@
 // Editor UI: draws the CT, and edits each control's states and actions.
 import { resolveKey, parentChoices, defaultState, pageModule, ALL_BUTTONS, pageAllButtons } from '../controls.js'
 import { layoutFor, webLayout, ROUND_LABELS } from './layout.js'
-import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo } from '../controls.js'
+import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo, controlsFor } from '../controls.js'
 import { JOURNAL_FIELDS } from '../modules/elite/journal-fields.js'
 import { UNICODE_SYMBOLS } from './unicode-symbols.js'
 
@@ -1447,6 +1447,7 @@ function renderDeviceTabs() {
             const id = await api.addVirtual(model)
             if (id) loadDevice(id)
         }]),
+        ['Browse all decks…', () => showGallery()],
         webDevicesOn && ['Phone or tablet…', () => pairPhone()],
         ['Virtual button grid…', async () => {
             const size = await askGrid()
@@ -1457,6 +1458,54 @@ function renderDeviceTabs() {
     ]))
     bar.replaceChildren(...tabs, add)
 }
+
+// A still picture of a model, drawn the way the device picture is (no
+// images, nothing clickable inside), scaled to fit a box
+function deckPicture(model, boxW = 300, boxH = 220) {
+    const L = layoutFor(model), w = L.width ?? 640
+    const pic = h('div', { class: 'deck-mini', 'data-model': model, style: `width:${w}px;height:${L.height}px;zoom:${Math.min(boxW / w, boxH / L.height, 1)}` })
+    if (L.screen) pic.append(h('div', { class: 'screen', style: `left:${L.screen.x}px;top:${L.screen.y}px;width:${L.screen.w}px;height:${L.screen.h}px` }))
+    for (const c of controlsFor(model)) {
+        const p = L.pos[c.id]
+        if (!p) continue
+        const el = h('div', { class: `ctl ${c.kind === 'knob' ? 'knob' : c.kind}`, style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px` })
+        if (c.kind === 'dial') el.append(h('div', { class: 'dialscreen' }))
+        if (c.kind === 'round') el.append(c.short ?? ROUND_LABELS[Number(c.id.slice(3))])
+        if (c.fader) { el.classList.add('fader'); el.append(h('span', { class: 'fader-dot', style: `background:${c.color}` })) }
+        if (c.kind === 'square') el.append(c.label)
+        if (c.kind === 'knob' && c.short) el.append(h('span', { class: 'cap' }, c.short))
+        if (c.color && !c.fader) el.style.boxShadow = `0 0 0 3px ${c.color}, 0 2px 6px #000c`
+        pic.append(el)
+        const st = c.kind === 'knob' && L.strips[c.id]
+        if (st) pic.append(h('div', { class: 'ctl strip', style: `left:${st.x}px;top:${st.y}px;width:${st.w}px;height:${st.h}px` }))
+    }
+    return pic
+}
+
+// Every deck model the app supports, as still pictures in a scrolling list;
+// clicking one adds it as a virtual deck and opens it
+function showGallery() {
+    const close = () => { overlay.remove(); window.removeEventListener('keydown', onKey) }
+    const onKey = e => { if (e.key === 'Escape') close() }
+    window.addEventListener('keydown', onKey)
+    const plugged = new Set(deviceList.filter(d => !d.virtual && !d.web).map(d => d.model))
+    const describe = m => {
+        const ctl = controlsFor(m), n = k => ctl.filter(c => c.kind === k).length
+        return [n('key') && `${n('key')} keys`, n('knob') && `${n('knob')} knobs`, n('dial') && 'dial', n('round') && `${n('round')} round buttons`, n('square') && `${n('square')} buttons`, n('lcd') && 'screen'].filter(Boolean).join(' · ')
+    }
+    const cards = Object.entries(MODEL_NAMES).map(([model, name]) => h('div', { class: 'deck-card', title: `Add a virtual ${name}`, onclick: async () => {
+        close()
+        const id = await api.addVirtual(model)
+        if (id) { log(`Added Virtual ${name}`); loadDevice(id) }
+    } }, h('div', { class: 'frame' }, deckPicture(model)), h('div', { class: 'name' }, name),
+        h('div', { class: 'meta' }, describe(model) || '—', plugged.has(model) ? ' · you have one plugged in' : '')))
+    const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close() } },
+        h('div', { class: 'dialog gallery' },
+            h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, `Decks (${cards.length})`), h('span', { class: 'hint' }, 'Pictures only. Click one to add it as a virtual deck.'), h('span', { style: 'flex:1' }), h('button', { onclick: close }, 'Close')),
+            h('div', { class: 'gallery-body' }, cards)))
+    document.body.append(overlay)
+}
+document.getElementById('gallery-btn').addEventListener('click', () => showGallery())
 
 // Pair a phone or tablet: a QR code (and the address and code) for the
 // device to open; the dialog closes when it pairs
