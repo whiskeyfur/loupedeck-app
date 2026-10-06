@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
-import { readFile, writeFile, rename } from 'node:fs/promises'
+import { readFile, writeFile, rename, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { VirtualKeyboard } from './keyboard.js'
@@ -7,7 +7,7 @@ import { Controller } from './controller.js'
 import { VirtualDevice } from './virtual-device.js'
 import { listDevices, MODELS } from '../src/device.js'
 import { layoutFor } from './ui/layout.js'
-import { modelInfo, gridModel, SD_MODEL_IDS } from './controls.js'
+import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons } from './controls.js'
 import { normalizeImage } from './render.js'
 import { Settings } from './settings.js'
 import { Modules } from './modules/index.js'
@@ -366,16 +366,64 @@ ipcMain.handle('web:roomFor', async (_e, id, n) => {
     send('reload', { device: id })
     return true
 })
+// A phone or tablet's grid changed size (Grid size, Button size): on pages
+// laid out on the plain grid (All buttons pages, or every page of a way up with
+// no buttons set-up), button apps move to the same row and column on the new
+// grid, pulled back in if they'd run off it; one that no longer fits, or would
+// land on another, is taken off (its keys stay). Pages on a set-up keep their
+// own cells, so nothing moves there.
+async function regridApps(entry, before, after) {
+    const dir = app.getPath('userData'), base = entry.profile.replace(/\.json$/, '')
+    const files = (await readdir(dir).catch(() => [])).filter(f => f === entry.profile || (f.startsWith(`${base}-`) && /-(portrait|landscape)(-flipped)?\.json$/.test(f)))
+    const angles = Object.keys(entry.buttons ?? {}).map(k => Number(/@(\d+)$/.exec(k)?.[1] ?? -1))
+    for (const f of files) {
+        const landscape = f.includes('-landscape')
+        const shape = m => { const c = landscape ? Math.max(m.cols, m.rows) : Math.min(m.cols, m.rows); return { c, r: (m.cols * m.rows) / c } }
+        const g0 = shape(before), g1 = shape(after)
+        if (g0.c === g1.c && g0.r === g1.r) continue
+        // A set-up for this way up (or turned round) means its pages use their own cells
+        const setUp = angles.some(a => landscape ? a === 90 || a === 270 : a === 0 || a === 180) || (angles.includes(-1))
+        let profile
+        try { profile = JSON.parse(await readFile(path.join(dir, f), 'utf8')) } catch { continue }
+        let changed = false
+        profile.pages.forEach((pg, i) => {
+            if (!pg.buttonApps?.length || (setUp && !pageAllButtons(profile, i))) return
+            const taken = new Set()
+            pg.buttonApps = pg.buttonApps.filter(r => {
+                const first = r.cells ? r.cells[0] : Number(r.keys[0].slice(3))
+                const x = Math.min(first % g0.c, g1.c - r.cols), y = Math.min(Math.floor(first / g0.c), g1.r - r.rows)
+                if (x < 0 || y < 0) { changed = true; return false }
+                const at = []
+                for (let j = 0; j < r.rows; j++) for (let k = 0; k < r.cols; k++) at.push((y + j) * g1.c + x + k)
+                if (at.some(n => taken.has(n))) { changed = true; return false }
+                at.forEach(n => taken.add(n))
+                if (r.cells) r.cells = at
+                else r.keys = at.map(n => `key${n}`)
+                changed = true
+                return true
+            })
+            if (!pg.buttonApps.length) delete pg.buttonApps
+        })
+        if (changed) await writeFile(path.join(dir, f), JSON.stringify(profile, null, 2))
+    }
+}
+
 // Change a phone or tablet's grid: its controller restarts with the new
 // model, and the page reconnects by itself
 ipcMain.handle('web:grid', async (_e, id, cols, rows) => {
     const entry = registry.find(e => e.id === id && e.web)
     if (!entry) return false
     const cap = /:(\d+):(\d+)$/.exec(entry.model)?.[2]
+    const before = modelInfo(entry.model)
     entry.model = webModel(entry.screen, Math.max(1, Math.min(20, cols | 0)), Math.max(1, Math.min(20, rows | 0))) + (cap ? `:${cap}` : '')
+    const after = modelInfo(entry.model)
     await saveRegistry()
-    await devices[id]?.stop()
+    const c = devices[id]
+    if (c) { clearTimeout(c.saveTimer); await c.writeProfile().catch(() => {}) }
+    await c?.stop()
     delete devices[id]
+    // Button apps on the plain grid keep their place and shape on the new one
+    await regridApps(entry, before, after)
     await addController(entry)
     broadcastDevices()
     send('reload', { device: id })
