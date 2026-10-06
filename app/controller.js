@@ -523,12 +523,13 @@ export class Controller extends EventEmitter {
         return null
     }
 
-    // A display app on a phone or tablet's screen cells (no buttons needed):
-    // it takes keys nobody uses (from the top down) and sits on those cells
+    // A button app on a phone or tablet's own cells: it takes keys nobody uses
+    // (from the top down) and sits on those cells, screen space or not. A
+    // display app joins up seamlessly; any other app's keys become buttons there
     async addWidget(pageIndex, type, cols, rows, cells) {
         const pg = this.profile.pages[pageIndex]
         const def = buttonAppDef(type)
-        if (!pg || !def?.display) return 'only display apps can go on the screen space'
+        if (!pg || !def) return 'unknown app'
         if (cells.length !== cols * rows) return 'bad block'
         const used = new Set((pg.buttonApps ?? []).flatMap(r => r.keys))
         const keys = this.controls.filter(c => c.kind === 'key').map(c => c.id).reverse().filter(k => !used.has(k)).slice(0, cells.length).reverse()
@@ -546,7 +547,7 @@ export class Controller extends EventEmitter {
     sendWidgets() {
         if (!this.device?.sendWidgets) return
         const items = (this.profile.pages[this.profile.page]?.buttonApps ?? []).filter(r => r.cells)
-            .flatMap(r => r.keys.map((k, i) => ({ key: Number(k.slice(3)), cell: r.cells[i] })))
+            .flatMap(r => r.keys.map((k, i) => ({ key: Number(k.slice(3)), cell: r.cells[i], ...(buttonAppDef(r.type)?.display ? {} : { button: true }) })))
         this.device.sendWidgets(items)
     }
 

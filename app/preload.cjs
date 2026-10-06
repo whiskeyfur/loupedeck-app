@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('api', {
     deleteDevice: id => ipcRenderer.invoke('device:delete', id),
     webPair: () => ipcRenderer.invoke('web:pair'),
     webGrid: (id, cols, rows) => ipcRenderer.invoke('web:grid', id, cols, rows),
+    webRoomFor: (id, n) => ipcRenderer.invoke('web:roomFor', id, n),
     webInfo: id => ipcRenderer.invoke('web:info', id),
     webCalibrate: (id, cmd) => ipcRenderer.invoke('web:calibrate', id, cmd),
     webFlip: (id, mode) => ipcRenderer.invoke('web:flip', id, mode),

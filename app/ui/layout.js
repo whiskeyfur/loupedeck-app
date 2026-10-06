@@ -140,7 +140,9 @@ function cellLayout(c, r, buttons, keys, widgets = []) {
     const pos = {}
     const widgetKeys = new Set(widgets.flatMap(w => w.keys)), widgetCells = new Set(widgets.flatMap(w => w.cells))
     const buttonKeys = [...Array(keys).keys()].map(k => `key${k}`).filter(k => !widgetKeys.has(k))
-    buttons.slice(0, buttonKeys.length).forEach((cellIndex, k) => { pos[buttonKeys[k]] = cell(cellIndex) })
+    // A button cell under an app keeps its key (hidden), so the others don't move
+    const keyOfCell = {}
+    buttons.slice(0, buttonKeys.length).forEach((cellIndex, k) => { if (!widgetCells.has(cellIndex)) { pos[buttonKeys[k]] = cell(cellIndex); keyOfCell[cellIndex] = buttonKeys[k] } })
     for (const w of widgets) w.keys.forEach((k, i) => { if (w.cells[i] != null && w.cells[i] < c * r) pos[k] = cell(w.cells[i]) })
     const isScreen = i => !buttons.includes(i) && !widgetCells.has(i)
     // Biggest rectangle of screen cells
@@ -162,5 +164,5 @@ function cellLayout(c, r, buttons, keys, widgets = []) {
     for (let i = 0; i < c * r; i++) if (isScreen(i) && !inBest(i)) fillers.push(cell(i))
     const app = best ? { x: x0 + best.x * s, y: y0 + best.y * s, w: best.w * s, h: best.h * s } : null
     const free = [...Array(c * r).keys()].filter(i => !buttons.includes(i) && !widgetCells.has(i))
-    return { width: 640, height: Math.round(y0 + r * s + 20), screen: { x: x0, y: y0, w: c * s, h: r * s }, scale: 1, pos, strips: {}, web: { fillers, app, grid: { c, r, s, x0, y0, free, buttons } } }
+    return { width: 640, height: Math.round(y0 + r * s + 20), screen: { x: x0, y: y0, w: c * s, h: r * s }, scale: 1, pos, strips: {}, web: { fillers, app, grid: { c, r, s, x0, y0, free, buttons, keyOfCell } } }
 }

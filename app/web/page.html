@@ -262,8 +262,11 @@ function fit() {
     const widgetCells = new Set(widgets.map(w => w.cell))
     const buttonKeys = [...Array(layout.keys ?? layout.cols * layout.rows).keys()].filter(k => !widgetKeys.has(k))
     placed = []
-    chosen.forEach((cellIndex, n) => { if (n < buttonKeys.length) placed[buttonKeys[n]] = g.cells[cellIndex] })
+    // A button cell under an app keeps its key (hidden), so the others don't move
+    chosen.forEach((cellIndex, n) => { if (n < buttonKeys.length && !widgetCells.has(cellIndex)) placed[buttonKeys[n]] = g.cells[cellIndex] })
     for (const w of widgets) placed[w.key] = g.cells[w.cell]
+    // Apps that aren't display apps sit on their cells as ordinary buttons
+    for (const w of widgets) if (w.button) widgetKeys.delete(w.key)
     const isScreen = i => !chosen.includes(i) && !widgetCells.has(i)
     const big = biggestRect(g.c, g.r, isScreen)
     if (big) rect = { x: g.cells[big.y * g.c + big.x].x, y: g.cells[big.y * g.c + big.x].y, w: big.w * g.s, h: big.h * g.s }

@@ -662,8 +662,8 @@ async function renderApps(box) {
             h('option', { value: '' }, 'None'), info.apps.map(a => h('option', { value: a.id, selected: info.assigned[s.id] === a.id }, a.title)))
         const chosen = info.apps.find(a => a.id === info.assigned[s.id])
         box.append(h('h3', {}, `${s.label} · ${s.w}×${s.h}`), h('div', { class: 'row' }, sel),
-            chosen && h('p', { class: 'hint' }, chosen.description),
-            appFrames[s.id] && h('div', { class: 'preview-big' }, h('img', { src: appFrames[s.id], 'data-app': s.id, style: s.w < 120 ? 'width:auto;height:200px' : 'width:100%' })))
+            chosen ? h('p', { class: 'hint' }, chosen.description) : '',
+            appFrames[s.id] ? h('div', { class: 'preview-big' }, h('img', { src: appFrames[s.id], 'data-app': s.id, style: s.w < 120 ? 'width:auto;height:200px' : 'width:100%' })) : '')
     }
     // Where game-event alerts flash
     box.append(h('h3', {}, 'Alerts'), h('p', { class: 'hint' }, 'Flash game events (interdiction, fuel low, mission complete, valuable scans…) on one of these screens for a few seconds.'),
@@ -1468,12 +1468,16 @@ function cellUnder(e) {
 }
 // The cells of a cols × rows block from a top-left cell, if all are free screen
 // cells (ignore: cells that may be reused, a widget's own when moving it)
-function cellBlock(topLeft, [cols, rows], ignore = []) {
+// buttons: button cells whose key no app uses count as free too (for apps that
+// aren't display apps: they turn the cells they land on into buttons)
+function cellBlock(topLeft, [cols, rows], ignore = [], buttons = false) {
     const g = lay().web?.grid
     if (!g || topLeft == null) return null
     const x0 = topLeft % g.c, y0 = Math.floor(topLeft / g.c)
     if (x0 + cols > g.c || y0 + rows > g.r || x0 < 0 || y0 < 0) return null
-    const free = new Set([...g.free, ...ignore]), out = []
+    const used = new Set((profile.pages[profile.page].buttonApps ?? []).flatMap(r => r.keys))
+    const spare = buttons ? Object.entries(g.keyOfCell ?? {}).filter(([, k]) => !used.has(k)).map(([cell]) => Number(cell)) : []
+    const free = new Set([...g.free, ...ignore, ...spare]), out = []
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const c = (y0 + j) * g.c + x0 + i; if (!free.has(c)) return null; out.push(c) }
     return out
 }
@@ -1509,7 +1513,7 @@ function dragButtonApp(e, keyId) {
             target = null
             if (at == null || !g) return markCells(null)
             const tl = at - gc - gr * g.c
-            target = (at % g.c) - gc >= 0 && cellBlock(tl, [bapp.cols, bapp.rows], bapp.cells)
+            target = (at % g.c) - gc >= 0 && cellBlock(tl, [bapp.cols, bapp.rows], bapp.cells, !bappDefs[bapp.type]?.display)
             markCells(target || [at], Boolean(target))
         }
         const up = async () => {
@@ -1628,6 +1632,15 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
         }
         const id = keyUnder(e)
         markBlock(null)
+        markCells(null)
+        // On a phone or tablet's screen space: the cells it lands on become buttons
+        const onCells = !id || !(blockAt(id, draggingApp, draggingApp.size ?? draggingApp.min) ?? blockAt(id, draggingApp))
+        if (onCells && lay().web?.grid?.free?.length) {
+            const at = cellUnder(e)
+            const b = at != null && (cellBlock(at, draggingApp.size ?? draggingApp.min, [], true) || cellBlock(at, draggingApp.min, [], true))
+            markCells(b || (at != null ? [at] : null), Boolean(b))
+            return
+        }
         if (!id) return
         const b = blockAt(id, draggingApp, draggingApp.size ?? draggingApp.min) ?? blockAt(id, draggingApp)
         if (b) markBlock(b.keys)
@@ -1650,6 +1663,19 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
             return log(err ? `${app.title}: ${err}` : `${app.title} added on the screen space: ${sz.join(' × ')} cells`)
         }
         const b = id && (blockAt(id, app, app.size ?? app.min) ?? blockAt(id, app))
+        markCells(null)
+        if (!b && lay().web?.grid?.free?.length) {
+            const at = cellUnder(e), size = app.size ?? app.min
+            const cells = at != null && (cellBlock(at, size, [], true) || cellBlock(at, app.min, [], true))
+            if (cells) {
+                const sz = cellBlock(at, size, [], true) ? size : app.min
+                const dev = currentDevice, page = profile.page
+                // Keys for the new buttons; the device may have to grow to have them
+                if (await api.webRoomFor(dev, cells.length)) { await loadDevice(dev); await api.setPage(page) }
+                const err = await api.addWidget(page, app.type, sz[0], sz[1], cells)
+                return log(err ? `${app.title}: ${err}` : `${app.title} added: ${sz.join(' × ')} buttons, on cells that are now buttons on ${pageName(page)}`)
+            }
+        }
         if (!b) return log(`${app.title} needs a block of ${(app.size ?? app.min).join(' × ')} free buttons (at least ${app.min[0]} × ${app.min[1]}) starting where you drop it`)
         const err = await api.addButtonApp(profile.page, app.type, b.cols, b.rows, b.keys)
         if (err) log(`${app.title}: ${err}`)

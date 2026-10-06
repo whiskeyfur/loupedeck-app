@@ -341,6 +341,28 @@ ipcMain.handle('web:pair', async () => {
     if (!webServer.server?.listening) return { error: `The phone/tablet server isn't running (port ${webServer.port} may be in use)` }
     return webServer.newPairing()
 })
+// Room for n more keys placed on a phone or tablet's own cells (a button app
+// dropped on its screen space): keys past the most set-up buttons and past the
+// keys apps on cells already use. If the model has to grow, its controller
+// restarts; returns true then, so the editor reloads it
+ipcMain.handle('web:roomFor', async (_e, id, n) => {
+    const entry = registry.find(e => e.id === id && e.web)
+    const c = devices[id]
+    if (!entry || !c) return false
+    const chosen = Math.max(0, ...Object.values(entry.buttons ?? {}).map(b => b?.cells?.length ?? 0))
+    const onCells = Math.max(0, ...c.profile.pages.map(p => (p.buttonApps ?? []).filter(r => r.cells).reduce((t, r) => t + r.keys.length, 0)))
+    const need = chosen + onCells + (n | 0)
+    const m0 = /^web:(\d+)x(\d+):(\d+)/.exec(entry.model)
+    if (!m0 || modelInfo(entry.model).keys >= need) return false
+    entry.model = `web:${m0[1]}x${m0[2]}:${m0[3]}:${need}`
+    await saveRegistry()
+    await c.stop()
+    delete devices[id]
+    await addController(entry)
+    broadcastDevices()
+    send('reload', { device: id })
+    return true
+})
 // Change a phone or tablet's grid: its controller restarts with the new
 // model, and the page reconnects by itself
 ipcMain.handle('web:grid', async (_e, id, cols, rows) => {
