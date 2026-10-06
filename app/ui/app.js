@@ -367,7 +367,7 @@ function renderAuto() {
         h('option', { value: '', selected: !pg.parent && pg.layout !== 'buttons' }, 'None (blank keys)'),
         // Phones and tablets: a starting layout with every cell a button
         currentModel?.startsWith('web:') ? h('option', { value: ALL_BUTTONS, selected: !pg.parent && pg.layout === 'buttons' }, 'All buttons (no screen space)') : '',
-        parentChoices(profile, profile.page).filter(i => i !== profile.page).map(i => h('option', { value: profile.pages[i].id, selected: pg.parent === profile.pages[i].id }, pageName(i))))
+        pageTree(parentChoices(profile, profile.page).filter(i => i !== profile.page)).map(([i, depth]) => h('option', { value: profile.pages[i].id, selected: pg.parent === profile.pages[i].id }, `${'\u00a0\u00a0\u00a0'.repeat(depth)}${depth ? '└ ' : ''}${pageName(i)}`)))
     const own = Object.keys(pg.keys ?? {}).filter(k => pg.keys[k]?.states?.length).length
     box.append(h('div', { class: 'auto-summary' }, h('span', {}, 'Parent page'), parentSel,
         h('span', {}, pg.parent ? `${own} of 12 keys set on this page; the rest show the parent's, shadowed.` : '')))
@@ -678,6 +678,19 @@ async function renderScreen(box) {
         h('p', { class: 'hint' }, 'The game\'s pick shows on every page of that game, unless a page picks its own (or none).'),
         appFrames[s.id] ? h('div', { class: 'preview-big' }, h('img', { src: appFrames[s.id], 'data-app': s.id, style: s.w < 120 ? 'width:auto;height:200px' : 'width:100%' })) : '',
         h('div', { class: 'row' }, h('button', { onclick: () => select(APPS) }, 'All apps and alerts…')))
+}
+
+// Pages as a tree: each followed by its children, indented. [index, depth]
+// pairs, for the ones in `allowed`; a page whose parent isn't allowed (or is
+// gone) starts a branch of its own
+function pageTree(allowed) {
+    const ok = new Set(allowed), out = [], seen = new Set()
+    const kids = i => profile.pages.map((p, j) => j).filter(j => ok.has(j) && profile.pages[j].parent === profile.pages[i].id)
+    const walk = (i, depth) => { if (seen.has(i)) return; seen.add(i); out.push([i, depth]); kids(i).forEach(j => walk(j, depth + 1)) }
+    const isRoot = j => { const pid = profile.pages[j].parent; const pi = pid ? profile.pages.findIndex(p => p.id === pid) : -1; return pi < 0 || !ok.has(pi) }
+    allowed.filter(isRoot).forEach(i => walk(i, 0))
+    allowed.forEach(i => walk(i, 0))
+    return out
 }
 
 // The app one page shows on a screen: the game's (default), none, or its own
