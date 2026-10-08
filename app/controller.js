@@ -6,8 +6,9 @@ import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { openDevice, listDevices, MODELS } from '../src/device.js'
+import { HAPTIC } from 'loupedeck'
 import { ALL_BUTTONS, pageAllButtons, CONTROL_BY_ID, controlById, modelInfo, controlsFor, STRIP_SLOTS, PAGED_IDS, defaultProfile, defaultState, controlData, isPaged, newPage, fullPage, pageModule, upgradeProfile, resolveKey, parentChoices } from './controls.js'
-import { renderState } from './render.js'
+import { renderState, drawHoldRing } from './render.js'
 import { createApp, renderApp, renderToast, isLive, appList, appModule } from './microapps.js'
 import { VirtualKeyboard } from './keyboard.js'
 import { coreBoot } from './boot.js'
@@ -19,6 +20,11 @@ import { themeFor } from './themes.js'
 import { createCanvas } from 'canvas'
 
 const RETRY_MS = 3000
+// How long a control must be held before its 'hold' actions run, unless the
+// state sets its own (state.hold.ms)
+const HOLD_MS = 600
+// How often the hold ring redraws while a control is held
+const RING_MS = 50
 
 // "If value": numbers compare numerically, names case-insensitively
 function compareValue(actual, op, expected) {
@@ -135,6 +141,7 @@ export class Controller extends EventEmitter {
     async stop() {
         this.stopping = true
         clearInterval(this.liveTimer)
+        this.clearHolds()
         for (const off of this.unlisten) off()
         if (this.ownsShared) this.keyboard.stop()
         await this.drawQueue.catch(() => {})
@@ -697,19 +704,24 @@ export class Controller extends EventEmitter {
             if (control.led) await device.setButtonColor({ id: Number(id.slice(3)), color: state.led || '#000000' })
             if (!control.display) return
             const canvas = ba?.app?.draw ? this.buttonAppTile(ba, control) : await renderState(state, control.display.w, control.display.h)
-            const paint = ctx => ctx.drawImage(canvas, 0, 0)
-            if (control.kind === 'key') await device.drawKey(Number(id.slice(3)), paint)
-            else if (control.kind === 'dial') await device.drawScreen('knob', paint)
-            else if (control.kind === 'lcd') { if (!this.apps.lcd) await device.drawScreen('lcd', paint) }
-            else if (control.kind === 'knob') {
-                const [screen, row] = STRIP_SLOTS[id]
-                if (this.apps[screen]) return // a microapp has this strip
-                await device.drawCanvas({ id: screen, width: 60, height: 90, y: row * 90 }, paint)
-            }
+            await this.sendCanvas(device, control, id, canvas)
         }
         // One device write at a time so images never interleave
         this.drawQueue = this.drawQueue.then(job).catch(err => this.log(`Draw failed for ${id}: ${err.message}`))
         return this.drawQueue
+    }
+
+    // Put an already-drawn picture on whichever screen a control uses
+    async sendCanvas(device, control, id, canvas) {
+        const paint = ctx => ctx.drawImage(canvas, 0, 0)
+        if (control.kind === 'key') await device.drawKey(Number(id.slice(3)), paint)
+        else if (control.kind === 'dial') await device.drawScreen('knob', paint)
+        else if (control.kind === 'lcd') { if (!this.apps.lcd) await device.drawScreen('lcd', paint) }
+        else if (control.kind === 'knob') {
+            const [screen, row] = STRIP_SLOTS[id]
+            if (this.apps[screen]) return // a microapp has this strip
+            await device.drawCanvas({ id: screen, width: 60, height: 90, y: row * 90 }, paint)
+        }
     }
 
     // A device just connected: the boot animation (unless turned off), then
@@ -1131,6 +1143,7 @@ export class Controller extends EventEmitter {
             if (this.device !== device) return
             this.device = null
             this.touchKeys.clear()
+            this.clearHolds()
             if (this.stopping) return
             if (this.entry.web) {
                 this.setDeviceStatus('phone or tablet disconnected')
@@ -1182,11 +1195,97 @@ export class Controller extends EventEmitter {
             return
         }
         const state = this.currentState(id)
+        if (trig === 'press') this.startHold(id, state)
+        // The hold already ran: the release it replaces does nothing
+        if (trig === 'release' && this.endHold(id)) return this.emit('input', { id, trigger: trig, ignored: true })
         const ignored = this.suppressTurn(id, trig, state)
         this.emit('input', { id, trigger: trig, ignored })
         if (ignored) return
         const actions = state.actions?.[trig] ?? []
         await this.runSequence(id, actions, `${this.control(id)?.label ?? id} ${trig}`)
+    }
+
+    // ---- long press ----
+    //
+    // Held past its threshold, a control runs its "hold" actions instead of its
+    // "release" ones, so a tap and a long press can do different things (start a
+    // program with a tap, kill it by holding). The actions are taken at press
+    // time, so changing page or state while it's held can't redirect them.
+    startHold(id, state) {
+        const actions = state.actions?.hold ?? []
+        if (!actions.length) return
+        const ms = Math.max(200, Number(state.hold?.ms) || HOLD_MS)
+        // Taken at press time along with the actions, so that changing state
+        // from inside the hold can't change what its own release does
+        const alsoRelease = Boolean(state.hold?.alsoRelease)
+        this.holdTimers ??= {}
+        clearTimeout(this.holdTimers[id]?.timer)
+        this.holdTimers[id] = { alsoRelease, timer: setTimeout(() => {
+            delete this.holdTimers[id]
+            this.stopHoldRing(id)
+            ;(this.holdFired ??= new Map()).set(id, alsoRelease)
+            this.emit('input', { id, trigger: 'hold', ignored: false })
+            this.runSequence(id, actions, `${this.control(id)?.label ?? id} hold`).catch(err => this.log(`Hold failed for ${id}: ${err.message}`))
+        }, ms) }
+        this.startHoldRing(id, state, ms)
+    }
+
+    // While a control is held, its screen shows a ring filling clockwise from
+    // the top, closing just as the hold fires. Only where there's a screen to
+    // draw on, and off if the state says so.
+    startHoldRing(id, state, ms) {
+        const control = this.control(id)
+        if (!this.device || !control.display || state.hold?.ring === false) return
+        const { w, h } = control.display
+        const theme = this.theme()
+        const started = Date.now()
+        let base = null, busy = false
+        const frame = async () => {
+            const device = this.device
+            // Skip a frame rather than pile up on a device that's still drawing
+            if (!device || busy) return
+            base ??= await renderState(state, w, h)
+            const canvas = createCanvas(w, h)
+            const ctx = canvas.getContext('2d')
+            ctx.drawImage(base, 0, 0)
+            drawHoldRing(ctx, w, h, (Date.now() - started) / ms, theme)
+            busy = true
+            this.drawQueue = this.drawQueue.then(() => this.sendCanvas(device, control, id, canvas)).catch(() => {}).finally(() => { busy = false })
+        }
+        this.holdRings ??= {}
+        this.holdRings[id] = setInterval(frame, RING_MS)
+        frame()
+    }
+
+    // Take the ring down and put the control's own picture back
+    stopHoldRing(id) {
+        if (!this.holdRings?.[id]) return
+        clearInterval(this.holdRings[id])
+        delete this.holdRings[id]
+        this.pushToDevice(id)
+    }
+
+    // Ends the press. True when the release that follows should be skipped:
+    // a hold ran, and the state didn't ask for both. A control that holds a key
+    // down on press needs the release (its key up), hence the choice.
+    endHold(id) {
+        this.stopHoldRing(id)
+        clearTimeout(this.holdTimers?.[id]?.timer)
+        if (this.holdTimers) delete this.holdTimers[id]
+        if (!this.holdFired?.has(id)) return false
+        const alsoRelease = this.holdFired.get(id)
+        this.holdFired.delete(id)
+        return !alsoRelease
+    }
+
+    // Nothing may still be counting down once the device is gone, or the hold
+    // would fire at a control nobody is touching any more
+    clearHolds() {
+        for (const held of Object.values(this.holdTimers ?? {})) clearTimeout(held.timer)
+        for (const ring of Object.values(this.holdRings ?? {})) clearInterval(ring)
+        this.holdTimers = {}
+        this.holdRings = {}
+        this.holdFired?.clear()
     }
 
     // Run actions in order; a failing action is logged and the rest still
@@ -1306,6 +1405,13 @@ export class Controller extends EventEmitter {
         case 'ifvalue':
             if (compareValue(this.valueOf(a.what), a.op, a.value)) await this.runList(id, a.actions ?? [], `If ${a.what}`)
             break
+        case 'vibrate': {
+            // Only the Loupedeck-protocol devices have a motor; phones and
+            // tablets buzz through the browser. Everything else no-ops.
+            if (!this.device) throw new Error(`${this.name} isn't connected`)
+            await this.device.vibrate?.(HAPTIC[a.pattern] ?? HAPTIC.SHORT)
+            break
+        }
         case 'stop':
             throw STOP
         case 'delay':

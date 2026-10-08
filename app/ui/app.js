@@ -21,8 +21,14 @@ function useSymbol(ch) {
     recentSymbols = [ch, ...recentSymbols.filter(x => x !== ch)].slice(0, RECENT_MAX)
     api.setSetting('recentSymbols', recentSymbols)
 }
-const TRIGGER_NAMES = { press: 'Press', release: 'Release', cw: 'Turn right', ccw: 'Turn left' }
-const CORE_ACTIONS = { key: 'Send keys', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', app: 'Switch app', brightness: 'Brightness', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
+const TRIGGER_NAMES = { press: 'Press', release: 'Release', hold: 'Hold', cw: 'Turn right', ccw: 'Turn left' }
+// The haptic motor's patterns, as the loupedeck library names them. Short ones
+// for feedback, the rumbles and rise/fall for warnings.
+const HAPTICS = ['SHORT', 'MEDIUM', 'LONG', 'VERY_LONG', 'LOW', 'LOWER', 'LOWEST', 'SHORT_LOW', 'SHORT_LOWER',
+    'BUZZ', 'RISE_FALL', 'RUMBLE1', 'RUMBLE2', 'RUMBLE3', 'RUMBLE4', 'RUMBLE5',
+    'ASCEND_SLOW', 'ASCEND_MED', 'ASCEND_FAST', 'DESCEND_SLOW', 'DESCEND_MED', 'DESCEND_FAST',
+    'REV_SLOWEST', 'REV_SLOW', 'REV_MED', 'REV_FAST', 'REV_FASTER', 'REV_FASTEST']
+const CORE_ACTIONS = { key: 'Send keys', vibrate: 'Vibrate', if: 'If game state…', ifvalue: 'If value…', stop: 'Stop', app: 'Switch app', brightness: 'Brightness', delay: 'Wait', page: 'Switch page', state: 'Change state', command: 'Run command' }
 
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
@@ -652,7 +658,7 @@ function renderInspector() {
     for (const trig of c.triggers) {
         const list = (st.actions[trig] ??= [])
         box.append(h('div', { class: 'trigger' },
-            h('div', { class: 'head' }, TRIGGER_NAMES[trig], (trig === 'cw' || trig === 'ccw') && onceControls(st, trig), h('span', { class: 'spacer' }),
+            h('div', { class: 'head' }, TRIGGER_NAMES[trig], (trig === 'cw' || trig === 'ccw') && onceControls(st, trig), trig === 'hold' && holdControls(st), h('span', { class: 'spacer' }),
                 h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); save(true) } } },
                     h('option', { value: '' }, '+ Add action'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n))),
                 h('button', { title: 'Run these actions now', onclick: () => api.test(selected, trig) }, 'Test')),
@@ -660,6 +666,14 @@ function renderInspector() {
         ))
     }
     if (c.triggers.includes('release')) box.append(h('p', { class: 'hint' }, 'To hold a game key while the control is held: set Press to "Key down" and Release to "Key up" (Send keys or Elite Dangerous).'))
+    if (c.triggers.includes('hold')) box.append(h('p', { class: 'hint' }, 'Hold runs instead of Release when the control is held long enough, so put what a tap should do on Release. Press still runs either way, as soon as the control goes down.'))
+    // Press holds a key down, Release lets it go, and Hold would replace that
+    // release: held long enough, the key would never come back up
+    const heldKey = a => (a.type === 'key' || a.type === 'elite') && a.mode === 'down'
+    const freedKey = a => (a.type === 'key' || a.type === 'elite') && a.mode === 'up'
+    if ((st.actions?.hold ?? []).length && !st.hold?.alsoRelease && (st.actions?.press ?? []).some(heldKey) && (st.actions?.release ?? []).some(freedKey)) {
+        box.append(h('p', { class: 'hint warn' }, 'Press holds a key down and Release lets it go, but Hold replaces Release — held this long, the key would stay down. Tick "also run Release" next to Hold, or put a "Key up" among the Hold actions.'))
+    }
 }
 
 // ---------- microapps ----------
@@ -1092,6 +1106,27 @@ function makeToggleStates(a) {
     ctl.states.push(second)
 }
 
+// How long this state's control must be held before its Hold actions run, and
+// whether the Release still runs afterwards (a control that holds a key down on
+// press needs its key up, so it has to be able to ask for both)
+function holdControls(st) {
+    const hold = st.hold ?? {}
+    const ms = Number(hold.ms) || 600
+    const set = patch => { st.hold = { ...(st.hold ?? {}), ms, ...patch }; save(true) }
+    const also = h('input', { type: 'checkbox', title: 'Run the Release actions after the Hold ones, instead of replacing them. Needed when Press holds a key down and Release lets it go.' })
+    also.checked = Boolean(hold.alsoRelease)
+    also.addEventListener('change', () => set({ alsoRelease: also.checked }))
+    const ring = h('input', { type: 'checkbox', title: 'While the control is held, its screen shows a ring filling clockwise, closing as the hold fires. Controls without a screen (round and square buttons) can\'t show it.' })
+    ring.checked = hold.ring !== false
+    ring.addEventListener('change', () => set({ ring: ring.checked }))
+    return h('span', { class: 'once' },
+        h('span', { class: 'hint' }, 'after'),
+        h('input', { type: 'number', min: 0.2, max: 10, step: 0.1, value: (ms / 1000).toFixed(1), style: 'width:64px', title: 'How long the control must be held for these actions to run', oninput: e => { st.hold = { ...(st.hold ?? {}), ms: Math.round((Number(e.target.value) || 0.6) * 1000) }; save() } }),
+        h('span', { class: 'hint' }, 'seconds held'),
+        h('label', { class: 'inline' }, also, 'also run Release'),
+        h('label', { class: 'inline' }, ring, 'ring'))
+}
+
 // Checkbox (+ quiet time) that makes a turn fire once per twist instead of per tick
 function onceControls(st, trig) {
     const once = (st.once ??= {})[trig] ?? { on: false, gap: 300 }
@@ -1147,6 +1182,7 @@ function newAction(type) {
     if (type === 'ifvalue') return { type, what: forGame(mods.values).find(v => !v.text)?.id ?? '', op: '<', value: 25, actions: [] }
     if (type === 'stop') return { type }
     if (type === 'delay') return { type, ms: 1000 }
+    if (type === 'vibrate') return { type, pattern: 'SHORT' }
     if (type === 'page') return { type, op: 'next', index: 0 }
     if (type === 'state') return { type, op: 'next', index: 0, target: '' }
     return { type, ms: 100 }
@@ -1186,6 +1222,9 @@ function actionRow(a, list, i) {
     if (a.type === 'command') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'text', value: a.command, placeholder: 'shell command', oninput: set('command') }), remove)
     if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel,
         h('input', { type: 'number', min: 0, step: 0.1, value: (Number(a.ms) || 0) / 1000, oninput: e => { a.ms = Math.round(Number(e.target.value) * 1000); save() } }), h('span', { class: 'hint' }, 'seconds'), remove)
+    if (a.type === 'vibrate') return h('div', { class: 'action' }, typeLabel,
+        h('select', { onchange: set('pattern', String) }, HAPTICS.map(v => h('option', { value: v, selected: a.pattern === v }, v.toLowerCase().replace(/_/g, ' ')))),
+        h('span', { class: 'hint' }, 'Loupedeck and Razer decks buzz; phones and tablets buzz in the browser. Stream Decks have no motor and ignore it.'), remove)
     if (a.type === 'stop') return h('div', { class: 'action' }, typeLabel, h('span', { class: 'hint' }, 'Skip all the actions after this one'), remove)
     if (a.type === 'brightness') {
         // Reads as "Brighter by 10 % on <device>" or "Set to 50 % on all devices"

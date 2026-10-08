@@ -4,8 +4,10 @@ import { SD_MODELS } from './sd-models.js'
 //  - triggers: events that can run actions
 //  - display: size of the screen area that shows its current state (if any)
 //  - led: whether it has a color LED
-const PRESS = ['press', 'release']
-const TURN = ['press', 'release', 'cw', 'ccw']
+// 'hold' fires when a control is held past its threshold, and takes the place
+// of the 'release' that follows (see startHold in controller.js)
+const PRESS = ['press', 'release', 'hold']
+const TURN = ['press', 'release', 'hold', 'cw', 'ccw']
 
 const keys = Array.from({ length: 15 }, (_, i) => ({
     id: `key${i}`, kind: 'key', label: `Touch key ${i + 1}`, triggers: PRESS, display: { w: 90, h: 90 },

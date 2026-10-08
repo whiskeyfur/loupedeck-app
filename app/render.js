@@ -125,3 +125,36 @@ export async function normalizeImage(buffer, maxSide = 240) {
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
     return canvas.toDataURL('image/png')
 }
+
+// How far through a hold a control is: a hollow ring that fills clockwise from
+// the top and closes the circle as the hold fires. Drawn over the key's own
+// picture, in the colours of the game showing (themes.js).
+export function drawHoldRing(ctx, w, h, fraction, theme = {}) {
+    const cx = w / 2, cy = h / 2
+    const r = Math.min(w, h) * 0.34
+    const width = Math.max(2, Math.min(w, h) * 0.08)
+    const TOP = -Math.PI / 2
+    const end = TOP + Math.PI * 2 * Math.max(0, Math.min(1, fraction))
+    ctx.save()
+    ctx.lineCap = 'butt'
+    // The key's own picture steps back while the ring is over it
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'
+    ctx.fillRect(0, 0, w, h)
+    // A dark halo, so the ring reads over artwork of any colour
+    ctx.lineWidth = width + Math.max(2, width * 0.5)
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.stroke()
+    // The track, then the part filled in so far
+    ctx.lineWidth = width
+    ctx.strokeStyle = theme.dim ?? '#3a3a3a'
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.strokeStyle = theme.main ?? '#ff7700'
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, TOP, end)
+    ctx.stroke()
+    ctx.restore()
+}

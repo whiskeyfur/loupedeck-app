@@ -206,7 +206,24 @@ For each control you can:
   position, background with optional fade, border and rounded corners, an
   indicator strip (e.g. a lit bar when a toggle is on), and an image with size
   and opacity.
-- **Actions** per state and per trigger (press, release, turn right, turn left):
+- **Hold** (long press): held past its threshold, a control runs its **Hold**
+  actions *instead of* the Release ones, so a tap and a long press can do
+  different things — a key that starts a program on a tap, stops it gently on
+  the next tap, and kills it when held. The threshold is set per state next to
+  the Hold actions (0.6 s by default); Press still runs either way, as soon as
+  the control goes down, so put what a tap should do on Release.
+  **"also run Release"** (next to the threshold) keeps the Release actions as
+  well, instead of replacing them. A charge action needs this: Press sends
+  "Key down" and Release sends "Key up", so a hold that swallowed the release
+  would leave the game key stuck down. With it ticked you can buzz when the
+  charge completes (Hold → *Vibrate*, an `ascend` or `rise/fall` pattern) and
+  still let the key go — Elite's discovery scan, for instance. The editor warns
+  if a state is set up the stuck way.
+  While a control is held, its screen shows a **ring filling clockwise from the
+  top**, closing just as the hold fires, in the colours of the game showing. It
+  needs a screen, so touch keys and the CT's dial have it and the round and
+  square buttons don't; untick "ring" next to the threshold to turn it off.
+- **Actions** per state and per trigger (press, release, hold, turn right, turn left):
   - *Send keys*: a combo such as `ctrl+shift+g` (or click Record and press it).
     Sent through a virtual uinput keyboard, so games under Proton see real key
     presses. "Tap" presses and releases; "Key down"/"Key up" let you hold a key
@@ -225,6 +242,11 @@ For each control you can:
   - *Change state*: next, previous or a specific state, on this or another control.
   - *Run command*: any shell command.
   - *Wait*: pause for a number of seconds.
+  - *Vibrate*: buzz the deck, with a pattern (short, rumble, rise/fall…). Only
+    the Loupedeck-protocol decks (CT, Live, Live S, the Razers) have a motor;
+    phones and tablets buzz through the browser and Stream Decks ignore it. On
+    a game trigger it works as a stick shaker: a buzz when the game says
+    something is wrong.
   - *If game state…*: run nested actions only when a game state (gear, mass
     lock, cargo scoop…) is a given value, e.g. "If Mass lock is Locked → Stop".
   - *Stop*: skip every action after it.
