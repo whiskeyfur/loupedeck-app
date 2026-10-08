@@ -1115,8 +1115,8 @@ export class Controller extends EventEmitter {
     attach(device) {
         this.device = device
         device.on('unmapped', what => this.log(`${this.name} sent ${what}, which isn't mapped to a control yet`))
-        device.on('down', ({ id }) => this.trigger(this.mapButton(id), 'press'))
-        device.on('up', ({ id }) => this.trigger(this.mapButton(id), 'release'))
+        device.on('down', ({ id }) => this.beginPress(this.mapButton(id)))
+        device.on('up', ({ id }) => this.endPress(this.mapButton(id)))
         device.on('rotate', ({ id, delta }) => {
             const trig = delta > 0 ? 'cw' : 'ccw'
             for (let i = 0; i < Math.abs(delta); i++) this.trigger(id, trig)
@@ -1124,11 +1124,18 @@ export class Controller extends EventEmitter {
         device.on('touchstart', ({ changedTouches }) => {
             for (const t of changedTouches) {
                 if ((t.target.screen === 'left' || t.target.screen === 'right') && !this.booting) { this.tapApp(t.target.screen); continue }
+                // The CT's dial has a round screen of its own: touching it is a
+                // press of the dial, like touching a key is a press of the key
+                if (t.target.screen === 'knob') {
+                    this.touchKeys.set(t.id, 'knobCT')
+                    this.beginPress('knobCT')
+                    continue
+                }
                 // The Razer X reports its key presses as touches without a screen
                 if ((t.target.screen && t.target.screen !== 'center') || t.target.key === undefined) continue
                 const id = `key${t.target.key}`
                 this.touchKeys.set(t.id, id)
-                this.trigger(id, 'press')
+                this.beginPress(id)
             }
         })
         device.on('touchend', ({ changedTouches }) => {
@@ -1136,13 +1143,14 @@ export class Controller extends EventEmitter {
                 const id = this.touchKeys.get(t.id)
                 if (!id) continue
                 this.touchKeys.delete(t.id)
-                this.trigger(id, 'release')
+                this.endPress(id)
             }
         })
         device.on('disconnect', err => {
             if (this.device !== device) return
             this.device = null
             this.touchKeys.clear()
+            this.pressCount = {}
             this.clearHolds()
             if (this.stopping) return
             if (this.entry.web) {
@@ -1164,6 +1172,21 @@ export class Controller extends EventEmitter {
             this.log(`Device disconnected${err ? `: ${err.message}` : ''}`)
             setTimeout(() => this.connectLoop(), RETRY_MS)
         })
+    }
+
+    // A control can be pressed two ways at once: the CT's dial has both a
+    // button under it and a touch screen on top, and one poke of a finger can
+    // report both. Counting them keeps that one press and one release.
+    beginPress(id) {
+        this.pressCount ??= {}
+        this.pressCount[id] = (this.pressCount[id] ?? 0) + 1
+        if (this.pressCount[id] === 1) this.trigger(id, 'press')
+    }
+
+    endPress(id) {
+        if (!this.pressCount?.[id]) return
+        this.pressCount[id]--
+        if (this.pressCount[id] === 0) this.trigger(id, 'release')
     }
 
     mapButton(id) {
