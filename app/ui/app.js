@@ -716,10 +716,21 @@ function renderDialApp(box, info) {
     const current = info.current ?? null
     const def = info.apps.find(a => a.type === current?.type) ?? null
     const config = current?.config ?? {}
+    // Typing is saved lazily; anything that changes the shape of the panel
+    // (adding or removing an action, the number of wedges) has to be saved
+    // before the panel is rebuilt, because the rebuild reads it back from the
+    // app — do it the other way round and the read undoes the edit
     const push = () => {
         clearTimeout(saveTimers['dial'])
         saveTimers['dial'] = setTimeout(() => api.setDialApp(current?.type ?? '', config), 250)
     }
+    const pushNow = async () => {
+        clearTimeout(saveTimers['dial'])
+        await api.setDialApp(current?.type ?? '', config)
+        dialConf = await api.dialInfo()
+        renderInspector()
+    }
+    const store = rebuild => (rebuild ? pushNow() : push())
     box.append(h('h3', {}, 'Dial screen'),
         h('div', { class: 'row' }, h('label', {}, 'Shows'),
             h('select', { onchange: e => api.setDialApp(e.target.value, {}).then(() => api.dialInfo().then(i => { dialConf = i; renderInspector() })) },
@@ -766,9 +777,9 @@ function renderDialApp(box, info) {
             const list = (wedge.actions[trig] ??= [])
             box.append(h('div', { class: 'trigger' },
                 h('div', { class: 'head' }, title, h('span', { class: 'spacer' }),
-                    h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); push(); renderInspector() } } },
+                    h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); pushNow() } } },
                         h('option', { value: '' }, '+ Add action'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))),
-                list.length ? list.map((a, k) => actionRow(a, list, k, push)) : h('div', { class: 'empty' }, 'Nothing happens')))
+                list.length ? list.map((a, k) => actionRow(a, list, k, store)) : h('div', { class: 'empty' }, 'Nothing happens')))
         }
     }
     box.append(h('p', { class: 'hint' }, 'Wedges start at the top and go clockwise, the first one centred on twelve o\'clock. A tap runs on lifting your finger; holding past the threshold runs Hold instead, with the ring filling on the dial while you hold. Pressing the dial itself still runs the dial\'s own actions below.'))
@@ -1288,7 +1299,7 @@ function newAction(type) {
 
 function actionRow(a, list, i, store = null) {
     // Most rows edit the selected control; a wedge's rows save through its own store
-    const commit = store ? ((rebuild = false) => { store(); if (rebuild) renderInspector() }) : save
+    const commit = store ? ((rebuild = false) => store(rebuild)) : save
     const set = (k, cast = v => v, rebuild = false) => e => { a[k] = cast(e.target.value); commit(rebuild) }
     const remove = h('button', { class: 'x danger', title: 'Remove', onclick: () => { list.splice(i, 1); commit(true) } }, '✕')
     const typeLabel = h('strong', { style: 'font-size:12px;width:92px' }, ACTION_TYPES[a.type])
