@@ -109,8 +109,12 @@ For each control you can:
   centred on twelve o'clock. Each wedge is a button in its own right: a **tap**
   runs when you lift your finger, and **holding** one past the threshold (set
   for the app, 0.6 s by default) runs its Hold actions instead, with the ring
-  filling on the dial while you hold. Pressing the dial itself still runs the
-  dial's own actions.
+  filling on the dial while you hold. The wedges do *all* the pressing: the dial
+  can't be pressed in without touching its face, so with wedges up its own
+  Press / Release / Hold would fire as well and race them. Turning the dial is
+  still its own, and the editor hides what no longer applies — with any dial app
+  the state's text, colours and image go (the app draws the screen), and with
+  wedges only Turn right and Turn left are left under Actions.
   Elite adds **Shields & hull**: shields and hull as concentric rings (blue when
   shields are up, red when they're down; the hull ring turns amber then red as
   it goes), with fuel and cargo under them. With no app the dial shows its own

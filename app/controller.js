@@ -1240,8 +1240,8 @@ export class Controller extends EventEmitter {
     attach(device) {
         this.device = device
         device.on('unmapped', what => this.log(`${this.name} sent ${what}, which isn't mapped to a control yet`))
-        device.on('down', ({ id }) => this.beginPress(this.mapButton(id)))
-        device.on('up', ({ id }) => this.endPress(this.mapButton(id)))
+        device.on('down', ({ id }) => { const c = this.mapButton(id); if (!this.wedgesOwnPress(c)) this.beginPress(c) })
+        device.on('up', ({ id }) => { const c = this.mapButton(id); if (!this.wedgesOwnPress(c)) this.endPress(c) })
         device.on('rotate', ({ id, delta }) => {
             const trig = delta > 0 ? 'cw' : 'ccw'
             for (let i = 0; i < Math.abs(delta); i++) this.trigger(id, trig)
@@ -1305,6 +1305,14 @@ export class Controller extends EventEmitter {
             this.log(`Device disconnected${err ? `: ${err.message}` : ''}`)
             setTimeout(() => this.connectLoop(), RETRY_MS)
         })
+    }
+
+    // You can't press the dial in without touching its face, so with a wedge
+    // app on the screen the two would both fire — the wedge's hold and the
+    // dial's own. The wedges take pressing entirely; turning is still the
+    // dial's own.
+    wedgesOwnPress(id) {
+        return id === 'knobCT' && Boolean(this.dialApp()?.tap)
     }
 
     // A control can be pressed two ways at once: the CT's dial has both a

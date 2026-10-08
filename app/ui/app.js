@@ -99,6 +99,9 @@ const h = (tag, props = {}, ...children) => {
 // This device's picture layout, using its screen calibration if it has one
 // A phone or tablet's picture follows its set-up (webConf: its screen size and button cells)
 let webConf = null
+// What the dial's round screen shows (api.dialInfo), kept so the inspector can
+// tell at once whether an app has taken the screen over
+let dialConf = null
 const pageWidgets = () => (profile?.pages[profile.page]?.buttonApps ?? []).filter(r => r.cells)
 // A page set to "All buttons" ignores the phone or tablet's buttons set-up
 const allButtonsNow = () => Boolean(profile && pageAllButtons(profile, profile.page))
@@ -622,10 +625,16 @@ function renderInspector() {
     const color = (key, dflt) => bind(key, h('input', { type: 'color', value: st[key] || dflt }))
     box.append(h('h3', {}, 'Look'))
     if (c.display) box.append(h('div', { class: 'preview-big' }, h('img', { 'data-preview': editing, src: previews[selected]?.[editing] ?? '', class: c.kind === 'dial' ? 'round' : '' })))
-    box.append(field('Name', bind('name', h('input', { type: 'text', value: st.name || '' }))))
+    // An app drawing the dial's screen makes the state's own look (text,
+    // colours, image) moot: those fields go into a box that's never shown.
+    const dialApp = c.kind === 'dial' ? dialConf?.apps?.find(a => a.type === dialConf?.current?.type) ?? null : null
+    const look = dialApp ? h('div') : box
+    if (dialApp) box.append(h('p', { class: 'hint' }, `The ${dialApp.title} app draws this screen, so this state's text, colours and image aren't used. Its name still identifies it for "Change state" actions.`),
+        field('Name', bind('name', h('input', { type: 'text', value: st.name || '' }))))
+    look.append(field('Name', bind('name', h('input', { type: 'text', value: st.name || '' }))))
     if (c.display) {
         const textArea = bind('text', h('textarea', { rows: 2 }, st.text || ''))
-        box.append(field('Text', textArea))
+        look.append(field('Text', textArea))
         const insert = sym => {
             const pos = textArea.selectionStart ?? textArea.value.length
             textArea.value = textArea.value.slice(0, pos) + sym + textArea.value.slice(textArea.selectionEnd ?? pos)
@@ -641,41 +650,45 @@ function renderInspector() {
             h('label', {}, h('button', { class: 'sym-search', title: 'Find any symbol by name', onclick: () => searchSymbols(sym => { insert(sym); fillRow() }) }, 'Symbols…')),
             h('div', { class: 'sym-grid' }, ...recentSymbols.map(sym => h('button', { class: 'sym', title: symbolTitle(sym), onclick: () => { insert(sym); fillRow() } }, sym))))
         fillRow()
-        box.append(row)
-        box.append(h('div', { class: 'row' }, h('label', {}, 'Font'),
+        look.append(row)
+        look.append(h('div', { class: 'row' }, h('label', {}, 'Font'),
             opts('font', [['sans', 'Sans'], ['narrow', 'Narrow'], ['serif', 'Serif'], ['mono', 'Mono']], 'sans'),
             num('fontSize', 20, 6, 120), 'px', color('fg', '#ffffff'),
             h('label', { class: 'inline' }, check('bold', h('input', { type: 'checkbox' }), true), 'Bold'),
             h('label', { class: 'inline' }, check('outline', h('input', { type: 'checkbox' }), Boolean(st.image)), 'Outline')))
-        box.append(h('div', { class: 'row' }, h('label', {}, 'Text position'),
+        look.append(h('div', { class: 'row' }, h('label', {}, 'Text position'),
             opts('halign', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], 'center'),
             opts('valign', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], 'middle')))
         const gradient = h('input', { type: 'checkbox' })
         gradient.checked = Boolean(st.bg2)
         gradient.addEventListener('change', () => { st.bg2 = gradient.checked ? (st.bg2 || '#000000') : null; save(true) })
-        box.append(h('div', { class: 'row' }, h('label', {}, 'Background'), color('bg', '#000000'),
+        look.append(h('div', { class: 'row' }, h('label', {}, 'Background'), color('bg', '#000000'),
             h('label', { class: 'inline' }, gradient, 'Fade to'), st.bg2 && color('bg2', '#000000')))
-        box.append(h('div', { class: 'row' }, h('label', {}, 'Border'), num('borderWidth', 0, 0, 20), 'px', color('borderColor', '#ffffff'),
+        look.append(h('div', { class: 'row' }, h('label', {}, 'Border'), num('borderWidth', 0, 0, 20), 'px', color('borderColor', '#ffffff'),
             h('span', { class: 'hint' }, 'Corners'), num('radius', 0, 0, 120), 'px'))
-        box.append(h('div', { class: 'row' }, h('label', {}, 'Indicator'),
+        look.append(h('div', { class: 'row' }, h('label', {}, 'Indicator'),
             opts('barPos', [['none', 'None'], ['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']], 'none', true),
             (st.barPos ?? 'none') !== 'none' && color('barColor', '#00ff66'),
             (st.barPos ?? 'none') !== 'none' && h('span', { class: 'hint' }, 'size'),
             (st.barPos ?? 'none') !== 'none' && num('barSize', Math.round(c.display.h / 10), 1, 120)))
-        box.append(h('div', { class: 'row' }, h('label', {}, 'Image'),
+        look.append(h('div', { class: 'row' }, h('label', {}, 'Image'),
             h('button', { onclick: async () => { const img = await api.pickImage(); if (img) { st.image = img; save(true) } } }, st.image ? 'Replace…' : 'Choose…'),
             st.image && h('button', { onclick: () => { st.image = null; save(true) } }, 'Clear'),
             st.image && opts('fit', [['contain', 'Fit inside'], ['cover', 'Fill']], 'contain')))
-        if (st.image) box.append(h('div', { class: 'row' }, h('label', {}, ''),
+        if (st.image) look.append(h('div', { class: 'row' }, h('label', {}, ''),
             h('span', { class: 'hint' }, 'Size'), num('imgScale', 100, 10, 300), '%',
             h('span', { class: 'hint' }, 'Opacity'), num('imgOpacity', 100, 0, 100), '%'))
     }
-    if (c.led) box.append(field('LED color', bind('led', h('input', { type: 'color', value: st.led || '#000000' }))))
+    if (c.led) look.append(field('LED color', bind('led', h('input', { type: 'color', value: st.led || '#000000' }))))
 
     // Actions
     box.append(h('h3', {}, 'Actions', h('span', { class: 'hint', style: 'text-transform:none;letter-spacing:0' }, ctl.states.length > 1 ? `for "${st.name}"` : '')))
     st.actions ??= {}
+    // With wedges on the screen they do the pressing, so only turning is left
+    const wedgesPress = Boolean(dialApp?.wedges)
+    if (wedgesPress) box.append(h('p', { class: 'hint' }, 'The wedges above do the pressing: a tap and a hold belong to them, because the dial can\'t be pressed in without touching its face. Turning is still the dial\'s own.'))
     for (const trig of c.triggers) {
+        if (wedgesPress && trig !== 'cw' && trig !== 'ccw') continue
         const list = (st.actions[trig] ??= [])
         box.append(h('div', { class: 'trigger' },
             h('div', { class: 'head' }, TRIGGER_NAMES[trig], (trig === 'cw' || trig === 'ccw') && onceControls(st, trig), trig === 'hold' && holdControls(st), h('span', { class: 'spacer' }),
@@ -685,8 +698,8 @@ function renderInspector() {
             list.length ? list.map((a, i) => actionRow(a, list, i)) : h('div', { class: 'empty' }, 'Nothing happens'),
         ))
     }
-    if (c.triggers.includes('release')) box.append(h('p', { class: 'hint' }, 'To hold a game key while the control is held: set Press to "Key down" and Release to "Key up" (Send keys or Elite Dangerous).'))
-    if (c.triggers.includes('hold')) box.append(h('p', { class: 'hint' }, 'Hold runs instead of Release when the control is held long enough, so put what a tap should do on Release. Press still runs either way, as soon as the control goes down.'))
+    if (!wedgesPress && c.triggers.includes('release')) box.append(h('p', { class: 'hint' }, 'To hold a game key while the control is held: set Press to "Key down" and Release to "Key up" (Send keys or Elite Dangerous).'))
+    if (!wedgesPress && c.triggers.includes('hold')) box.append(h('p', { class: 'hint' }, 'Hold runs instead of Release when the control is held long enough, so put what a tap should do on Release. Press still runs either way, as soon as the control goes down.'))
     // Press holds a key down, Release lets it go, and Hold would replace that
     // release: held long enough, the key would never come back up
     const heldKey = a => (a.type === 'key' || a.type === 'elite') && a.mode === 'down'
@@ -699,6 +712,7 @@ function renderInspector() {
 // The dial's round screen: which app it shows for this game, that app's
 // settings, and for a wedge app the wedges themselves
 function renderDialApp(box, info) {
+    dialConf = info
     const current = info.current ?? null
     const def = info.apps.find(a => a.type === current?.type) ?? null
     const config = current?.config ?? {}
@@ -708,7 +722,7 @@ function renderDialApp(box, info) {
     }
     box.append(h('h3', {}, 'Dial screen'),
         h('div', { class: 'row' }, h('label', {}, 'Shows'),
-            h('select', { onchange: e => api.setDialApp(e.target.value, {}).then(() => api.dialInfo().then(i => { box.replaceChildren(); renderDialApp(box, i) })) },
+            h('select', { onchange: e => api.setDialApp(e.target.value, {}).then(() => api.dialInfo().then(i => { dialConf = i; renderInspector() })) },
                 h('option', { value: '', selected: !current }, 'Its own states (text and image)'),
                 info.apps.map(a => h('option', { value: a.type, selected: current?.type === a.type, title: a.description }, a.title)))))
     if (!def) {
@@ -739,7 +753,7 @@ function renderDialApp(box, info) {
     config.count = count
     config.wedges ??= []
     box.append(h('div', { class: 'row' }, h('label', {}, 'Wedges'),
-        h('select', { onchange: e => { config.count = Number(e.target.value); api.setDialApp(current.type, config).then(() => api.dialInfo().then(i => { box.replaceChildren(); renderDialApp(box, i) })) } },
+        h('select', { onchange: e => { config.count = Number(e.target.value); api.setDialApp(current.type, config).then(() => api.dialInfo().then(i => { dialConf = i; renderInspector() })) } },
             [1, 2, 3, 4].map(n => h('option', { value: n, selected: count === n }, `${n}`)))))
     for (let i = 0; i < count; i++) {
         const wedge = (config.wedges[i] ??= {})
@@ -1702,6 +1716,7 @@ async function loadDevice(dev, selectId) {
     setDeviceList(init.devices)
     currentModel = init.model
     webConf = currentModel.startsWith('web:') ? await api.webInfo(dev) : null
+    dialConf = controls.some(c => c.kind === 'dial') ? await api.dialInfo() : null
     bappDefs = { ...bappDefs, ...await api.buttonAppList() }
     await refreshAllPages()
     recentEvents = []
