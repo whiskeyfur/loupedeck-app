@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
 import { readFile, writeFile, rename, readdir } from 'node:fs/promises'
+import { appendFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { VirtualKeyboard } from './keyboard.js'
@@ -15,10 +16,21 @@ import { GalleonBacklight } from '../src/galleon-backlight.js'
 import { FocusWatcher } from './focus.js'
 import { WebServer, WEB_PORT, hashKey } from './web/server.js'
 import { WebDevice } from './web/web-device.js'
+import { AppTray } from './tray.js'
 import crypto from 'node:crypto'
 import { appList } from './microapps.js'
 
+// Shutdown/startup trace for when it runs as a service: the main process's
+// console output doesn't reach the journal, so LOUPEDECK_TRACE=/path/to/log
+// is the way to see what it did on the way out.
+const TRACE = process.env.LOUPEDECK_TRACE
+const trace = msg => { if (TRACE) try { appendFileSync(TRACE, `${new Date().toISOString()} ${msg}\n`) } catch {} }
+
 app.setName('loupedeck-app')
+// Running as a service (see tools/install-service.sh): start with the window
+// closed, leaving only the panel icon. Clicking the icon, or launching the app
+// again from the menu, brings the window up.
+const START_HIDDEN = process.argv.includes('--hidden')
 // Dev aid: LOUPEDECK_SANDBOX=/dir runs a separate copy with its own settings
 // and profiles that only uses virtual devices (no discovery, no keyboard), so
 // it can run next to the real app
@@ -29,8 +41,14 @@ if (SANDBOX) app.setPath('userData', SANDBOX)
 if (!app.requestSingleInstanceLock()) {
     app.exit(0)
 }
-app.on('second-instance', () => {
-    if (win) { if (win.isMinimized()) win.restore(); win.focus() }
+// Launching it again (from the menu, say) brings the running copy's window up.
+// Launching it with --quit instead asks the running copy to shut down properly:
+// that's how the service stops it (ExecStop in tools/loupedeck-app.service.in),
+// because a SIGTERM never reaches our own shutdown — Chromium takes the signal
+// and tears itself down, trapping on the way out with the devices still open.
+app.on('second-instance', (_event, argv) => {
+    if (argv.includes('--quit')) return app.quit()
+    showWindow()
 })
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -71,9 +89,19 @@ let registry = []
 const devices = {}
 const vdevs = {} // id -> { device, win }
 let win
+let tray
 
 function send(channel, data) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
+}
+
+// Bring the editor window up (it may be hidden in the panel icon, or minimized)
+function showWindow() {
+    if (!win || win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    tray?.refresh()
 }
 
 // Start the phone/tablet server. Right after a restart the old copy can still
@@ -101,7 +129,7 @@ function startWebServer() {
 // runs, with the webDevices feature on
 const shown = e => !e.web || feature('webDevices')
 const deviceList = () => registry.filter(shown).map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting', standIn: Boolean(devices[e.id]?.device?.standIn), standInWhenUnplugged: Boolean(e.standInWhenUnplugged) }))
-const broadcastDevices = () => send('devices', deviceList())
+const broadcastDevices = () => { send('devices', deviceList()); tray?.refresh() }
 
 async function saveRegistry() {
     await writeFile(registryPath, JSON.stringify(registry, null, 2))
@@ -647,7 +675,7 @@ app.whenReady().then(async () => {
     await settings.load()
     await modules.start()
     focus.start()
-    for (const ev of ['active', 'changed']) modules.on(ev, () => send('modules', modulesInfo()))
+    for (const ev of ['active', 'changed']) modules.on(ev, () => { send('modules', modulesInfo()); tray?.refresh() })
     // Running state shows in the Modules view; only send when it changes
     let running = ''
     modules.on('detected', () => { const now = [...modules.running].join(); if (now !== running) { running = now; send('modules', modulesInfo()) } })
@@ -658,11 +686,30 @@ app.whenReady().then(async () => {
     win = new BrowserWindow({
         width: 1280, height: 860, minWidth: 1000, minHeight: 700,
         title: 'Loupedeck', backgroundColor: '#0d1014', autoHideMenuBar: true,
+        icon: path.join(here, 'icons', 'app-256.png'),
+        show: false, // shown once the page is loaded (or left hidden, as a service)
         webPreferences: { preload: path.join(here, 'preload.cjs') },
     })
-    // Closing the main window quits, virtual device windows included
-    win.on('closed', () => app.quit())
+    // Closing the window only puts the app back in the panel: the devices keep
+    // working without it. Quit from the panel icon (or Ctrl+Q there).
+    win.on('close', e => {
+        if (quitting) return
+        e.preventDefault()
+        win.hide()
+        tray?.refresh()
+    })
     await win.loadFile(path.join(here, 'ui', 'index.html'))
+    if (!START_HIDDEN) win.show()
+    tray = new AppTray({
+        icon: path.join(here, 'icons', 'tray.png'),
+        devices: deviceList,
+        game: () => modules.get(modules.active)?.name ?? null,
+        show: showWindow,
+        hide: () => { win?.hide(); tray?.refresh() },
+        visible: () => Boolean(win && !win.isDestroyed() && win.isVisible()),
+        select: id => { showWindow(); send('select-device', { device: id }) },
+        quit: () => app.quit(),
+    })
     // Dev aids: LOUPEDECK_DEVSCRIPT=/path.js runs a script in the window,
     // LOUPEDECK_SCREENSHOT=/path.png saves a capture of the window
     if (process.env.LOUPEDECK_DEVSCRIPT) {
@@ -672,19 +719,57 @@ app.whenReady().then(async () => {
     if (process.env.LOUPEDECK_SCREENSHOT) {
         setTimeout(async () => writeFile(process.env.LOUPEDECK_SCREENSHOT, (await win.capturePage()).toPNG()), Number(process.env.LOUPEDECK_SCREENSHOT_DELAY) || 4000)
     }
+    trace('started')
 })
 
 let quitting = false
+// A best-effort catch for Ctrl+C and the like when it's run from a terminal.
+// It is NOT how the service stops: under Electron, Chromium takes these signals
+// first and these handlers never run. Chromium's own handling does fire
+// before-quit below, but it ignores the preventDefault there and destroys the
+// process about a second later, part-way through closing the decks — SIGTRAP
+// and a core dump. So the service asks for a real quit instead, by launching a
+// second copy with --quit (see tools/loupedeck-app.service.in).
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => { trace(`got ${signal}`); app.quit() })
 app.on('before-quit', async e => {
+    trace('before-quit')
     if (quitting) return
     e.preventDefault()
     quitting = true
-    // Close the serial session cleanly so the device accepts the next connect
-    keyboard.stop()
-    modules.stop()
-    focus.stop()
-    webServer.stop()
-    await Promise.race([Promise.all(Object.values(devices).map(c => c.stop())), new Promise(r => setTimeout(r, 2000))])
-    app.exit(0)
+    // Whatever goes wrong in here, the process still has to go: an error on the
+    // way out used to leave it hanging until systemd gave up and killed it
+    try {
+        // Close the serial session cleanly so the device accepts the next connect
+        keyboard.stop()
+        modules.stop()
+        focus.stop()
+        webServer.stop()
+        // Nulled as well as destroyed: a late status change would otherwise
+        // refresh a tray that's already gone, and that throws
+        tray?.destroy()
+        tray = null
+        // One device failing to close mustn't take the others, or this handler,
+        // with it (Promise.all would reject straight past the timeout below)
+        await Promise.race([
+            Promise.all(Object.values(devices).map(c => c.stop().catch(err => trace(`${c.name}: ${err.message}`)))),
+            new Promise(r => setTimeout(r, 2000)),
+        ])
+        trace('devices closed')
+        // Nothing may be awaited past this point. Once the devices are shut the
+        // event loop can stall for good on the native teardown underneath, and
+        // a timer waiting out there never comes back — which left the process
+        // hanging until systemd killed it.
+    } catch (err) {
+        trace(`shutdown error: ${err.message}`)
+    }
+    // Everything of ours is now shut down, so leave immediately. Both of
+    // Electron's own ways out (app.quit() and app.exit()) tear down Chromium
+    // and the native modules under it, and that trapped on the way out —
+    // SIGTRAP and a core dump on every stop and every logout. systemd's
+    // cgroup takes the helper processes with us.
+    trace('cleanup done, exiting')
+    process.exit(0)
 })
-app.on('window-all-closed', () => app.quit())
+// Virtual device windows coming and going never quit the app; with the panel
+// icon there, neither does closing the editor (it hides instead)
+app.on('window-all-closed', () => { if (!tray) app.quit() })

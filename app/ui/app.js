@@ -1994,6 +1994,8 @@ api.on('devices', list => {
     renderDeviceTabs()
     refreshAllPages()
 })
+// A device picked on the panel icon's menu
+api.on('select-device', d => { if (d.device !== currentDevice && deviceList.some(x => x.id === d.device)) loadDevice(d.device) })
 api.on('preview', d => {
     if (!mine(d)) return
     const { id, images } = d

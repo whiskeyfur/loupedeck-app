@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Loupedeck
+GenericName=Deck controller
+Comment=Set up the keys, pages and actions of Loupedeck, Stream Deck and Razer decks
+Exec=@ELECTRON@ @APPDIR@/app/main.js
+Icon=loupedeck-app
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=loupedeck;streamdeck;razer;galleon;deck;macro;
+StartupNotify=true
+# No StartupWMClass: Electron takes the window's WM_CLASS from its own binary
+# name ("electron"), and claiming that here would catch other Electron apps'
+# windows too. Launching this again just brings the running copy's window up.

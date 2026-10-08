@@ -9,7 +9,10 @@
     "test": "node --check src/device.js && node --check src/demo.js && node --check src/events.js",
     "events": "node src/events.js",
     "camera": "electron tools/camera/main.cjs",
-    "notices": "node tools/gen-notices.mjs"
+    "notices": "node tools/gen-notices.mjs",
+    "icons": "node tools/gen-icons.mjs",
+    "service": "sh tools/install-service.sh",
+    "service:remove": "sh tools/install-service.sh --uninstall"
   },
   "keywords": [],
   "author": "John Walker",

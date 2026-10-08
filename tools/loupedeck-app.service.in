@@ -1,0 +1,47 @@
+# The Loupedeck app as a background service: it drives the decks from the
+# moment you log in, with its window closed and only the panel icon showing.
+#
+# There is deliberately no [Install] section. The app needs an X display, and
+# a user manager with lingering on runs from boot, long before any session
+# exists — so a unit enabled against default.target would start without a
+# display and fail. graphical-session.target isn't dependable either: Cinnamon
+# never activates it. Instead the session itself starts this, through the
+# autostart entry (tools/loupedeck-app-autostart.desktop.in), which hands
+# systemd the display first. So: start it from the session, never from a target.
+#
+# Installed by tools/install-service.sh, which fills the paths in.
+# Control it with: systemctl --user {status,restart,stop,start} loupedeck-app
+
+[Unit]
+Description=Loupedeck deck controller
+Documentation=file://@APPDIR@/README.md
+# Correct wherever graphical-session.target does work (GNOME and friends):
+# the app stops with the session. Harmless where it never becomes active.
+PartOf=graphical-session.target
+After=graphical-session.target
+# This supersedes the separate galleon-deck service: only one program can
+# drive the Galleon's deck, so don't run both.
+Conflicts=galleon-deck.service
+# If the X display goes away the app can't run, and restarting won't help:
+# give up after three quick failures instead of looping.
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=@APPDIR@
+# python3 (the virtual keyboard) and xprop (window focus) are found on PATH
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=@ELECTRON@ @APPDIR@/app/main.js --hidden
+# Never stop this with a signal. Chromium takes SIGTERM itself, and although
+# that does fire the app's before-quit, it ignores the preventDefault and
+# destroys the process about a second later, part-way through closing the
+# decks — SIGTRAP and a core dump on every stop and every logout. (Electron's
+# own signal handling wins over a process.on('SIGTERM') in the app, too.)
+# Launching a second copy with --quit asks the running one to quit for real,
+# with no signal involved; then wait for it to go, because systemd would send
+# SIGTERM the moment ExecStop returned and put us right back there.
+ExecStop=/bin/sh -c '@ELECTRON@ @APPDIR@/app/main.js --quit; n=0; while kill -0 $MAINPID 2>/dev/null && [ $n -lt 90 ]; do sleep 0.2; n=$((n+1)); done'
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=3

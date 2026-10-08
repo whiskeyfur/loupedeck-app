@@ -233,6 +233,79 @@ Settings save automatically to `~/.config/loupedeck-app/profile.json`.
 Only one program can use the device at a time, so close the app before running
 the scripts below.
 
+## Panel icon and running it as a service
+
+The window is only for editing: the devices are driven by the app itself, so
+closing the window doesn't stop anything. **Closing it hides the app in the
+panel** instead, behind an icon with a menu:
+
+- **Show window** (first item) brings the editor back.
+- Each device, with whether it's connected; clicking one opens the editor on
+  that device's tab.
+- Which game is active.
+- **Quit Loupedeck** (Ctrl+Q), which is the only thing that really stops it.
+
+On Linux the icon is an AppIndicator, and those report no plain click — the
+menu is the whole interaction, which is why "Show window" is in it.
+
+To have it **start with your desktop session**:
+
+```bash
+npm run service          # install and start it
+npm run service:remove   # take it off again
+```
+
+That writes a systemd user service (`~/.config/systemd/user/loupedeck-app.service`,
+from `tools/loupedeck-app.service.in`), an autostart entry that starts it with
+your session (`~/.config/autostart/`), a launcher entry under **Loupedeck**
+with its own icon, and the icons themselves into `~/.local/share/icons`. It
+needs no root: everything is per-user. The service starts the app with its
+window closed (`--hidden`), so logging in just puts the icon in the panel and
+the decks come up by themselves.
+
+**Why an autostart entry and not `systemctl --user enable`**: the app needs an
+X display, and neither systemd target you'd enable it against is dependable.
+With lingering on, `default.target` is reached at boot, long before a session
+exists, so the app would start with no display and fail; and Cinnamon never
+activates `graphical-session.target` at all, so a unit enabled against that
+one simply never starts. The autostart entry runs inside the session, hands
+systemd the display (`import-environment DISPLAY XAUTHORITY`) and then starts
+the unit — so the unit itself has no `[Install]` section on purpose.
+
+```bash
+systemctl --user status loupedeck-app     # is it running?
+systemctl --user restart loupedeck-app    # after changing the code
+journalctl --user -u loupedeck-app -f     # its log
+```
+
+Note that the journal only carries systemd's own lines: the app's console
+output doesn't reach it. To see what it did on the way up or down, set
+`LOUPEDECK_TRACE=/path/to/log` (an `Environment=` line in the unit, or a drop-in
+under `loupedeck-app.service.d/`) and it writes a timestamped trace there.
+
+**Stopping it** goes through `ExecStop`, which launches a second copy with
+`--quit` and waits for the running one to go. That matters: a signal can't stop
+it cleanly. Chromium takes SIGTERM before the app ever sees it, and although
+that does fire the app's `before-quit`, it ignores the `preventDefault` and
+destroys the process about a second later, part-way through closing the decks —
+SIGTRAP, a core dump, and serial sessions left open, on every stop and every
+logout. Asking for a real quit closes the decks first and exits 0.
+
+Only one copy can run at a time (it takes a lock and owns the devices), so
+starting it from the menu while the service has it just brings the running
+copy's window up. The other way round, the service won't start while a copy
+you started by hand is running: quit that one first, then
+`systemctl --user restart loupedeck-app`.
+
+This **supersedes the separate galleon-deck service**: it drives the Galleon's
+deck itself, and only one program can. The unit says
+`Conflicts=galleon-deck.service`, so starting this one stops that one (and the
+other way round). Take the old one out of your session with
+`systemctl --user disable --now galleon-deck.service`.
+
+Icons are generated (`npm run icons` → `tools/gen-icons.mjs` → `app/icons/`):
+`tray.png` for the panel, `app-<size>.png` for the window and the launcher.
+
 ## Settings
 
 The **Settings** button lists features you can switch on or off, each taking

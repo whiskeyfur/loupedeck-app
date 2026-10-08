@@ -1,0 +1,12 @@
+[Desktop Entry]
+# Starts the service when the desktop session comes up. The session is the
+# only thing that knows the display, so it hands it to systemd first and then
+# starts the unit (which has no [Install] section of its own — see
+# loupedeck-app.service.in).
+Type=Application
+Name=Loupedeck deck controller
+Comment=Starts the Loupedeck service with your desktop session
+Exec=sh -c "systemctl --user import-environment DISPLAY XAUTHORITY && systemctl --user start loupedeck-app.service"
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
