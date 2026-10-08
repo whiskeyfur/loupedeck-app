@@ -15,6 +15,8 @@ import { coreBoot } from './boot.js'
 import { focusMatches } from './focus.js'
 import { createButtonApp, buttonAppDef } from './button-apps.js'
 import './stat-apps.js'
+import './launch-app.js'
+import { processWatch } from './process-watch.js'
 import { systemStats } from './system-stats.js'
 import { themeFor } from './themes.js'
 import { createCanvas } from 'canvas'
@@ -105,6 +107,8 @@ export class Controller extends EventEmitter {
         if (focus) on(focus, 'focus', win => this.focusPage(win))
         // Desktop's stat button apps redraw as the computer's numbers change
         on(systemStats, 'update', () => this.refreshButtonApps('none'))
+        // Program keys (launch-app.js) follow whether their program is really running
+        on(processWatch, 'update', () => this.refreshButtonApps('core'))
         on(modules, 'changed', () => { this.startApps(); this.syncAll() })
         this.drawQueue = Promise.resolve()
     }
@@ -577,6 +581,20 @@ export class Controller extends EventEmitter {
         this.saveProfile()
     }
 
+    // An app's own settings (buttonAppDef().config): kept on the record, and the
+    // running app is rebuilt with them
+    async setButtonAppConfig(pageIndex, appId, config) {
+        const record = this.profile.pages[pageIndex]?.buttonApps?.find(r => r.id === appId)
+        if (!record) return
+        record.config = config && typeof config === 'object' ? config : {}
+        delete this.buttonApps?.[appId]
+        this.buttonAppLooks = {}
+        this.saveProfile()
+        await this.pagesChanged()
+        if (pageIndex === this.profile.page) for (const k of record.keys) await this.pushToDevice(k)
+        for (const k of record.keys) this.emit('preview', { id: k, images: await this.preview(k) })
+    }
+
     async removeButtonApp(pageIndex, appId) {
         const pg = this.profile.pages[pageIndex]
         const record = pg?.buttonApps?.find(r => r.id === appId)
@@ -703,12 +721,21 @@ export class Controller extends EventEmitter {
             const state = ba ? this.buttonAppState(ba, control) : this.currentState(id)
             if (control.led) await device.setButtonColor({ id: Number(id.slice(3)), color: state.led || '#000000' })
             if (!control.display) return
-            const canvas = ba?.app?.draw ? this.buttonAppTile(ba, control) : await renderState(state, control.display.w, control.display.h)
-            await this.sendCanvas(device, control, id, canvas)
+            await this.sendCanvas(device, control, id, await this.renderControl(id))
         }
         // One device write at a time so images never interleave
         this.drawQueue = this.drawQueue.then(job).catch(err => this.log(`Draw failed for ${id}: ${err.message}`))
         return this.drawQueue
+    }
+
+    // What a control looks like right now: a button app's key, or its own state
+    async renderControl(id) {
+        const control = this.control(id)
+        if (!control.display) return null
+        const ba = isPaged(id) && this.buttonAppKey(id)
+        if (ba?.app?.draw) return this.buttonAppTile(ba, control)
+        const state = ba ? this.buttonAppState(ba, control) : this.currentState(id)
+        return renderState(state, control.display.w, control.display.h)
     }
 
     // Put an already-drawn picture on whichever screen a control uses
@@ -1206,7 +1233,15 @@ export class Controller extends EventEmitter {
         const ba = isPaged(id) && this.buttonAppKey(id)
         if (ba) {
             this.emit('input', { id, trigger: trig, ignored: false })
-            if (trig !== 'press') return
+            const def = buttonAppDef(ba.record.type)
+            // An app with its own hold (the Program key) acts on the tap, so
+            // that holding it can mean something else; the rest act on the way
+            // down, where a keyboard wants to be
+            if (def?.holdMs) {
+                if (trig === 'press') return this.startAppHold(id, ba, def)
+                if (trig !== 'release') return
+                if (this.endHold(id)) return
+            } else if (trig !== 'press') return
             const r = ba.app.press(ba.index)
             if (r.send) { const err = await this.keyboard.send({ keys: r.send, mode: 'tap', hold: 30 }); if (err) this.log(`Keyboard app: ${err}`) }
             if (r.action) await this.runSequence(id, [r.action], `${buttonAppDef(ba.record.type)?.title ?? 'Button app'}`)
@@ -1253,6 +1288,24 @@ export class Controller extends EventEmitter {
         this.startHoldRing(id, state, ms)
     }
 
+    // A button app key being held: its app's hold() runs at the app's own
+    // threshold, and the tap that would have followed is dropped
+    startAppHold(id, ba, def) {
+        const ms = Math.max(200, Number(def.holdMs) || HOLD_MS)
+        this.holdTimers ??= {}
+        clearTimeout(this.holdTimers[id]?.timer)
+        this.holdTimers[id] = { alsoRelease: false, timer: setTimeout(async () => {
+            delete this.holdTimers[id]
+            this.stopHoldRing(id)
+            ;(this.holdFired ??= new Map()).set(id, false)
+            this.emit('input', { id, trigger: 'hold', ignored: false })
+            const r = ba.app.hold?.(ba.index) ?? {}
+            if (r.action) await this.runSequence(id, [r.action], `${ba.record.title ?? ba.record.type} hold`).catch(err => this.log(err.message))
+            if (r.redraw) for (const k of ba.record.keys) this.pushToDevice(k)
+        }, ms) }
+        this.startHoldRing(id, { hold: {} }, ms)
+    }
+
     // While a control is held, its screen shows a ring filling clockwise from
     // the top, closing just as the hold fires. Only where there's a screen to
     // draw on, and off if the state says so.
@@ -1267,7 +1320,8 @@ export class Controller extends EventEmitter {
             const device = this.device
             // Skip a frame rather than pile up on a device that's still drawing
             if (!device || busy) return
-            base ??= await renderState(state, w, h)
+            base ??= await this.renderControl(id)
+            if (!base) return
             const canvas = createCanvas(w, h)
             const ctx = canvas.getContext('2d')
             ctx.drawImage(base, 0, 0)

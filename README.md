@@ -176,6 +176,14 @@ For each control you can:
   **Memory** (RAM), **Swap**, **Disk** (root, space free), **Network** (down/up),
   **Temperatures** (CPU, plus a liquid cooler's coolant if it reports one)
   and **Load & uptime**; the arcs turn amber at 70% and red at 90%.
+  **Program** (any page) starts a program when you tap it, asks it to close on
+  the next tap, and kills it when you hold the key; the key shows whether the
+  program is really running, so one that exits on its own (or was started
+  elsewhere) still reads true. Set the command, and optionally what to match it
+  by, under Settings when its key is selected. Matching follows the same rule as
+  the game detection: the text has to be in the program's own name or its first
+  argument, so a shell or editor that merely mentions it doesn't count, and
+  stopping goes by process id looked up as you press rather than by pattern.
   Any button app can run actions when pressed: select one of its keys and
   use **When pressed**. The stat apps come set up to open the matching tool
   (CPU, Memory and Load: System Monitor's processes; GPU and VRAM:

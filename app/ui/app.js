@@ -508,9 +508,22 @@ function renderInspector() {
         box.append(h('h2', {}, c.label), h('div', { class: 'sub' }, `On ${pageName(profile.page)}`),
             h('div', { class: 'inherit-note' },
                 h('p', {}, `Part of the ${bapp.title ?? bapp.type} button app (${bapp.cols} × ${bapp.rows} buttons) on this page. Its keys are run by the app.`),
-                bappResize(bapp),
+                // Only worth offering when the app can actually be other sizes
+                bappDefs[bapp.type]?.min?.join() !== bappDefs[bapp.type]?.max?.join() && bappResize(bapp),
                 h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => api.removeButtonApp(profile.page, bapp.id) }, `Remove ${bapp.title ?? bapp.type}`))),
             c.display && h('div', { class: 'preview-big' }, h('img', { src: previews[selected]?.[0] ?? '' })))
+        // Settings the app asks for (the Program key's command, say)
+        const fields = bappDefs[bapp.type]?.config
+        if (fields?.length) {
+            const cfg = (bapp.config ??= {})
+            const push = () => {
+                clearTimeout(saveTimers[`cfg:${bapp.id}`])
+                saveTimers[`cfg:${bapp.id}`] = setTimeout(() => api.setButtonAppConfig(profile.page, bapp.id, cfg), 250)
+            }
+            box.append(h('h3', {}, 'Settings'), ...fields.map(f => h('div', { class: 'row' }, h('label', {}, f.label),
+                h('input', { type: 'text', value: cfg[f.key] ?? '', placeholder: f.placeholder ?? '', oninput: e => { cfg[f.key] = e.target.value; push() } }))))
+            if (bapp.type === 'launch') box.append(h('p', { class: 'hint' }, 'Tap to start it, tap again to ask it to close, hold to kill it. "Match" is how it recognises the program: it has to appear in the program\'s own name or its first argument, so a shell or editor that merely mentions it doesn\'t count. Stopping goes by process id, looked up as you press.'))
+        }
         // What a press on it does (any of its keys), besides what the app itself
         // does; apps whose presses are all their own (the keyboard) don't offer it
         if (bappDefs[bapp.type]?.touchActions === false) return
