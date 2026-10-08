@@ -111,7 +111,7 @@ export class VirtualDevice extends EventEmitter {
         if (ev.kind === 'down' || ev.kind === 'up') this.emit(ev.kind, { id: ev.id })
         else if (ev.kind === 'rotate') this.emit('rotate', { id: ev.id, delta: ev.delta })
         else if (ev.kind === 'touchstart') {
-            this.touch = { id: ++this.touchIds, target: ev.screen ? { screen: ev.screen } : { screen: 'center', key: ev.key } }
+            this.touch = { id: ++this.touchIds, x: ev.x ?? 0, y: ev.y ?? 0, target: ev.screen ? { screen: ev.screen } : { screen: 'center', key: ev.key } }
             this.emit('touchstart', { changedTouches: [this.touch], touches: [this.touch] })
         } else if (ev.kind === 'touchend' && this.touch) {
             const touch = this.touch

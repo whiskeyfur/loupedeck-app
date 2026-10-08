@@ -44,7 +44,7 @@ function pressable(node, id) {
 // Knobs and the dial: a click presses; dragging sideways turns instead
 // (right = clockwise), one tick per DRAG_STEP pixels. The knob graphic turns along.
 // (faders drag up and down instead: up = clockwise)
-function knob(node, id, vertical = false) {
+function knob(node, id, vertical = false, round = false) {
     let angle = 0
     const spin = ticks => { angle += ticks * 15; node.style.setProperty('--rot', `${angle}deg`) }
     node.addEventListener('mousedown', e => {
@@ -62,10 +62,21 @@ function knob(node, id, vertical = false) {
                 sent += delta
             }
         }
-        const up = () => {
+        const up = ev => {
             window.removeEventListener('mousemove', move)
             node.classList.remove('down')
-            if (!dragging) { send({ kind: 'down', id }); send({ kind: 'up', id }) }
+            if (dragging) return
+            // The dial's face is a touch screen: send where it was touched, in
+            // the screen's own 240 x 240, so a wedge app knows which one it was
+            if (round) {
+                const r = node.getBoundingClientRect()
+                const at = ev ?? e
+                send({ kind: 'touchstart', screen: 'knob', x: ((at.clientX - r.left) / r.width) * 240, y: ((at.clientY - r.top) / r.height) * 240 })
+                send({ kind: 'touchend' })
+                return
+            }
+            send({ kind: 'down', id })
+            send({ kind: 'up', id })
         }
         node.classList.add('down')
         window.addEventListener('mousemove', move)
@@ -130,7 +141,7 @@ let dialImg = null
 if (info.ct) {
     for (const [id, label] of Object.entries(SQUARE)) pressable(el('div', 'vbtn square', at(layout.pos[id]), label), id)
     const dial = el('div', 'vbtn dial', at(layout.pos.knobCT))
-    knob(dial, 'knobCT')
+    knob(dial, 'knobCT', false, true)
     const face = document.createElement('div')
     face.className = 'vdial'
     dialImg = document.createElement('img')

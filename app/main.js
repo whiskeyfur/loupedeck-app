@@ -589,6 +589,9 @@ handle('bapp:add', (c, page, type, cols, rows, keys) => c.addButtonApp(page, typ
 handle('bapp:remove', (c, page, appId) => c.removeButtonApp(page, appId))
 handle('bapp:actions', (c, page, appId, actions) => c.setButtonAppActions(page, appId, actions))
 handle('bapp:config', (c, page, appId, config) => c.setButtonAppConfig(page, appId, config))
+// The dial's round screen: which app it shows for this game, and its settings
+handle('dial:info', c => ({ apps: c.dialChoices(), current: c.dialRecord() }))
+handle('dial:set', (c, type, config) => c.setDialApp(type, config))
 handle('widget:add', (c, page, type, cols, rows, cells) => c.addWidget(page, type, cols, rows, cells))
 handle('bapp:list', async c => (await import('./button-apps.js')).buttonAppList([c.game]))
 ipcMain.handle('focus:last', () => focus.lastOther)

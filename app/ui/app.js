@@ -564,6 +564,13 @@ function renderInspector() {
         })
     }
 
+    // The app the dial's round screen shows, and its wedges
+    if (c.kind === 'dial') {
+        const slot = h('div')
+        box.append(slot)
+        api.dialInfo().then(info => renderDialApp(slot, info))
+    }
+
     // A deck's screen above its keys can be calibrated to line up with them
     if (c.kind === 'lcd' && controls.some(k => k.kind === 'key')) {
         const cal = profile.calibration
@@ -687,6 +694,60 @@ function renderInspector() {
     if ((st.actions?.hold ?? []).length && !st.hold?.alsoRelease && (st.actions?.press ?? []).some(heldKey) && (st.actions?.release ?? []).some(freedKey)) {
         box.append(h('p', { class: 'hint warn' }, 'Press holds a key down and Release lets it go, but Hold replaces Release — held this long, the key would stay down. Tick "also run Release" next to Hold, or put a "Key up" among the Hold actions.'))
     }
+}
+
+// The dial's round screen: which app it shows for this game, that app's
+// settings, and for a wedge app the wedges themselves
+function renderDialApp(box, info) {
+    const current = info.current ?? null
+    const def = info.apps.find(a => a.type === current?.type) ?? null
+    const config = current?.config ?? {}
+    const push = () => {
+        clearTimeout(saveTimers['dial'])
+        saveTimers['dial'] = setTimeout(() => api.setDialApp(current?.type ?? '', config), 250)
+    }
+    box.append(h('h3', {}, 'Dial screen'),
+        h('div', { class: 'row' }, h('label', {}, 'Shows'),
+            h('select', { onchange: e => api.setDialApp(e.target.value, {}).then(() => api.dialInfo().then(i => { box.replaceChildren(); renderDialApp(box, i) })) },
+                h('option', { value: '', selected: !current }, 'Its own states (text and image)'),
+                info.apps.map(a => h('option', { value: a.type, selected: current?.type === a.type, title: a.description }, a.title)))))
+    if (!def) {
+        box.append(h('p', { class: 'hint' }, 'An app takes over the round screen under the dial and draws it itself. Turning and pressing the dial still run the actions below.'))
+        return
+    }
+    box.append(h('p', { class: 'hint' }, def.description))
+    // Plain settings (the clock's hands)
+    for (const f of def.config ?? []) {
+        if (f.type === 'checkbox') {
+            const cb = h('input', { type: 'checkbox' })
+            cb.checked = config[f.key] ?? f.default ?? false
+            cb.addEventListener('change', () => { config[f.key] = cb.checked; push() })
+            box.append(h('div', { class: 'row' }, h('label', {}, f.label), h('label', { class: 'inline' }, cb, '')))
+        } else {
+            box.append(h('div', { class: 'row' }, h('label', {}, f.label),
+                h('input', { type: 'text', value: config[f.key] ?? '', placeholder: f.placeholder ?? '', oninput: e => { config[f.key] = e.target.value; push() } })))
+        }
+    }
+    if (!def.wedges) return
+    // Wedges: how many, and what each one is
+    const count = Math.max(1, Math.min(4, Number(config.count) || (config.wedges ?? []).length || 2))
+    config.count = count
+    config.wedges ??= []
+    box.append(h('div', { class: 'row' }, h('label', {}, 'Wedges'),
+        h('select', { onchange: e => { config.count = Number(e.target.value); api.setDialApp(current.type, config).then(() => api.dialInfo().then(i => { box.replaceChildren(); renderDialApp(box, i) })) } },
+            [1, 2, 3, 4].map(n => h('option', { value: n, selected: count === n }, `${n}`)))))
+    for (let i = 0; i < count; i++) {
+        const wedge = (config.wedges[i] ??= {})
+        const list = ((wedge.actions ??= {}).press ??= [])
+        box.append(h('div', { class: 'trigger' },
+            h('div', { class: 'head' }, `Wedge ${i + 1}`, h('span', { class: 'spacer' }),
+                h('input', { type: 'text', value: wedge.label ?? '', placeholder: 'label', style: 'width:96px', oninput: e => { wedge.label = e.target.value; push() } }),
+                h('input', { type: 'color', value: wedge.color ?? '#ff7700', oninput: e => { wedge.color = e.target.value; push() } }),
+                h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); push(); renderInspector() } } },
+                    h('option', { value: '' }, '+ Add action'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))),
+            list.length ? list.map((a, k) => actionRow(a, list, k, push)) : h('div', { class: 'empty' }, 'Nothing happens')))
+    }
+    box.append(h('p', { class: 'hint' }, 'Wedges start at the top and go clockwise, the first one centred on twelve o\'clock. Touch one on the dial to run its actions.'))
 }
 
 // ---------- microapps ----------
@@ -1201,13 +1262,15 @@ function newAction(type) {
     return { type, ms: 100 }
 }
 
-function actionRow(a, list, i) {
-    const set = (k, cast = v => v, rebuild = false) => e => { a[k] = cast(e.target.value); save(rebuild) }
-    const remove = h('button', { class: 'x danger', title: 'Remove', onclick: () => { list.splice(i, 1); save(true) } }, '✕')
+function actionRow(a, list, i, store = null) {
+    // Most rows edit the selected control; a wedge's rows save through its own store
+    const commit = store ? ((rebuild = false) => { store(); if (rebuild) renderInspector() }) : save
+    const set = (k, cast = v => v, rebuild = false) => e => { a[k] = cast(e.target.value); commit(rebuild) }
+    const remove = h('button', { class: 'x danger', title: 'Remove', onclick: () => { list.splice(i, 1); commit(true) } }, '✕')
     const typeLabel = h('strong', { style: 'font-size:12px;width:92px' }, ACTION_TYPES[a.type])
     if (a.type === 'key') {
         const input = h('input', { type: 'text', value: a.keys, placeholder: 'e.g. ctrl+shift+g', oninput: set('keys') })
-        const rec = h('button', { onclick: () => recordKeys(input, rec, v => { a.keys = v; save() }) }, 'Record')
+        const rec = h('button', { onclick: () => recordKeys(input, rec, v => { a.keys = v; commit() }) }, 'Record')
         return h('div', { class: 'action' }, typeLabel, input, rec,
             h('select', { onchange: set('mode', String, true) }, ['tap', 'down', 'up'].map(m => h('option', { value: m, selected: a.mode === m }, { tap: 'Tap', down: 'Key down', up: 'Key up' }[m]))),
             a.mode === 'tap' && h('span', { class: 'hint' }, 'hold'), a.mode === 'tap' && h('input', { type: 'number', min: 0, value: a.hold ?? 60, oninput: set('hold', Number) }), a.mode === 'tap' && h('span', { class: 'hint' }, 'ms'),
@@ -1217,7 +1280,7 @@ function actionRow(a, list, i) {
         const chosen = elite.actions[a.action]
         const toggleNote = chosen?.toggle ? ` · toggle (${chosen.toggle.states.join(' / ')})` : ''
         const status = !a.action ? 'Pick a game action' : !chosen ? 'Not in your current bindings' : chosen.combo ? `Sends ${chosen.label}` : chosen.label ? `Bound to ${chosen.label}, which can't be sent` : 'No keyboard key bound in the game'
-        const pick = id => { a.action = id; makeToggleStates(a); save(true) }
+        const pick = id => { a.action = id; makeToggleStates(a); commit(true) }
         const select = h('select', { class: 'elite', onchange: e => e.target.value && pick(e.target.value) })
         const search = h('input', {
             type: 'text', class: 'elite-search', placeholder: 'Search actions…',
@@ -1234,7 +1297,7 @@ function actionRow(a, list, i) {
     }
     if (a.type === 'command') return h('div', { class: 'action' }, typeLabel, h('input', { type: 'text', value: a.command, placeholder: 'shell command', oninput: set('command') }), remove)
     if (a.type === 'delay') return h('div', { class: 'action' }, typeLabel,
-        h('input', { type: 'number', min: 0, step: 0.1, value: (Number(a.ms) || 0) / 1000, oninput: e => { a.ms = Math.round(Number(e.target.value) * 1000); save() } }), h('span', { class: 'hint' }, 'seconds'), remove)
+        h('input', { type: 'number', min: 0, step: 0.1, value: (Number(a.ms) || 0) / 1000, oninput: e => { a.ms = Math.round(Number(e.target.value) * 1000); commit() } }), h('span', { class: 'hint' }, 'seconds'), remove)
     if (a.type === 'vibrate') return h('div', { class: 'action' }, typeLabel,
         h('select', { onchange: set('pattern', String) }, HAPTICS.map(v => h('option', { value: v, selected: a.pattern === v }, v.toLowerCase().replace(/_/g, ' ')))),
         h('span', { class: 'hint' }, 'Loupedeck and Razer decks buzz; phones and tablets buzz in the browser. Stream Decks have no motor and ignore it.'), remove)
@@ -1246,7 +1309,7 @@ function actionRow(a, list, i) {
             h('select', { onchange: set('op', String, true) }, [['up', 'Brighter by'], ['down', 'Dimmer by'], ['set', 'Set to']].map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
             h('input', { type: 'number', min: a.op === 'set' ? 0 : 1, max: 100, step: 5, value: a.value ?? 10, style: 'width:64px', oninput: set('value', Number) }),
             h('span', { class: 'hint' }, '% on'),
-            h('select', { onchange: e => { a.device = e.target.value; save(true) } },
+            h('select', { onchange: e => { a.device = e.target.value; commit(true) } },
                 h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),
                 Object.entries(allPages).filter(([id]) => id !== currentDevice).map(([id, d]) => h('option', { value: id, selected: dev === id }, d.name)),
                 (backlightAvailable || dev === 'kbd') && h('option', { value: 'kbd', selected: dev === 'kbd' }, 'Galleon keyboard backlight'),
@@ -1259,7 +1322,7 @@ function actionRow(a, list, i) {
         const info = allPages[dev || currentDevice] ?? { surfaces: [], apps: [] }
         if (!info.surfaces.some(s => s.id === a.surface)) a.surface = info.surfaces[0]?.id ?? ''
         return h('div', { class: 'action' }, typeLabel,
-            h('select', { onchange: e => { a.device = e.target.value; a.surface = ''; save(true) } },
+            h('select', { onchange: e => { a.device = e.target.value; a.surface = ''; commit(true) } },
                 h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),
                 Object.entries(allPages).filter(([id, d]) => id !== currentDevice && d.surfaces.length).map(([id, d]) => h('option', { value: id, selected: dev === id }, d.name))),
             info.surfaces.length ? h('select', { onchange: set('surface') }, info.surfaces.map(s => h('option', { value: s.id, selected: a.surface === s.id }, s.label))) : h('span', { class: 'hint' }, 'no app screens'),
@@ -1272,20 +1335,20 @@ function actionRow(a, list, i) {
         const ops = textual ? [['=', 'is'], ['!=', 'is not'], ['contains', 'contains']] : [['<', '<'], ['<=', '≤'], ['>', '>'], ['>=', '≥'], ['=', '='], ['!=', '≠']]
         const nested = (a.actions ??= [])
         return h('div', { class: 'action if-block' }, h('strong', { style: 'font-size:12px;width:92px' }, 'If'),
-            h('select', { onchange: e => { a.what = e.target.value; if (mods.values.find(v => v.id === a.what)?.text) { a.op = '='; a.value = '' } save(true) } },
+            h('select', { onchange: e => { a.what = e.target.value; if (mods.values.find(v => v.id === a.what)?.text) { a.op = '='; a.value = '' } commit(true) } },
                 Object.entries(Object.groupBy(forGame(mods.values), v => v.group)).map(([g, list]) => h('optgroup', { label: g }, list.map(v => h('option', { value: v.id, selected: a.what === v.id }, v.label)))),
                 !forGame(mods.values).some(v => v.id === a.what) && h('option', { value: a.what, selected: true }, mods.values.find(v => v.id === a.what)?.label ?? `${a.what} (its game module is off)`)),
             h('select', { onchange: set('op') }, ops.map(([v, t]) => h('option', { value: v, selected: a.op === v }, t))),
-            h('input', { type: textual ? 'text' : 'number', value: a.value ?? '', style: textual ? '' : 'width:90px', placeholder: textual ? (a.what === 'legal' ? 'Clean, Wanted…' : 'name') : '', oninput: e => { a.value = textual ? e.target.value : Number(e.target.value); save() } }),
+            h('input', { type: textual ? 'text' : 'number', value: a.value ?? '', style: textual ? '' : 'width:90px', placeholder: textual ? (a.what === 'legal' ? 'Clean, Wanted…' : 'name') : '', oninput: e => { a.value = textual ? e.target.value : Number(e.target.value); commit() } }),
             remove,
             h('div', { class: 'nested' },
                 nested.length ? nested.map((x, k) => actionRow(x, nested, k)) : h('div', { class: 'empty' }, 'then do nothing'),
-                h('select', { onchange: e => { if (e.target.value) { nested.push(newAction(e.target.value)); save(true) } } },
+                h('select', { onchange: e => { if (e.target.value) { nested.push(newAction(e.target.value)); commit(true) } } },
                     h('option', { value: '' }, '+ Then…'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))))
     }
     if (a.type === 'if') {
         const b = BINDING_BY_ID[a.state]
-        const stateSel = h('select', { onchange: e => { a.state = e.target.value; a.value = Math.min(Number(a.value) || 0, 1); save(true) } },
+        const stateSel = h('select', { onchange: e => { a.state = e.target.value; a.value = Math.min(Number(a.value) || 0, 1); commit(true) } },
             Object.entries(Object.groupBy(forGame(BINDINGS), x => x.group)).map(([g, list]) => h('optgroup', { label: g },
                 list.map(x => h('option', { value: x.id, selected: a.state === x.id }, x.label)))))
         const valueSel = h('select', { onchange: set('value', Number) }, (b?.states ?? ['Off', 'On']).map((n, k) => h('option', { value: k, selected: Number(a.value) === k }, n)))
@@ -1293,7 +1356,7 @@ function actionRow(a, list, i) {
         return h('div', { class: 'action if-block' }, h('strong', { style: 'font-size:12px;width:92px' }, 'If'), stateSel, h('span', { class: 'hint' }, 'is'), valueSel, remove,
             h('div', { class: 'nested' },
                 nested.length ? nested.map((x, k) => actionRow(x, nested, k)) : h('div', { class: 'empty' }, 'then do nothing'),
-                h('select', { onchange: e => { if (e.target.value) { nested.push(newAction(e.target.value)); save(true) } } },
+                h('select', { onchange: e => { if (e.target.value) { nested.push(newAction(e.target.value)); commit(true) } } },
                     h('option', { value: '' }, '+ Then…'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))))
     }
     if (a.type === 'page') {
@@ -1301,7 +1364,7 @@ function actionRow(a, list, i) {
         const dev = a.device && a.device !== currentDevice ? a.device : ''
         const pages = dev ? (allPages[dev]?.pages ?? []) : profile.pages.map(p => ({ id: p.id, name: p.name }))
         if (a.op === 'set' && !pages.some(p => p.id === a.pageId)) a.pageId = pages[Math.min(Number(a.index) || 0, pages.length - 1)]?.id
-        const deviceSel = h('select', { onchange: e => { a.device = e.target.value; delete a.pageId; save(true) } },
+        const deviceSel = h('select', { onchange: e => { a.device = e.target.value; delete a.pageId; commit(true) } },
             h('option', { value: '', selected: !dev }, `this device (${deviceNames[currentDevice]})`),
             Object.entries(allPages).filter(([id]) => id !== currentDevice).map(([id, d]) => h('option', { value: id, selected: dev === id }, d.name)))
         // Reads as "Go to <device>'s <page>" or "Next page on <device>"
@@ -1310,7 +1373,7 @@ function actionRow(a, list, i) {
             a.op !== 'set' && h('span', { class: 'hint' }, 'on'),
             deviceSel,
             a.op === 'set' && h('span', { class: 'hint' }, "'s"),
-            a.op === 'set' && h('select', { onchange: e => { a.pageId = e.target.value; save() } }, pages.map(pg => h('option', { value: pg.id, selected: a.pageId === pg.id }, pg.name))),
+            a.op === 'set' && h('select', { onchange: e => { a.pageId = e.target.value; commit() } }, pages.map(pg => h('option', { value: pg.id, selected: a.pageId === pg.id }, pg.name))),
             remove)
     }
     if (a.type === 'state') {

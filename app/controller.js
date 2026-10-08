@@ -16,6 +16,7 @@ import { focusMatches } from './focus.js'
 import { createButtonApp, buttonAppDef } from './button-apps.js'
 import './stat-apps.js'
 import './launch-app.js'
+import { createDialApp, dialAppDef, dialAppList } from './dial-apps.js'
 import { processWatch } from './process-watch.js'
 import { systemStats } from './system-stats.js'
 import { themeFor } from './themes.js'
@@ -93,7 +94,7 @@ export class Controller extends EventEmitter {
         const on = (emitter, ev, fn) => { emitter.on(ev, fn); this.unlisten.push(() => emitter.off(ev, fn)) }
         for (const m of modules.list()) {
             on(m, 'triggers', t => { if (modules.enabled(m.id)) this.runRules(t) })
-            on(m, 'state', () => { this.syncBindings(); this.refreshButtonApps(m.id) })
+            on(m, 'state', () => { this.syncBindings(); this.refreshButtonApps(m.id); if (m.id === this.game) this.refreshDial() })
             on(m, 'apps', () => this.scheduleApps())
             on(m, 'toast', t => { if (m.id === this.game) this.toast(t) })
             on(m, 'contexts', contexts => {
@@ -134,6 +135,15 @@ export class Controller extends EventEmitter {
         // A tablet last seen the other way round starts on that orientation's profile
         if (this.entry.web && this.entry.screen) await this.setOrientation(Controller.orientationOf(this.entry.screen))
         this.startApps()
+        // A clock or a ship's rings redraw on their own: every second when
+        // something wants a second hand, every fifteen otherwise
+        this.dialTimer = setInterval(() => {
+            const app = this.dialApp()
+            if (!app) return
+            const def = dialAppDef(this.dialRecord()?.type)
+            const fast = def?.seconds || app.wantsSeconds
+            if (fast || Date.now() - (this.dialDrawn ?? 0) > 15000) { this.dialDrawn = Date.now(); this.refreshDial() }
+        }, 1000)
         // Countdown apps (missions, carrier) redraw every few seconds
         this.liveTimer = setInterval(async () => {
             for (const [surface, app] of Object.entries(this.apps)) if (isLive(app)) { await app.update().catch(() => {}); this.drawApp(surface) }
@@ -145,6 +155,7 @@ export class Controller extends EventEmitter {
     async stop() {
         this.stopping = true
         clearInterval(this.liveTimer)
+        clearInterval(this.dialTimer)
         this.clearHolds()
         for (const off of this.unlisten) off()
         if (this.ownsShared) this.keyboard.stop()
@@ -512,6 +523,61 @@ export class Controller extends EventEmitter {
         return tile
     }
 
+    // ---- dial apps (dial-apps.js): the CT's round screen under the dial ----
+
+    // What the dial shows for the game showing: { type, config } or nothing
+    dialRecord() { return (this.profile?.dial ?? {})[this.game] ?? null }
+
+    // The apps this device can offer: only a deck with a dial has anywhere to
+    // put one, and only the games that are on contribute theirs
+    dialChoices() {
+        if (!this.controls.some(c => c.kind === 'dial')) return []
+        return dialAppList(this.modules.enabled(this.game) ? [this.game] : [])
+    }
+
+    // The running app, rebuilt whenever the record changes
+    dialApp() {
+        const record = this.dialRecord()
+        if (!record?.type || !dialAppDef(record.type)) { this.dial = null; return null }
+        if (!this.dial || this.dialSig !== JSON.stringify(record)) {
+            const def = dialAppDef(record.type)
+            this.dial = createDialApp(record, this.modules.get(def.module)?.shared ?? { settings: this.settings })
+            this.dialSig = JSON.stringify(record)
+        }
+        return this.dial
+    }
+
+    async setDialApp(type, config) {
+        const dial = (this.profile.dial ??= {})
+        if (!type) delete dial[this.game]
+        else dial[this.game] = { type, config: config ?? dial[this.game]?.config ?? {} }
+        this.dial = null
+        this.saveProfile()
+        await this.pushToDevice('knobCT')
+        this.emit('preview', { id: 'knobCT', images: await this.preview('knobCT') })
+    }
+
+    // Draw the dial again, for an app that shows the time or the game's state
+    async refreshDial() {
+        if (!this.dialApp()) return
+        await this.pushToDevice('knobCT')
+        this.emit('preview', { id: 'knobCT', images: await this.preview('knobCT') })
+    }
+
+    // A touch on the dial's screen, in its own coordinates: a wedge app turns
+    // it into actions, anything else treats it as a press of the dial
+    async tapDial(x, y) {
+        const app = this.dialApp()
+        const control = this.controls.find(c => c.kind === 'dial')
+        if (!app?.tap || !control) return false
+        const hit = app.tap(x, y, control.display.w)
+        if (!hit) return false
+        this.emit('input', { id: 'knobCT', trigger: 'press', ignored: false })
+        if (hit.actions?.length) await this.runSequence('knobCT', hit.actions, `Dial: ${hit.label}`)
+        else this.log(`Dial: ${hit.label} has no actions yet`)
+        return true
+    }
+
     // The colours of the game showing (themes.js)
     theme() { return themeFor(this.game, this.settings) }
 
@@ -693,6 +759,8 @@ export class Controller extends EventEmitter {
         const control = this.control(id)
         const states = this.data(id).states
         if (!control.display) return states.map(() => null)
+        // The dial shows its app, when it has one
+        if (control.kind === 'dial' && this.dialApp()) return [(await this.renderControl(id)).toDataURL()]
         // A key that's part of a button app shows the app's key
         const ba = this.buttonAppKey(id)
         if (ba?.app?.draw) return [this.buttonAppTile(ba, control).toDataURL()]
@@ -732,6 +800,15 @@ export class Controller extends EventEmitter {
     async renderControl(id) {
         const control = this.control(id)
         if (!control.display) return null
+        if (control.kind === 'dial') {
+            const app = this.dialApp()
+            if (app) {
+                const size = control.display.w
+                const canvas = createCanvas(size, control.display.h)
+                try { app.draw(canvas.getContext('2d'), size, this.theme()) } catch (err) { this.log(`Dial app: ${err.message}`) }
+                return canvas
+            }
+        }
         const ba = isPaged(id) && this.buttonAppKey(id)
         if (ba?.app?.draw) return this.buttonAppTile(ba, control)
         const state = ba ? this.buttonAppState(ba, control) : this.currentState(id)
@@ -1154,6 +1231,13 @@ export class Controller extends EventEmitter {
                 // The CT's dial has a round screen of its own: touching it is a
                 // press of the dial, like touching a key is a press of the key
                 if (t.target.screen === 'knob') {
+                    // A wedge app takes the touch where it landed; with no app
+                    // (or one that doesn't want it) it's a press of the dial
+                    const control = this.controls.find(c => c.kind === 'dial')
+                    if (control && this.dialApp()?.tap) {
+                        this.tapDial(t.x, t.y)
+                        continue
+                    }
                     this.touchKeys.set(t.id, 'knobCT')
                     this.beginPress('knobCT')
                     continue

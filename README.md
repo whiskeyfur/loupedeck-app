@@ -101,6 +101,17 @@ For each control you can:
   **Alerts**: pick a screen and game events flash on it (interdiction, fuel
   low, shields down, mission complete, valuable scans, docking pad…).
   **Data sharing** (EDDN, EDSM, Inara) is off until switched on there.
+- **Dial apps** (the CT's round screen under the dial): click the dial in the
+  picture and pick what its screen shows, per game. **Clock** is an analogue
+  face with the date, and an optional second hand. **Wedges** splits the dial
+  into one, two, three or four buttons with divider lines, each with its own
+  label, colour and actions — they start at the top and go clockwise, the first
+  centred on twelve o'clock, and touching one on the device runs its actions.
+  Elite adds **Shields & hull**: shields and hull as concentric rings (blue when
+  shields are up, red when they're down; the hull ring turns amber then red as
+  it goes), with fuel and cargo under them. With no app the dial shows its own
+  states as before, and turning or pressing it still runs its actions. Core apps
+  go in `app/dial-apps.js`, a game's in `modules/<game>/dial-apps.js`.
 - **Switch app** action: put a chosen app, the next app, or none on a screen
   of this or another device (e.g. a key that cycles the Galleon screen).
 - **If value…** action: compare fuel %, hull %, cargo, jumps left, credits,

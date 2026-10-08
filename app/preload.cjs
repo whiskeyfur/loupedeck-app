@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('api', {
     addWidget: (page, type, cols, rows, cells) => call('widget:add', page, type, cols, rows, cells),
     setButtonAppActions: (page, appId, actions) => call('bapp:actions', page, appId, actions),
     setButtonAppConfig: (page, appId, config) => call('bapp:config', page, appId, config),
+    dialInfo: () => call('dial:info'),
+    setDialApp: (type, config) => call('dial:set', type, config),
     buttonAppList: () => call('bapp:list'),
     lastFocus: () => ipcRenderer.invoke('focus:last'),
     setAutoPages: on => call('autopages', on),

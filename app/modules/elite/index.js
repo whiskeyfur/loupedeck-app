@@ -23,6 +23,7 @@ import { ELITE_APPS } from './apps.js'
 import { registerApps } from '../../microapps.js'
 import { registerButtonApps } from '../../button-apps.js'
 import { ELITE_BUTTON_APPS } from './button-apps.js'
+import './dial-apps.js'
 
 registerApps('elite', ELITE_APPS)
 registerButtonApps('elite', ELITE_BUTTON_APPS)
