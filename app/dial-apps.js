@@ -144,6 +144,7 @@ class WedgeDial {
     static title = 'Wedges (buttons)'
     static description = 'Splits the dial into one, two, three or four wedges, each with its own label and actions'
     static wedges = true // the editor offers a wedge editor for it
+    static config = [{ key: 'holdMs', label: 'Hold after', type: 'ms', default: 600 }]
 
     constructor(record) { this.record = record }
     get list() {
@@ -209,11 +210,18 @@ class WedgeDial {
         }
     }
 
+    // Which wedge was touched, and what it does on a tap and on being held
     tap(x, y, size) {
         const i = this.wedgeAt(x, y, size)
         if (i < 0) return null
         const wedge = this.list[i] ?? {}
-        return { label: `${wedge.label ?? `Wedge ${i + 1}`}`, actions: wedge.actions?.press ?? [] }
+        return {
+            index: i,
+            label: String(wedge.label ?? `Wedge ${i + 1}`),
+            press: wedge.actions?.press ?? [],
+            hold: wedge.actions?.hold ?? [],
+            holdMs: Math.max(200, Number(this.record?.config?.holdMs) || 600),
+        }
     }
 }
 

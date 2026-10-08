@@ -564,21 +564,42 @@ export class Controller extends EventEmitter {
         this.emit('preview', { id: 'knobCT', images: await this.preview('knobCT') })
     }
 
-    // A touch on the dial's screen, in its own coordinates: a wedge app turns
-    // it into actions, anything else treats it as a press of the dial
-    async tapDial(x, y) {
+    // A touch on the dial's screen, in its own coordinates. A wedge app turns
+    // it into one of its wedges, which gets a tap and a hold of its own, just
+    // like a key: the tap runs when the finger lifts, the hold at its threshold.
+    startDialTouch(x, y) {
         const app = this.dialApp()
         const control = this.controls.find(c => c.kind === 'dial')
         if (!app?.tap || !control) return false
         const hit = app.tap(x, y, control.display.w)
         if (!hit) return false
+        this.dialHit = hit
         this.emit('input', { id: 'knobCT', trigger: 'press', ignored: false })
-        if (hit.actions?.length) await this.runSequence('knobCT', hit.actions, `Dial: ${hit.label}`)
-        else this.log(`Dial: ${hit.label} has no actions yet`)
+        if (!hit.hold?.length) return true
+        this.holdTimers ??= {}
+        clearTimeout(this.holdTimers.knobCT?.timer)
+        this.holdTimers.knobCT = { alsoRelease: false, timer: setTimeout(() => {
+            delete this.holdTimers.knobCT
+            this.stopHoldRing('knobCT')
+            ;(this.holdFired ??= new Map()).set('knobCT', false)
+            this.emit('input', { id: 'knobCT', trigger: 'hold', ignored: false })
+            this.runSequence('knobCT', hit.hold, `Dial: ${hit.label} hold`).catch(err => this.log(err.message))
+        }, hit.holdMs) }
+        this.startHoldRing('knobCT', { hold: {} }, hit.holdMs)
         return true
     }
 
-    // The colours of the game showing (themes.js)
+    // The finger came off: unless its hold already ran, this was a tap
+    async endDialTouch() {
+        const hit = this.dialHit
+        this.dialHit = null
+        if (!hit) return
+        if (this.endHold('knobCT')) return
+        if (hit.press?.length) await this.runSequence('knobCT', hit.press, `Dial: ${hit.label}`)
+        else this.log(`Dial: ${hit.label} has no actions yet`)
+    }
+
+    // The colours of the game showing (themes.js)    // The colours of the game showing (themes.js)
     theme() { return themeFor(this.game, this.settings) }
 
     // The colours changed (Desktop's colour was picked): redraw what uses them
@@ -1234,8 +1255,8 @@ export class Controller extends EventEmitter {
                     // A wedge app takes the touch where it landed; with no app
                     // (or one that doesn't want it) it's a press of the dial
                     const control = this.controls.find(c => c.kind === 'dial')
-                    if (control && this.dialApp()?.tap) {
-                        this.tapDial(t.x, t.y)
+                    if (control && this.dialApp()?.tap && this.startDialTouch(t.x, t.y)) {
+                        this.touchKeys.set(t.id, 'dial')
                         continue
                     }
                     this.touchKeys.set(t.id, 'knobCT')
@@ -1254,6 +1275,7 @@ export class Controller extends EventEmitter {
                 const id = this.touchKeys.get(t.id)
                 if (!id) continue
                 this.touchKeys.delete(t.id)
+                if (id === 'dial') { this.endDialTouch(); continue }
                 this.endPress(id)
             }
         })

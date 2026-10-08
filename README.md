@@ -106,7 +106,11 @@ For each control you can:
   face with the date, and an optional second hand. **Wedges** splits the dial
   into one, two, three or four buttons with divider lines, each with its own
   label, colour and actions — they start at the top and go clockwise, the first
-  centred on twelve o'clock, and touching one on the device runs its actions.
+  centred on twelve o'clock. Each wedge is a button in its own right: a **tap**
+  runs when you lift your finger, and **holding** one past the threshold (set
+  for the app, 0.6 s by default) runs its Hold actions instead, with the ring
+  filling on the dial while you hold. Pressing the dial itself still runs the
+  dial's own actions.
   Elite adds **Shields & hull**: shields and hull as concentric rings (blue when
   shields are up, red when they're down; the hull ring turns amber then red as
   it goes), with fuel and cargo under them. With no app the dial shows its own

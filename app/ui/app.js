@@ -718,7 +718,12 @@ function renderDialApp(box, info) {
     box.append(h('p', { class: 'hint' }, def.description))
     // Plain settings (the clock's hands)
     for (const f of def.config ?? []) {
-        if (f.type === 'checkbox') {
+        if (f.type === 'ms') {
+            box.append(h('div', { class: 'row' }, h('label', {}, f.label),
+                h('input', { type: 'number', min: 0.2, max: 10, step: 0.1, style: 'width:64px', value: ((Number(config[f.key]) || f.default || 600) / 1000).toFixed(1),
+                    oninput: e => { config[f.key] = Math.round((Number(e.target.value) || 0.6) * 1000); push() } }),
+                h('span', { class: 'hint' }, 'seconds held')))
+        } else if (f.type === 'checkbox') {
             const cb = h('input', { type: 'checkbox' })
             cb.checked = config[f.key] ?? f.default ?? false
             cb.addEventListener('change', () => { config[f.key] = cb.checked; push() })
@@ -738,16 +743,21 @@ function renderDialApp(box, info) {
             [1, 2, 3, 4].map(n => h('option', { value: n, selected: count === n }, `${n}`)))))
     for (let i = 0; i < count; i++) {
         const wedge = (config.wedges[i] ??= {})
-        const list = ((wedge.actions ??= {}).press ??= [])
-        box.append(h('div', { class: 'trigger' },
-            h('div', { class: 'head' }, `Wedge ${i + 1}`, h('span', { class: 'spacer' }),
-                h('input', { type: 'text', value: wedge.label ?? '', placeholder: 'label', style: 'width:96px', oninput: e => { wedge.label = e.target.value; push() } }),
-                h('input', { type: 'color', value: wedge.color ?? '#ff7700', oninput: e => { wedge.color = e.target.value; push() } }),
-                h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); push(); renderInspector() } } },
-                    h('option', { value: '' }, '+ Add action'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))),
-            list.length ? list.map((a, k) => actionRow(a, list, k, push)) : h('div', { class: 'empty' }, 'Nothing happens')))
+        wedge.actions ??= {}
+        box.append(h('div', { class: 'row' }, h('label', {}, `Wedge ${i + 1}`),
+            h('input', { type: 'text', value: wedge.label ?? '', placeholder: 'label', style: 'width:120px', oninput: e => { wedge.label = e.target.value; push() } }),
+            h('input', { type: 'color', value: wedge.color ?? '#ff7700', oninput: e => { wedge.color = e.target.value; push() } })))
+        // A wedge is a button, so it gets a tap and a hold like any other
+        for (const [trig, title] of [['press', 'Tap'], ['hold', 'Hold']]) {
+            const list = (wedge.actions[trig] ??= [])
+            box.append(h('div', { class: 'trigger' },
+                h('div', { class: 'head' }, title, h('span', { class: 'spacer' }),
+                    h('select', { onchange: e => { if (e.target.value) { list.push(newAction(e.target.value)); push(); renderInspector() } } },
+                        h('option', { value: '' }, '+ Add action'), Object.entries(gameActions()).map(([v, n]) => h('option', { value: v }, n)))),
+                list.length ? list.map((a, k) => actionRow(a, list, k, push)) : h('div', { class: 'empty' }, 'Nothing happens')))
+        }
     }
-    box.append(h('p', { class: 'hint' }, 'Wedges start at the top and go clockwise, the first one centred on twelve o\'clock. Touch one on the dial to run its actions.'))
+    box.append(h('p', { class: 'hint' }, 'Wedges start at the top and go clockwise, the first one centred on twelve o\'clock. A tap runs on lifting your finger; holding past the threshold runs Hold instead, with the ring filling on the dial while you hold. Pressing the dial itself still runs the dial\'s own actions below.'))
 }
 
 // ---------- microapps ----------
