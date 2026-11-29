@@ -464,6 +464,7 @@ async function refreshElite() {
 }
 
 async function select(id) {
+    if (id !== selected) flushSaves()
     await refreshElite()
     selected = id
     if (id === RULES || id === APPS || id === MODULES || id === SETTINGS || id === SCREEN) { renderInspector(); updateDevice(); return }
@@ -473,6 +474,27 @@ async function select(id) {
 }
 
 const saveTimers = {}
+// Pending debounced saves, so leaving a panel doesn't lose the last keystroke
+const pendingSaves = {}
+
+// Save a little after the typing stops rather than on every keystroke. The
+// panel is never redrawn for this: redrawing mid-edit takes the focus and the
+// caret with it, which is what made typing in these boxes so unpleasant.
+function laterSave(key, fn, ms = 400) {
+    clearTimeout(saveTimers[key])
+    pendingSaves[key] = fn
+    saveTimers[key] = setTimeout(() => { delete pendingSaves[key]; fn() }, ms)
+}
+
+// Everything still waiting, run now: called when the panel changes, so a save
+// can't be left behind by switching away from it
+function flushSaves() {
+    for (const [key, fn] of Object.entries(pendingSaves)) {
+        clearTimeout(saveTimers[key])
+        delete pendingSaves[key]
+        try { fn() } catch {}
+    }
+}
 function save(rebuild = false) {
     if (selected === RULES) {
         clearTimeout(saveTimers[RULES])
@@ -519,10 +541,7 @@ function renderInspector() {
         const fields = bappDefs[bapp.type]?.config
         if (fields?.length) {
             const cfg = (bapp.config ??= {})
-            const push = () => {
-                clearTimeout(saveTimers[`cfg:${bapp.id}`])
-                saveTimers[`cfg:${bapp.id}`] = setTimeout(() => api.setButtonAppConfig(profile.page, bapp.id, cfg), 250)
-            }
+            const push = () => laterSave(`cfg:${bapp.id}`, () => api.setButtonAppConfig(profile.page, bapp.id, cfg))
             box.append(h('h3', {}, 'Settings'), ...fields.map(f => h('div', { class: 'row' }, h('label', {}, f.label),
                 h('input', { type: 'text', value: cfg[f.key] ?? '', placeholder: f.placeholder ?? '', oninput: e => { cfg[f.key] = e.target.value; push() } }))))
             if (bapp.type === 'launch') box.append(h('p', { class: 'hint' }, 'Tap to start it, tap again to ask it to close, hold to kill it. "Match" is how it recognises the program: it has to appear in the program\'s own name or its first argument, so a shell or editor that merely mentions it doesn\'t count. Stopping goes by process id, looked up as you press. The key shows the program\'s own icon, the one the desktop menus use; "Icon" takes a file or an icon name instead, or "none" to go back to text.'))
@@ -721,8 +740,7 @@ function renderDialApp(box, info) {
     // before the panel is rebuilt, because the rebuild reads it back from the
     // app — do it the other way round and the read undoes the edit
     const push = () => {
-        clearTimeout(saveTimers['dial'])
-        saveTimers['dial'] = setTimeout(() => api.setDialApp(current?.type ?? '', config), 250)
+        laterSave('dial', () => api.setDialApp(current?.type ?? '', config))
     }
     const pushNow = async () => {
         clearTimeout(saveTimers['dial'])
@@ -861,7 +879,7 @@ document.getElementById('notices-link').addEventListener('click', e => { e.preve
 // which limits, and which way round. An empty value leaves the slot out.
 function barRows(surface, info) {
     const bars = [0, 1, 2].map(i => ({ value: '', label: '', min: 0, max: 100, dir: 'v', ...(info.bars?.[surface.id]?.[i] ?? {}) }))
-    const push = () => api.setBars(surface.id, bars.filter(b => b.value))
+    const push = () => laterSave(`bars:${surface.id}`, () => api.setBars(surface.id, bars.filter(b => b.value)))
     const rows = bars.map((b, i) => {
         const minIn = h('input', { type: 'number', style: 'width:72px', value: b.min, oninput: e => { b.min = Number(e.target.value); push() } })
         const maxIn = h('input', { type: 'number', style: 'width:72px', value: b.max, oninput: e => { b.max = Number(e.target.value); push() } })
@@ -969,6 +987,10 @@ const FEATURE_NOTES = {
     tiltSelect: 'Pick it per device: right-click a phone or tablet, then "Upside down means…".',
     keyboardBacklight: 'Pick it per action: Brightness → "Galleon keyboard backlight" or "all devices and the keyboard". Needs 72-galleon-backlight.rules installed.',
 }
+// The id of a feature this window just switched, so the broadcast that comes
+// back doesn't redraw the page under the pointer for a change already shown
+let myFeature = null
+
 async function renderSettings(box) {
     const features = await api.features()
     if (selected !== SETTINGS) return
@@ -980,7 +1002,7 @@ async function renderSettings(box) {
         const on = h('input', { type: 'checkbox' })
         on.checked = f.on
         on.disabled = parentOff
-        on.addEventListener('change', () => api.setFeature(id, on.checked))
+        on.addEventListener('change', () => { myFeature = id; api.setFeature(id, on.checked) })
         const indent = `margin-left:${depth * 26}px${parentOff ? ';opacity:.45' : ''}`
         box.append(h('div', { class: 'row', style: indent }, h('label', { class: 'inline' }, on, h('strong', {}, f.label))),
             h('p', { class: 'hint', style: indent }, f.description, FEATURE_NOTES[id] ? ' ' + FEATURE_NOTES[id] : '', parentOff ? ` Needs ${features[f.parent].label} on.` : ''))
@@ -1006,13 +1028,19 @@ async function renderMods(box) {
         for (const m of group) {
             const on = h('input', { type: 'checkbox' })
             on.checked = m.enabled
-            on.addEventListener('change', async () => { await api.setMod(m.key, on.checked); renderInspector() })
+            // No redraw: the list is long, and rebuilding it on every tick
+            // scrolls the page out from under you. Only the note changes.
+            on.addEventListener('change', async () => {
+                await api.setMod(m.key, on.checked)
+                m.enabled = on.checked
+                note.textContent = m.enabled === m.loaded ? '' : '· restart to apply'
+            })
             // Why it isn't running even though it's switched on: a missing or
             // switched-off requirement, or the mod itself failing to load
             const trouble = m.broken ? `broken — ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''
+            const note = h('span', { class: 'hint' }, m.enabled === m.loaded ? '' : '· restart to apply')
             box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
-                h('span', { class: 'hint' }, m.kind),
-                m.enabled && !m.loaded ? h('span', { class: 'hint' }, '· restart to apply') : ''),
+                h('span', { class: 'hint' }, m.kind), note),
                 h('p', { class: 'hint' }, m.description || '', m.requires.length ? ` Needs ${m.requires.join(', ')}.` : '', trouble ? ` (${trouble})` : ''))
         }
     }
@@ -1024,10 +1052,19 @@ async function refreshFeatures() {
     tiltOn = Boolean(f.tiltSelect?.on && f.webDevices?.on)
     await refreshFeatures()
 }
+// Closing or reloading the window shouldn't drop the last thing typed
+window.addEventListener('beforeunload', () => flushSaves())
+
 api.on('features', async () => {
+    const mine = myFeature
+    myFeature = null
     await refreshFeatures()
-    if (selected === SETTINGS) renderInspector()
-    else if (selected && byId[selected]) renderInspector() // the Brightness action's device list
+    // Ours, and nothing hangs off it: the checkbox is already right, and
+    // redrawing would only throw the page back to the top
+    const parents = Object.values(await api.features().catch(() => ({}))).map(f => f.parent)
+    const needsRedraw = !mine || parents.includes(mine)
+    if (selected === SETTINGS && needsRedraw) renderInspector()
+    else if (selected !== SETTINGS && selected && byId[selected]) renderInspector() // the Brightness action's device list
     if (currentModel?.startsWith('web:')) webConf = await api.webInfo(currentDevice)
 })
 
@@ -1785,6 +1822,8 @@ api.on('web:layout', async d => {
 
 // Show one device in the editor
 async function loadDevice(dev, selectId) {
+    // Switching devices is leaving the panel too
+    flushSaves()
     api.setDevice(dev)
     currentDevice = dev
     const init = await api.init()
