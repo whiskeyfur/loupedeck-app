@@ -1,0 +1,10 @@
+{
+  "id": "tilt-select",
+  "name": "Tilt to switch",
+  "kind": "feature",
+  "owner": "core",
+  "description": "Lets a phone or tablet treat upside down as \"tilted to switch pages\" with the picture kept readable. iPadOS reports it unreliably. Pick it per device: right-click a phone or tablet, then \"Upside down means...\".",
+  "requires": [
+    "features/web-devices"
+  ]
+}

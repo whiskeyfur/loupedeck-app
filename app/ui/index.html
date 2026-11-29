@@ -7,24 +7,49 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- The menu bar: set-once things live in here rather than on the canvas -->
+  <nav id="menubar">
+    <div class="menu" id="menu-profile">
+      <button class="menu-btn">Profile</button>
+      <div class="menu-pop">
+        <button id="load-btn" title="Load a profile from a .json file (or drag one onto the window)">Load profile…</button>
+        <button id="save-btn" title="Save this device's profile to a .json file">Save profile…</button>
+      </div>
+    </div>
+    <div class="menu" id="menu-device">
+      <button class="menu-btn">Device</button>
+      <div class="menu-pop">
+        <label class="menu-item"><input type="checkbox" id="autopages"> Auto pages</label>
+        <label class="menu-item" title="Boot animation when the device connects, themed for the active game"><input type="checkbox" id="bootanim"> Boot animation</label>
+        <button id="boot-play" title="Play the boot animation on this device now">▶ Play boot animation</button>
+        <div class="menu-sep"></div>
+        <label class="menu-item"><input type="checkbox" id="follow" checked> Select control when pressed</label>
+        <label class="menu-item range">Brightness <input type="range" id="brightness" min="0" max="1" step="0.05"></label>
+      </div>
+    </div>
+    <div class="menu" id="menu-game">
+      <button class="menu-btn">Game</button>
+      <div class="menu-pop">
+        <button id="modules-btn" title="Turn game modules on or off">Games…</button>
+        <button id="rules-btn">Game triggers…</button>
+      </div>
+    </div>
+    <div class="menu" id="menu-view">
+      <button class="menu-btn">View</button>
+      <div class="menu-pop">
+        <button id="apps-btn" title="Microapps on the side strips or the deck's screen">Apps…</button>
+        <button id="gallery-btn" title="Every deck the app supports, as pictures: click one to add it as a virtual deck">Decks…</button>
+        <button id="settings-btn" title="Features, and the mods that are switched on">Settings…</button>
+      </div>
+    </div>
+  </nav>
+  <!-- Live state stays in sight: which decks there are, and what's running -->
   <header>
     <div id="devices"></div>
     <span id="device-status" class="pill">Device: connecting</span>
     <span id="keyboard-status" class="pill">Keyboard: starting</span>
     <select id="game-pick" title="Which game's pages the devices show. Auto follows the game that's running."></select>
     <span id="game-status" class="pill">No game running</span>
-    <button id="modules-btn" title="Turn game modules on or off, and set up EVE Online">Games</button>
-    <button id="rules-btn">Game triggers</button>
-    <button id="apps-btn" title="Microapps on the side strips or the deck's screen">Apps</button>
-    <button id="gallery-btn" title="Every deck the app supports, as pictures: click one to add it as a virtual deck">Decks</button>
-    <button id="settings-btn" title="Switch features on or off: phones and tablets, tilt to switch, the keyboard backlight">Settings</button>
-    <button id="load-btn" title="Load a profile from a .json file (or drag one onto the window)">Load profile…</button>
-    <button id="save-btn" title="Save this device's profile to a .json file">Save profile…</button>
-    <label class="inline"><input type="checkbox" id="autopages"> Auto pages</label>
-    <label class="inline" title="Boot animation when the device connects, themed for the active game"><input type="checkbox" id="bootanim"> Boot animation</label>
-    <button id="boot-play" title="Play the boot animation on this device now">▶ Boot</button>
-    <label class="inline"><input type="checkbox" id="follow" checked> Select control when pressed</label>
-    <label class="inline">Brightness <input type="range" id="brightness" min="0" max="1" step="0.05"></label>
   </header>
   <main>
     <section id="stage"><div id="pages"></div><div id="page-auto"></div><div id="ct"></div></section>

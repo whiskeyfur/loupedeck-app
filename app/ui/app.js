@@ -76,8 +76,33 @@ function setModules(info) {
     refreshHeader()
 }
 
-// A header item with nothing behind it is clutter: hide it rather than open
-// an empty panel. Each asks the question its own panel would answer.
+// ---------- menu bar ----------
+//
+// Click a title to open it, click away or press Escape to close, and moving
+// along the bar while one is open follows the pointer, the way a menu bar
+// behaves everywhere else.
+const closeMenus = () => document.querySelectorAll('#menubar .menu.open').forEach(m => m.classList.remove('open'))
+
+for (const menu of document.querySelectorAll('#menubar .menu')) {
+    const btn = menu.querySelector('.menu-btn')
+    btn.addEventListener('click', e => {
+        e.stopPropagation()
+        const wasOpen = menu.classList.contains('open')
+        closeMenus()
+        if (!wasOpen) menu.classList.add('open')
+    })
+    menu.addEventListener('mouseenter', () => {
+        if (document.querySelector('#menubar .menu.open') && !menu.hidden) { closeMenus(); menu.classList.add('open') }
+    })
+    // Picking something closes the menu; a tick or the brightness slider
+    // doesn't, so several can be set in one go
+    menu.querySelectorAll('.menu-pop button').forEach(b => b.addEventListener('click', () => closeMenus()))
+}
+document.addEventListener('click', closeMenus)
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus() })
+
+// An item with nothing behind it is clutter: hide it rather than open an
+// empty panel, and hide the whole menu when everything in it has gone.
 function refreshHeader() {
     const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on }
     // Triggers come from the game modules that are loaded and on
@@ -90,6 +115,11 @@ function refreshHeader() {
     show('gallery-btn', Object.keys(modelNames()).length > 0)
     // Games: the modules themselves, or anything a game mod wants to settle
     show('modules-btn', (mods.modules ?? []).length > 0)
+    // A menu whose items have all gone hides too
+    for (const menu of document.querySelectorAll('#menubar .menu')) {
+        const items = [...menu.querySelectorAll('.menu-pop > button, .menu-pop > .menu-item')]
+        menu.hidden = items.length > 0 && items.every(el => el.hidden)
+    }
 }
 // The surfaces the device showing has (strips, its own screen), for the
 // header: set when a device loads
@@ -547,9 +577,14 @@ function save(rebuild = false) {
     if (rebuild) renderInspector()
 }
 
+// Bumped on every redraw. An async panel checks it is still the newest before
+// it appends: two redraws in flight would otherwise both fill the same box
+// and the page would appear twice.
+let renderToken = 0
 function renderInspector() {
     const box = document.getElementById('inspector')
     box.innerHTML = ''
+    renderToken++
     if (!selected) return
     if (selected === RULES) return renderRules(box)
     if (selected === APPS) return renderApps(box)
@@ -1025,8 +1060,9 @@ let myFeature = null
 // A settings panel a game mod asked for (module.settingsPanel()), drawn from
 // data. The base app has no idea what game any of it belongs to: it renders
 // the field types and calls back into the module by name.
-async function renderModPanel(box, panel) {
+async function renderModPanel(box, panel, mine = renderToken) {
     let values = panel.read ? await api.modCall(panel.module, panel.read).catch(() => ({})) : {}
+    if (mine !== renderToken) return
     if (values?.error) values = {}
     box.append(h('h3', {}, panel.title ?? panel.moduleName))
     if (panel.hint) box.append(h('p', { class: 'hint' }, panel.hint))
@@ -1088,25 +1124,10 @@ async function renderModPanel(box, panel) {
 }
 
 async function renderSettings(box) {
-    const features = await api.features()
-    if (selected !== SETTINGS) return
-    box.append(h('h2', {}, 'Settings'), h('div', { class: 'sub' }, 'Features you can switch on or off. Changes take effect straight away.'))
-    // Nested features (tilt under phones and tablets) sit indented under their
-    // parent and are greyed out while it's off
-    const add = (id, f, depth) => {
-        const parentOff = f.parent && !features[f.parent].on
-        const on = h('input', { type: 'checkbox' })
-        on.checked = f.on
-        on.disabled = parentOff
-        on.addEventListener('change', () => { myFeature = id; api.setFeature(id, on.checked) })
-        const indent = `margin-left:${depth * 26}px${parentOff ? ';opacity:.45' : ''}`
-        box.append(h('div', { class: 'row', style: indent }, h('label', { class: 'inline' }, on, h('strong', {}, f.label))),
-            h('p', { class: 'hint', style: indent }, f.description, FEATURE_NOTES[id] ? ' ' + FEATURE_NOTES[id] : '', parentOff ? ` Needs ${features[f.parent].label} on.` : ''))
-        for (const [cid, c] of Object.entries(features)) if (c.parent === id) add(cid, c, depth + 1)
-    }
-    for (const [id, f] of Object.entries(features)) if (!f.parent) add(id, f, 0)
-    await renderMods(box)
-    if (selected === SETTINGS) renderRestart(box)
+    const mine = renderToken
+    box.append(h('h2', {}, 'Settings'), h('div', { class: 'sub' }, 'Everything the app can be made of, and whether it is switched on.'))
+    await renderMods(box, mine)
+    if (selected === SETTINGS && mine === renderToken) renderRestart(box)
 }
 
 // Restart, at the foot of the page: mods are read once at start-up, so a
@@ -1131,16 +1152,16 @@ function renderRestart(box) {
 // Mods: the games, apps and decks that live in app/mods, each its own
 // directory. Switching one off makes the app behave as though it was never
 // installed -- but loading happens once at start-up, so it takes a restart.
-const MOD_GROUPS = { games: 'Games', apps: 'Apps', decks: 'Decks' }
+const MOD_GROUPS = { features: 'Features', games: 'Games', apps: 'Apps', decks: 'Decks' }
 // The last list drawn, so the restart note below can name what's waiting
 let modRows = []
 // Which rows have their detail folded out, kept across redraws
 const modOpen = new Set()
 
-async function renderMods(box) {
+async function renderMods(box, mine = renderToken) {
     const list = await api.mods().catch(() => [])
     modRows = list
-    if (selected !== SETTINGS) return
+    if (selected !== SETTINGS || mine !== renderToken) return
     const byKey = Object.fromEntries(list.map(m => [m.key, m]))
     // A mod hangs under what it needs. One that needs nothing stands on its
     // own under its category; one that needs several shows under each of
@@ -1185,7 +1206,7 @@ function modRow(box, m, depth, childrenOf) {
         h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
         h('span', { class: 'hint' }, m.kind),
         kids.length ? h('span', { class: 'hint' }, `\u00b7 ${kids.filter(k => k.enabled).length}/${kids.length} under it`) : '',
-        h('span', { class: 'hint' }, m.enabled === m.loaded ? '' : '\u00b7 restart to apply')))
+        h('span', { class: 'hint' }, m.enabled === m.loaded || m.kind === 'feature' ? '' : '\u00b7 restart to apply')))
 
     if (open) {
         const trouble = m.broken ? `Broken: ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''

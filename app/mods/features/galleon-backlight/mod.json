@@ -1,0 +1,10 @@
+{
+  "id": "galleon-backlight",
+  "name": "Galleon keyboard backlight",
+  "kind": "feature",
+  "owner": "core",
+  "description": "Adds the Galleon keyboard's backlight to the Brightness action. Works, but the keyboard responded more slowly while it was in use. Needs 72-galleon-backlight.rules installed.",
+  "requires": [
+    "decks/sd-galleon-k100"
+  ]
+}

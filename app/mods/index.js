@@ -18,8 +18,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-export const CATEGORIES = ['games', 'apps', 'decks']
-const KINDS = ['game', 'micro-app', 'button-app', 'dial-app', 'deck']
+export const CATEGORIES = ['games', 'apps', 'decks', 'features']
+const KINDS = ['game', 'micro-app', 'button-app', 'dial-app', 'deck', 'feature']
 
 // "apps/memory" -- how a mod is named in settings and in `requires`
 export const modKey = (category, id) => `${category}/${id}`
@@ -63,6 +63,14 @@ export class Mods {
 
     async setEnabled(key, on) {
         await this.settings.set('mods', { ...this.switches, [key]: Boolean(on) })
+    }
+
+    // Is this mod held back by something it needs? Answered from the switches
+    // as they are now, so a feature follows its deck the moment that changes.
+    blockedByKey(key) {
+        const byKey = Object.fromEntries(this.found.map(m => [m.key, m]))
+        const mod = byKey[key]
+        return mod ? this.blockedBy(mod, byKey) : 'not installed'
     }
 
     // Several at once, as one write: switching a game off takes its apps with

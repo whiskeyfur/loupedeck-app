@@ -21,6 +21,7 @@ import { AppTray } from './tray.js'
 import crypto from 'node:crypto'
 import { appList } from './microapps.js'
 import { Mods } from './mods/index.js'
+import { FEATURES } from './features.js'
 
 // Shutdown/startup trace for when it runs as a service: the main process's
 // console output doesn't reach the journal, so LOUPEDECK_TRACE=/path/to/log
@@ -81,14 +82,14 @@ modules.setMaxListeners(0) // every device controller listens
 //                     (iPadOS was unreliable about it)
 //   keyboardBacklight the Galleon keyboard's backlight in the Brightness action
 //                     (it worked, but response times suffered while in use)
-export const FEATURES = {
-    webDevices: { label: 'Phones and tablets', description: 'iPhones, iPads and other phones/tablets as button grids, through a web server on port 7483 with QR pairing.', default: true },
-    tiltSelect: { parent: 'webDevices', label: 'Tilt to switch', description: 'Lets a phone or tablet treat upside down as "tilted to switch pages" with the picture kept readable. iPadOS reports it unreliably.', default: true },
-    keyboardBacklight: { label: 'Galleon keyboard backlight', description: 'Adds the Galleon keyboard\'s backlight to the Brightness action. Works, but the keyboard responded more slowly while it was in use.', default: true },
+// A feature's switch is its mod's switch (mods/features/<id>): one answer to
+// "is this on", not two. A feature whose mod isn't installed is simply off,
+// and one that needs something else -- the Galleon's backlight needs the
+// Galleon's deck -- goes off with it.
+const feature = name => {
+    const f = FEATURES[name]
+    return Boolean(f) && mods.enabled(f.mod) && !mods.blockedByKey(f.mod)
 }
-// A feature nested under another (tilt under phones and tablets) is only on with it
-const feature = name => (!FEATURES[name].parent || feature(FEATURES[name].parent)) && ((settings.get('features') ?? {})[name] ?? FEATURES[name].default)
-const featureChosen = name => (settings.get('features') ?? {})[name] ?? FEATURES[name].default
 const backlight = new GalleonBacklight()
 const focus = new FocusWatcher() // the app window in focus, for pages that follow it
 focus.setMaxListeners(0)
@@ -654,13 +655,16 @@ ipcMain.handle('backlight:available', () => feature('keyboardBacklight') ? backl
 ipcMain.handle('notices', async () => JSON.parse(await readFile(path.join(here, 'notices.json'), 'utf8')))
 ipcMain.handle('open:external', (_e, url) => { if (/^https?:\/\//.test(String(url))) shell.openExternal(String(url)) })
 // Settings → Features: what each is, and whether it's on
-ipcMain.handle('features:get', () => Object.fromEntries(Object.entries(FEATURES).map(([id, f]) => [id, { ...f, on: featureChosen(id) }])))
-ipcMain.handle('features:set', async (_e, id, on) => {
-    if (!FEATURES[id]) return
-    await settings.set('features', { ...(settings.get('features') ?? {}), [id]: Boolean(on) })
-    if (id === 'webDevices') {
-        // Start or stop the web server, and show or hide the paired devices
-        if (on) {
+// Kept for the editor, which still asks what's on: answered from the mods now
+ipcMain.handle('features:get', () => Object.fromEntries(Object.entries(FEATURES).map(([id, f]) => [id, { ...f, on: feature(id) }])))
+
+// Switching a feature's mod on or off takes effect where it can without a
+// restart: the web server starts or stops, and phones pick the change up.
+async function featureChanged(key) {
+    const webKey = FEATURES.webDevices?.mod
+    const tiltKey = FEATURES.tiltSelect?.mod
+    if (key === webKey) {
+        if (feature('webDevices')) {
             await startWebServer()
             for (const entry of registry.filter(e => e.web && !devices[e.id])) await addController(entry)
         } else {
@@ -669,15 +673,14 @@ ipcMain.handle('features:set', async (_e, id, on) => {
         }
         broadcastDevices()
     }
-    if (id === 'tiltSelect' || id === 'webDevices') {
-        // Connected phones and tablets pick up the change straight away
+    if (key === webKey || key === tiltKey) {
         for (const entry of registry.filter(e => e.web)) {
             const d = devices[entry.id]?.device
             if (d) { d.flipMode = flipModeOf(entry); d.hello() }
         }
     }
-    send('features', {})
-})
+    send('features', null)
+}
 ipcMain.handle('image:pick', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }] })
     if (res.canceled || !res.filePaths[0]) return null
@@ -712,6 +715,8 @@ ipcMain.handle('mods:setTree', async (_e, key, on) => {
     const map = { [key]: on }
     if (!on) for (const dep of mods.dependents(key)) map[dep] = false
     await mods.setMany(map)
+    // A feature's switch takes effect now where it can
+    for (const changed of Object.keys(map)) await featureChanged(changed)
     send('mods', mods.list())
     return mods.list()
 })
