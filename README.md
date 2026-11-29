@@ -99,7 +99,23 @@ For each control you can:
   (here vs the best nearby, with pad size and demand). Data from the game's
   Cargo.json / Market.json and [Ardent Insight](https://ardent-insight.com)
   (EDDN market data). Inara's API only takes commander data in, so it isn't
-  used for prices. Core apps go in `app/microapps.js`, game apps in
+  used for prices. **Bars** (`app/bar-app.js`): up to three gauges on a strip,
+  one per knob slot, each reading a named value between a lower and an upper
+  limit you set, filling **vertically or horizontally** as you choose, with its
+  own short name if the value's own is too long for a 60px strip. Tapping the
+  strip switches between the knobs and the bars: in knob mode the app hands the
+  strip back and the knob labels are drawn as usual, so nothing is lost by
+  leaving it there. Bars are kept per game, like the apps themselves, so a strip
+  can carry fuel and hull for Elite and volume and CPU on the desktop without
+  one overwriting the other.
+  The values come from `app/values.js` (the desktop's own: volume, CPU, memory,
+  swap, GPU, VRAM, disk, temperatures, GPU power, network, load — always there,
+  whatever is running) and from the game modules (Elite's fuel, hull, cargo,
+  shields and the rest). They're the same values the **If value** action reads.
+  Volume is read through `wpctl`, falling back to `pactl` (`app/volume.js`).
+  Note that Elite reports **shields** only as up or down, never a strength, so
+  a shields bar reads full or empty and never part way.
+  Core apps go in `app/microapps.js`, game apps in
   `app/modules/<game>/apps.js`.
   More apps (all fed by `app/modules/elite/game-state.js`, which follows the journal like
   EDDI's monitors): **Auto** (switches by situation: wanted → Crime, docked →

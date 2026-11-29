@@ -116,6 +116,12 @@ export function renderToast(toast, w, h, theme) {
 // Draw an app's current view on a surface of w x h
 export function renderApp(app, w, h, theme) {
     usePalette(theme)
+    // An app can draw its own surface instead of filling in a view (bar-app.js)
+    if (typeof app.draw === 'function') {
+        const c = createCanvas(w, h)
+        app.draw(c.getContext('2d'), w, h, theme)
+        return c
+    }
     const view = app.views[app.index] ?? app.views[0]
     const count = app.views.length > 1 ? `${app.index + 1}/${app.views.length}` : ''
     return w < 120 ? renderStrip(view, w, h, count) : renderPanel(view, w, h, count)

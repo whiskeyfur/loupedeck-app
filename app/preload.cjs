@@ -62,6 +62,7 @@ contextBridge.exposeInMainWorld('api', {
     appsInfo: () => call('apps:info'),
     setApp: (surface, appId) => call('apps:set', surface, appId),
     setPageApp: (page, surface, appId) => call('apps:setPage', page, surface, appId),
+    setBars: (surface, bars) => call('apps:setBars', surface, bars),
     refreshApps: () => call('apps:refresh'),
     setAlerts: surface => call('alerts:set', surface),
     getSettings: () => ipcRenderer.invoke('settings:get'),

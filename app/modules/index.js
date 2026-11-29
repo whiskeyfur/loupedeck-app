@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events'
 import { readdir, readFile } from 'node:fs/promises'
 import { EliteModule } from './elite/index.js'
 import { EveModule } from './eve/index.js'
+import { coreValues } from '../values.js'
 
 export const MODULE_CLASSES = [EliteModule, EveModule]
 const DETECT_MS = 5000
@@ -94,7 +95,12 @@ export class Modules extends EventEmitter {
 
     owner(test) { return this.enabledModules().find(test) }
     bindingState(id) { return this.owner(m => m.hasBinding(id))?.bindingState(id) ?? null }
-    valueOf(id) { return this.owner(m => m.hasValue(id))?.valueOf(id) ?? null }
+    // The desktop's own values answer first: they're there whatever is running,
+    // and a game module has no business naming one of them
+    valueOf(id) {
+        if (coreValues.hasValue(id)) return coreValues.valueOf(id)
+        return this.owner(m => m.hasValue(id))?.valueOf(id) ?? null
+    }
     actionModule(type) { return this.owner(m => m.actionTypes[type]) }
     activeModule() { return this.active === 'none' ? null : this.all[this.active] }
 
@@ -108,7 +114,10 @@ export class Modules extends EventEmitter {
             contexts: Object.fromEntries(on.map(m => [m.id, m.contextList])),
             triggers: on.flatMap(m => m.triggerCatalogue().map(t => ({ ...t, module: m.id }))),
             bindings: on.flatMap(m => m.bindings.map(b => ({ ...b, module: m.id }))),
-            values: on.flatMap(m => m.values.map(v => ({ ...v, module: m.id, group: m.name }))),
+            values: [
+                ...coreValues.values.map(v => ({ ...v, module: coreValues.id, group: coreValues.name })),
+                ...on.flatMap(m => m.values.map(v => ({ ...v, module: m.id, group: m.name }))),
+            ],
             actionTypes: Object.assign({}, ...on.map(m => m.actionTypes)),
             actionModules: Object.fromEntries(on.flatMap(m => Object.keys(m.actionTypes).map(t => [t, m.id]))),
         }

@@ -857,11 +857,43 @@ async function showNotices() {
 document.getElementById('notices-link').addEventListener('click', e => { e.preventDefault(); showNotices() })
 
 // The app one page shows on a screen: the game's (default), none, or its own
+// The three gauges a strip can show (bar-app.js): what each reads, between
+// which limits, and which way round. An empty value leaves the slot out.
+function barRows(surface, info) {
+    const bars = [0, 1, 2].map(i => ({ value: '', label: '', min: 0, max: 100, dir: 'v', ...(info.bars?.[surface.id]?.[i] ?? {}) }))
+    const push = () => api.setBars(surface.id, bars.filter(b => b.value))
+    const rows = bars.map((b, i) => {
+        const minIn = h('input', { type: 'number', style: 'width:72px', value: b.min, oninput: e => { b.min = Number(e.target.value); push() } })
+        const maxIn = h('input', { type: 'number', style: 'width:72px', value: b.max, oninput: e => { b.max = Number(e.target.value); push() } })
+        // Picking a value brings its usual range with it, so the limits start
+        // somewhere sensible; they stay editable after
+        const pick = e => {
+            b.value = e.target.value
+            const v = mods.values.find(x => x.id === b.value)
+            if (v && v.min != null && v.max != null) { b.min = v.min; b.max = v.max; minIn.value = v.min; maxIn.value = v.max }
+            push()
+        }
+        const numeric = mods.values.filter(v => !v.text)
+        return h('div', { class: 'row' },
+            h('span', { class: 'hint', style: 'width:38px' }, `#${i + 1}`),
+            h('select', { onchange: pick },
+                h('option', { value: '' }, '— none —'),
+                Object.entries(Object.groupBy(numeric, v => v.group)).map(([g, list]) =>
+                    h('optgroup', { label: g }, list.map(v => h('option', { value: v.id, selected: b.value === v.id }, v.label))))),
+            minIn, maxIn,
+            h('select', { onchange: e => { b.dir = e.target.value; push() } },
+                h('option', { value: 'v', selected: b.dir === 'v' }, 'Vertical'),
+                h('option', { value: 'h', selected: b.dir === 'h' }, 'Horizontal')),
+            h('input', { type: 'text', style: 'width:92px', placeholder: 'label', value: b.label ?? '', oninput: e => { b.label = e.target.value; push() } }))
+    })
+    return h('div', {}, h('p', { class: 'hint' }, 'Each slot takes a knob\'s place: value, lower and upper limit, which way the bar fills, and a name of your own if the value\'s own is too long for the strip. Tap the strip on the device to switch between the knobs and the bars.'), ...rows)
+}
+
 function pageAppRow(surface, info) {
     const pg = profile.pages[profile.page], own = pg.apps ?? {}
     const value = !(surface in own) ? '' : own[surface] ?? 'none'
     const game = info.apps.find(a => a.id === info.assigned[surface])
-    const sel = h('select', { onchange: e => api.setPageApp(profile.page, surface, e.target.value) },
+    const sel = h('select', { onchange: async e => { await api.setPageApp(profile.page, surface, e.target.value); renderInspector() } },
         h('option', { value: '', selected: value === '' }, `Same as the game's (${game?.title ?? 'none'})`),
         h('option', { value: 'none', selected: value === 'none' }, 'None on this page'),
         info.apps.map(a => h('option', { value: a.id, selected: value === a.id }, a.title)))
@@ -883,11 +915,16 @@ async function renderApps(box) {
     box.append(h('h2', {}, `Apps · ${moduleName(info.game)}`), h('div', { class: 'sub' }, `Small live apps for the screens that aren't keys: the side strips (they replace the knob labels there) or a deck's own screen. Each game has its own choice: these are for ${moduleName(info.game)}, and change when the game does. Tap the screen on the device to flip through what an app shows.`))
     if (!info.surfaces.length) return box.append(h('p', { class: 'hint' }, `${deviceNames[currentDevice]} has no spare screen for apps.`))
     for (const s of info.surfaces) {
-        const sel = h('select', { onchange: e => api.setApp(s.id, e.target.value || null) },
+        const sel = h('select', { onchange: async e => { await api.setApp(s.id, e.target.value || null); renderInspector() } },
             h('option', { value: '' }, 'None'), info.apps.map(a => h('option', { value: a.id, selected: info.assigned[s.id] === a.id }, a.title)))
-        const chosen = info.apps.find(a => a.id === info.assigned[s.id])
+        // What the strip actually runs: the page's own app wins over the
+        // game's (appFor in controller.js), so the settings shown match it
+        const pageOwn = profile.pages[profile.page]?.apps ?? {}
+        const liveId = s.id in pageOwn ? pageOwn[s.id] : info.assigned[s.id]
+        const chosen = info.apps.find(a => a.id === liveId)
         box.append(h('h3', {}, `${s.label} · ${s.w}×${s.h}`), h('div', { class: 'row' }, h('span', { class: 'hint' }, `${moduleName(info.game)} pages`), sel), pageAppRow(s.id, info),
             chosen ? h('p', { class: 'hint' }, chosen.description) : '',
+            chosen?.id === 'bars' ? barRows(s, info) : '',
             appFrames[s.id] ? h('div', { class: 'preview-big' }, h('img', { src: appFrames[s.id], 'data-app': s.id, style: s.w < 120 ? 'width:auto;height:200px' : 'width:100%' })) : '')
     }
     // Where game-event alerts flash

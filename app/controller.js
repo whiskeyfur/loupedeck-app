@@ -15,9 +15,11 @@ import { coreBoot } from './boot.js'
 import { focusMatches } from './focus.js'
 import { createButtonApp, buttonAppDef } from './button-apps.js'
 import './stat-apps.js'
+import { MAX_BARS } from './bar-app.js' // also registers the Bars app
 import './launch-app.js'
 import { createDialApp, dialAppDef, dialAppList } from './dial-apps.js'
 import { processWatch } from './process-watch.js'
+import { appIcons } from './app-icon.js'
 import { systemStats } from './system-stats.js'
 import { themeFor } from './themes.js'
 import { createCanvas } from 'canvas'
@@ -110,6 +112,8 @@ export class Controller extends EventEmitter {
         on(systemStats, 'update', () => this.refreshButtonApps('none'))
         // Program keys (launch-app.js) follow whether their program is really running
         on(processWatch, 'update', () => this.refreshButtonApps('core'))
+        // ...and redraw once the program's own icon has been found
+        on(appIcons, 'update', () => this.refreshButtonApps('core'))
         on(modules, 'changed', () => { this.startApps(); this.syncAll() })
         this.drawQueue = Promise.resolve()
     }
@@ -844,7 +848,7 @@ export class Controller extends EventEmitter {
         else if (control.kind === 'lcd') { if (!this.apps.lcd) await device.drawScreen('lcd', paint) }
         else if (control.kind === 'knob') {
             const [screen, row] = STRIP_SLOTS[id]
-            if (this.apps[screen]) return // a microapp has this strip
+            if (this.apps[screen] && !this.apps[screen].yieldsStrip?.()) return // a microapp has this strip
             await device.drawCanvas({ id: screen, width: 60, height: 90, y: row * 90 }, paint)
         }
     }
@@ -1030,9 +1034,40 @@ export class Controller extends EventEmitter {
             const id = this.appFor(s.id)
             const module = appModule(id)
             if (!id || (module !== 'core' && !this.modules.enabled(module))) continue
-            // Core apps get this device's details (the orientation app)
-            this.apps[s.id] = createApp(id, this.modules.get(module)?.shared ?? { settings: this.settings, device: () => ({ name: this.name, web: Boolean(this.entry.web), screen: this.entry.screen ?? null, orientation: this.orientation ?? null }) })
+            // Core apps get this device's details (the orientation app), the
+            // bars set for this very surface, and a way to read a value
+            this.apps[s.id] = createApp(id, this.modules.get(module)?.shared ?? {
+                settings: this.settings,
+                device: () => ({ name: this.name, web: Boolean(this.entry.web), screen: this.entry.screen ?? null, orientation: this.orientation ?? null }),
+                bars: () => this.barsFor(s.id),
+                valueOf: what => this.valueOf(what),
+                labelOf: what => this.modules.info().values.find(v => v.id === what)?.label ?? '',
+            })
         }
+    }
+
+    // ---- bars (bar-app.js) ----
+
+    // The bars set for a strip, kept per game the way the apps themselves are:
+    // fuel and hull belong to Elite, volume and CPU to the desktop, and the
+    // same strip can carry both without one overwriting the other.
+    barsFor(surface) {
+        return this.profile?.bars?.[this.game]?.[surface] ?? []
+    }
+
+    async setBars(surface, bars) {
+        const all = (this.profile.bars ??= {})
+        const forGame = (all[this.game] ??= {})
+        const kept = (Array.isArray(bars) ? bars : []).slice(0, MAX_BARS).filter(b => b?.value)
+        if (kept.length) forGame[surface] = kept
+        else {
+            delete forGame[surface]
+            if (!Object.keys(forGame).length) delete all[this.game]
+            if (!Object.keys(all).length) delete this.profile.bars
+        }
+        this.saveProfile()
+        // The app reads them as it draws, so it only needs a nudge
+        await this.runApps()
     }
 
     async setApp(surface, appId) {
@@ -1126,6 +1161,12 @@ export class Controller extends EventEmitter {
     async drawApp(surface) {
         const app = this.apps[surface], s = this.surfaces().find(x => x.id === surface)
         if (!app || !s || (this.toasting && this.profile.alerts === surface)) return
+        // The bars app in knob mode: put the knobs back and leave it alone
+        if (app.yieldsStrip?.()) {
+            this.emit('appframe', { surface, image: null })
+            for (const c of this.controls) if (STRIP_SLOTS[c.id]?.[0] === surface) await this.pushToDevice(c.id)
+            return
+        }
         const canvas = renderApp(app, s.w, s.h, this.theme())
         this.emit('appframe', { surface, image: canvas.toDataURL() })
         if (!this.device || this.booting || this.calibrating) return

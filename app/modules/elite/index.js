@@ -28,7 +28,9 @@ import './dial-apps.js'
 registerApps('elite', ELITE_APPS)
 registerButtonApps('elite', ELITE_BUTTON_APPS)
 
-const VALUES = [['fuel', 'Fuel %'], ['fuelTons', 'Fuel (t)'], ['hull', 'Hull %'], ['cargo', 'Cargo %'], ['cargoTons', 'Cargo (t)'], ['jumps', 'Jumps left'], ['credits', 'Credits'], ['missions', 'Active missions'], ['system', 'System'], ['station', 'Station'], ['legal', 'Legal state']]
+// Shields are a Flags bit, not a strength: the game reports only up or down,
+// so this is 100 or 0 -- a bar of it reads full or empty, never part way.
+const VALUES = [['fuel', 'Fuel %'], ['fuelTons', 'Fuel (t)'], ['hull', 'Hull %'], ['shields', 'Shields (up/down)'], ['cargo', 'Cargo %'], ['cargoTons', 'Cargo (t)'], ['jumps', 'Jumps left'], ['credits', 'Credits'], ['missions', 'Active missions'], ['system', 'System'], ['station', 'Station'], ['legal', 'Legal state']]
 const TEXT_VALUES = ['system', 'station', 'legal']
 
 export class EliteModule extends EventEmitter {
@@ -98,6 +100,7 @@ export class EliteModule extends EventEmitter {
         case 'fuel': return g.fuelPercent()
         case 'fuelTons': return g.fuel?.FuelMain ?? null
         case 'hull': return g.hullPercent()
+        case 'shields': { const up = this.bindingState('shields'); return up == null ? null : (up === 1 ? 100 : 0) }
         case 'cargo': return g.cargoPercent()
         case 'cargoTons': return g.cargoCount
         case 'jumps': return g.route.length
