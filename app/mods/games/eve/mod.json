@@ -1,0 +1,7 @@
+{
+  "id": "eve",
+  "name": "EVE Online",
+  "kind": "game",
+  "owner": "eve",
+  "description": "EVE Online: logs, ESI and its apps"
+}

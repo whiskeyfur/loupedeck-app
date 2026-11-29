@@ -1,8 +1,8 @@
 // Boot animation engine, after galleon-deck's (CRT power-on, typed boot log
 // over keys full of ciphertext, a glitching emblem, keys decrypting one by
 // one). Each game themes it (colours, emblem, the systems that report in,
-// the welcome): Elite's cockpit in modules/elite/boot.js, EVE's capsule in
-// modules/eve/boot.js, and the plain device start-up below for no game.
+// the welcome): Elite's cockpit in mods/games/elite/boot.js, EVE's capsule in
+// mods/games/eve/boot.js, and the plain device start-up below for no game.
 //
 // Plays on whatever screens the device has: a Stream Deck strip (the
 // Galleon's top screen), or a Loupedeck's touch screen; keys decrypt to

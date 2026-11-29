@@ -1,7 +1,7 @@
 // EVE Online boot screen: the capsule coming online in New Eden's cool
 // white and blue, hexagon emblem, and a welcome for the capsuleer (from the
 // game logs, or the EVE login).
-import { playBoot as play, THEMES } from '../../boot.js'
+import { playBoot as play, THEMES } from '../../../boot.js'
 
 export function playBoot(controller, eve) {
     const name = eve.character

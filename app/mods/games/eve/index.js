@@ -10,7 +10,8 @@ import { EventEmitter } from 'node:events'
 import { EveLogs, LOG_DIRS } from './logs.js'
 import { Esi, CALLBACK } from './esi.js'
 import { EVE_APPS } from './apps.js'
-import { registerApps } from '../../microapps.js'
+import { registerGame } from '../../../modules/index.js'
+import { registerApps } from '../../../microapps.js'
 import { playBoot } from './boot.js'
 
 registerApps('eve', EVE_APPS)
@@ -325,3 +326,7 @@ export class EveModule extends EventEmitter {
         return { logDir: await this.logs.findDir(), searched: LOG_DIRS, clientId: conf.clientId ?? '', hasSecret: Boolean(conf.clientSecret), callback: conf.callback ?? '', defaultCallback: CALLBACK, follow: this.choice(), characters, watch: conf.watch ?? ['Tritanium', 'Skill Extractor', 'Large Skill Injector'] }
     }
 }
+
+// This game is here because its directory is: the loader imports this,
+// and the module manager builds from what has registered.
+registerGame(EveModule)

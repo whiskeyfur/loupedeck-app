@@ -7,11 +7,15 @@
 // "none" is the active game when nothing is running: pages made for no game.
 import { EventEmitter } from 'node:events'
 import { readdir, readFile } from 'node:fs/promises'
-import { EliteModule } from './elite/index.js'
-import { EveModule } from './eve/index.js'
 import { coreValues } from '../values.js'
 
-export const MODULE_CLASSES = [EliteModule, EveModule]
+// Games register themselves as their mod loads (mods/games/<id>/index.js).
+// Nothing is imported here by name: a game is present because its directory
+// is there and switched on, and absent in every way when it isn't.
+export const MODULE_CLASSES = []
+export function registerGame(ModuleClass) {
+    if (!MODULE_CLASSES.includes(ModuleClass)) MODULE_CLASSES.push(ModuleClass)
+}
 const DETECT_MS = 5000
 
 // Command lines of running processes, for spotting games (Proton included)
@@ -32,7 +36,8 @@ export class Modules extends EventEmitter {
         super()
         this.settings = settings
         this.log = log
-        this.all = Object.fromEntries(MODULE_CLASSES.map(M => { const m = new M({ settings, log }); return [m.id, m] }))
+        // Built in start(), by which time the mods have registered themselves
+        this.all = {}
         this.running = new Set()
         this.started = new Set()
     }
@@ -43,6 +48,8 @@ export class Modules extends EventEmitter {
     get(id) { return this.all[id] }
 
     async start() {
+        const { settings, log } = this
+        this.all = Object.fromEntries(MODULE_CLASSES.map(M => { const m = new M({ settings, log }); return [m.id, m] }))
         for (const m of this.enabledModules()) await this.startModule(m)
         await this.detect()
         this.timer = setInterval(() => this.detect(), DETECT_MS)

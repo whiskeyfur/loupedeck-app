@@ -20,8 +20,9 @@ import { Uploaders } from './uploaders.js'
 import { toastFor, FLAG_TOASTS } from './alerts.js'
 import { playBoot } from './boot.js'
 import { ELITE_APPS } from './apps.js'
-import { registerApps } from '../../microapps.js'
-import { registerButtonApps } from '../../button-apps.js'
+import { registerGame } from '../../../modules/index.js'
+import { registerApps } from '../../../microapps.js'
+import { registerButtonApps } from '../../../button-apps.js'
 import { ELITE_BUTTON_APPS } from './button-apps.js'
 import './dial-apps.js'
 
@@ -125,3 +126,7 @@ export class EliteModule extends EventEmitter {
 
     playBoot(controller, vehicle) { return playBoot(controller, vehicle) }
 }
+
+// This game is here because its directory is: the loader imports this,
+// and the module manager builds from what has registered.
+registerGame(EliteModule)

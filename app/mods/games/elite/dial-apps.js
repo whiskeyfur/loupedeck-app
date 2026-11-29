@@ -1,5 +1,5 @@
 // Elite Dangerous dial apps: what the CT's round screen shows under the dial.
-import { registerDialApps, face } from '../../dial-apps.js'
+import { registerDialApps, face } from '../../../dial-apps.js'
 import { bindingState } from './elite-bindings.js'
 
 const TAU = Math.PI * 2

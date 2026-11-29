@@ -2,7 +2,7 @@
 import { resolveKey, parentChoices, defaultState, pageModule, ALL_BUTTONS, pageAllButtons } from '../controls.js'
 import { layoutFor, webLayout, ROUND_LABELS } from './layout.js'
 import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo, controlsFor } from '../controls.js'
-import { JOURNAL_FIELDS } from '../modules/elite/journal-fields.js'
+import { JOURNAL_FIELDS } from '../mods/games/elite/journal-fields.js'
 import { UNICODE_SYMBOLS } from './unicode-symbols.js'
 
 const api = window.api

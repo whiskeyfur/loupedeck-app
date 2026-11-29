@@ -1,6 +1,6 @@
 // EVE Online microapps: system, combat, mining, Jita prices, pilot (needs
 // EVE login), server, and Auto (picks one by situation).
-import { fmt, createApp } from '../../microapps.js'
+import { fmt, createApp } from '../../../microapps.js'
 
 const secColor = s => s >= 0.45 ? 'high' : s > 0 ? 'low' : 'null'
 

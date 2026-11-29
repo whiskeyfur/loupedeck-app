@@ -4,7 +4,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { playBoot as play, THEMES } from '../../boot.js'
+import { playBoot as play, THEMES } from '../../../boot.js'
 import { modeFrames, MODE_NAMES } from './boot-modes.js'
 
 // What the journals say about the player: commander, ship (type, name,

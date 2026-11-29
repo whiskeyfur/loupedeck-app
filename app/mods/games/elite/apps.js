@@ -1,6 +1,6 @@
 // Elite Dangerous microapps: market, route, exploration, missions, materials,
 // ship, fleet carrier, Galnet, crime, and Auto (picks one by situation).
-import { fmt, pretty, ago, createApp } from '../../microapps.js'
+import { fmt, pretty, ago, createApp } from '../../../microapps.js'
 
 class MarketApp {
     static title = 'Market'
