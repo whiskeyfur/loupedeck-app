@@ -85,8 +85,13 @@ const featureChosen = name => (settings.get('features') ?? {})[name] ?? FEATURES
 const backlight = new GalleonBacklight()
 const focus = new FocusWatcher() // the app window in focus, for pages that follow it
 focus.setMaxListeners(0)
-const elite = () => modules.get('elite')
-const eve = () => modules.get('eve')
+// A game is a mod now, so it may not be loaded at all. These answer null in
+// that case, and every handler below gives the editor the empty shape it
+// already knows rather than throwing -- an IPC that rejects leaves the editor
+// wedged, because select() awaits one of them before it opens any panel.
+const elite = () => modules.get('elite') ?? null
+const eve = () => modules.get('eve') ?? null
+const NO_BINDINGS = { source: '', actions: {} }
 const registryPath = path.join(userData, 'devices.json')
 let registry = []
 const devices = {}
@@ -551,15 +556,17 @@ ipcMain.handle('theme:desktop', async (_e, color) => {
     for (const c of Object.values(devices)) await c.themeChanged()
 })
 ipcMain.handle('game:set', (_e, choice) => modules.setChoice(choice))
-ipcMain.handle('eve:setup', () => eve().setupInfo())
+ipcMain.handle('eve:setup', () => eve()?.setupInfo() ?? null)
 ipcMain.handle('eve:conf', async (_e, patch) => {
     const { follow, ...rest } = patch
+    if (!eve()) return null
     if (Object.keys(rest).length) await eve().esi.saveConf(rest)
     if ('logDir' in rest) eve().logs.restart()
     if (follow !== undefined) await eve().setFollow(follow)
 })
 ipcMain.handle('eve:login', async () => {
     try {
+        if (!eve()) return null
         const { url, done, paste } = eve().esi.login()
         shell.openExternal(url)
         // Another callback address: the editor asks for the address the browser
@@ -575,12 +582,13 @@ ipcMain.handle('eve:login', async () => {
 })
 ipcMain.handle('eve:finish', async (_e, address) => {
     try {
+        if (!eve()) return null
         const who = await eve().esi.finish(address)
         eve().refreshPilots(true)
         return { ok: true, character: who }
     } catch (err) { return { ok: false, error: err.message } }
 })
-ipcMain.handle('eve:logout', (_e, id) => eve().logout(id))
+ipcMain.handle('eve:logout', (_e, id) => eve()?.logout(id) ?? null)
 handle('control:update', (c, id, data, page) => c.updateControl(id, data, page))
 handle('page:set', (c, i) => c.setPage(i))
 handle('page:add', (c, mode) => c.addPage(mode))
@@ -621,7 +629,7 @@ handle('apps:set', (c, surface, appId) => c.setApp(surface, appId))
 handle('apps:setPage', (c, page, surface, appId) => c.setPageApp(page, surface, appId))
 handle('apps:refresh', c => c.runApps())
 handle('alerts:set', (c, surface) => c.setAlerts(surface))
-ipcMain.handle('settings:get', () => ({ ...settings.data, uploadStatus: elite().uploadStatus(), materials: elite().materials() }))
+ipcMain.handle('settings:get', () => ({ ...settings.data, uploadStatus: elite()?.uploadStatus() ?? {}, materials: elite()?.materials() ?? [] }))
 ipcMain.handle('settings:set', (_e, key, value) => settings.set(key, value))
 // Profiles from a file: the file's own "model" decides which device it's for,
 // falling back to the device showing in the editor. Returns that device's id.
@@ -676,7 +684,7 @@ ipcMain.handle('features:set', async (_e, id, on) => {
     }
     send('features', {})
 })
-ipcMain.handle('elite:bindings', () => elite().keybinds())
+ipcMain.handle('elite:bindings', () => elite()?.keybinds() ?? NO_BINDINGS)
 ipcMain.handle('image:pick', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }] })
     if (res.canceled || !res.filePaths[0]) return null

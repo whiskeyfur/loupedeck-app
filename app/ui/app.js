@@ -460,7 +460,9 @@ function showGame() {
 // ---------- inspector ----------
 
 async function refreshElite() {
-    elite = await api.eliteBindings()
+    // Never let this throw: select() awaits it before opening any panel, so a
+    // failure here would make the whole editor unclickable
+    elite = await api.eliteBindings().catch(() => ({ source: '', actions: {} })) ?? { source: '', actions: {} }
 }
 
 async function select(id) {
