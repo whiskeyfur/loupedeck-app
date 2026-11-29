@@ -121,7 +121,7 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 #pagelist .pg.active { background: var(--panel2); color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
 #pagelist .pg .pg-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #pagelist .pg .pg-mark { flex: none; font-size: 10px; color: var(--muted); }
-#pagelist .pg-add { margin: 8px 12px 0; display: flex; gap: 6px; flex-wrap: wrap; }
+#pagelist .pg-foot { margin: 12px 12px 0; font-size: 11px; }
 #pagelist .tab-edit { width: calc(100% - 24px); margin: 0 12px; }
 .tab { border-radius: 8px 8px 2px 2px; padding: 6px 14px; font-size: 13px; }
 .tab.active { border-color: var(--accent); color: var(--accent); background: #2a2214; }

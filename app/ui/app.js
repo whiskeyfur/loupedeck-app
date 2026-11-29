@@ -393,10 +393,11 @@ function renderTabs() {
     const s = webConf?.screen, flipped = s && (s.angle === 180 || s.angle === 270)
     const turned = s ? ` · ${s.w > s.h ? 'landscape' : 'portrait'}${flipped ? ' upside down' : ''}` : ''
 
-    // Every game that has pages, each with its own tree. The game showing is
-    // first, since those are the ones being worked on.
+    // Every game that has pages, each with its own tree, in an order that
+    // doesn't change: showing a page shouldn't rearrange the list it was
+    // clicked in. Which page is active is shown by highlighting it.
     const games = [...new Set(profile.pages.map(pageModule))]
-    games.sort((a, b) => (a === pageGame() ? -1 : b === pageGame() ? 1 : moduleName(a).localeCompare(moduleName(b))))
+    games.sort((a, b) => moduleName(a).localeCompare(moduleName(b)))
 
     for (const game of games) {
         const mine = profile.pages.map((pg, i) => [pg, i]).filter(([pg]) => pageModule(pg) === game)
@@ -418,12 +419,16 @@ function renderTabs() {
         for (const [pg, i] of mine) if (!seen.has(pg.id)) bar.append(pageRow(pg, i, 0, mine.length))
     }
 
-    const gamePages = profile.pages.filter(p => pageModule(p) === pageGame()).length
-    bar.append(h('div', { class: 'pg-add' },
-        h('button', { class: 'tab-btn', title: 'Add a page of blank keys', onclick: () => api.addPage('empty') }, '+ Page'),
-        h('button', { class: 'tab-btn', title: "Add a page that inherits this page's keys until you change them", onclick: () => api.addPage('child') }, '+ Child'),
-        h('button', { class: 'tab-btn', title: 'Add a copy of this page', onclick: () => api.addPage('copy') }, 'Duplicate')))
-    if (gamePages <= 1) bar.append(h('p', { class: 'hint', style: 'margin:8px 12px' }, 'Pages hold the touch keys; knobs, dial and buttons are shared.'))
+    bar.append(h('p', { class: 'hint pg-foot' }, 'Right-click for what you can do with a page. Pages hold the touch keys; knobs, dial and buttons are shared.'))
+}
+
+// Right-clicking the list itself, rather than a page in it: add one
+function pageListMenu(e) {
+    if (e.target.closest('.pg')) return // the page's own menu has it
+    e.preventDefault()
+    setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
+        ['New page', () => api.addPage('empty')],
+    ]), 0)
 }
 
 // One page in the tree: click to show it and open its panel, right-click for
@@ -443,9 +448,10 @@ function pageRow(pg, i, depth, gamePages) {
         e.preventDefault()
         // Defer past the right-click so no native menu or grab is still active
         setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
-            ['Rename', () => renamePageInPlace(row, pg, i)],
-            ['Duplicate', () => api.duplicatePage(i)],
+            ['New page', () => api.addPage('empty')],
             ['Add child page', async () => { if (i !== profile.page) await api.setPage(i); api.addPage('child') }],
+            ['Duplicate', () => api.duplicatePage(i)],
+            ['Rename', () => renamePageInPlace(row, pg, i)],
             ['Show this page when…', async () => { if (i !== profile.page) await api.setPage(i); select(PAGE) }],
             gamePages > 1 ? ['Delete', async () => { if (await ask(`Delete "${name}" and its key settings?`, 'Delete')) api.deletePage(i) }] : null,
         ]), 0)
@@ -2339,6 +2345,7 @@ function fitDevice() {
     // has the height to itself
     ct.style.zoom = Math.min(1, (stage.clientHeight - 32) / lay().height, (stage.clientWidth - 32) / (lay().width ?? 640))
 }
+document.getElementById('pagelist').addEventListener('contextmenu', pageListMenu)
 new ResizeObserver(fitDevice).observe(document.getElementById('stage'))
 
 document.getElementById('rules-btn').addEventListener('click', () => select(RULES))
