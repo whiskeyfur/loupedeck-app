@@ -81,7 +81,7 @@ function setModules(info) {
 // Click a title to open it, click away or press Escape to close, and moving
 // along the bar while one is open follows the pointer, the way a menu bar
 // behaves everywhere else.
-const closeMenus = () => document.querySelectorAll('#menubar .menu.open').forEach(m => m.classList.remove('open'))
+const closeMenus = () => document.querySelectorAll('#menubar .mbar.open').forEach(m => m.classList.remove('open'))
 
 // The popup is fixed to the viewport, so it has to be told where its title is.
 // Done this way it can't be clipped by anything above it, and it can't make
@@ -90,7 +90,7 @@ const closeMenus = () => document.querySelectorAll('#menubar .menu.open').forEac
 function openMenu(menu) {
     closeMenus()
     menu.classList.add('open')
-    const btn = menu.querySelector('.menu-btn'), pop = menu.querySelector('.menu-pop')
+    const btn = menu.querySelector('.mbar-btn'), pop = menu.querySelector('.mbar-pop')
     const r = btn.getBoundingClientRect()
     pop.style.top = `${Math.round(r.bottom)}px`
     // Kept on screen if the title is near the right-hand edge
@@ -98,8 +98,8 @@ function openMenu(menu) {
     pop.style.left = `${Math.round(Math.min(r.left, window.innerWidth - width - 8))}px`
 }
 
-for (const menu of document.querySelectorAll('#menubar .menu')) {
-    const btn = menu.querySelector('.menu-btn')
+for (const menu of document.querySelectorAll('#menubar .mbar')) {
+    const btn = menu.querySelector('.mbar-btn')
     btn.addEventListener('click', e => {
         e.stopPropagation()
         const wasOpen = menu.classList.contains('open')
@@ -107,11 +107,11 @@ for (const menu of document.querySelectorAll('#menubar .menu')) {
         if (!wasOpen) openMenu(menu)
     })
     menu.addEventListener('mouseenter', () => {
-        if (document.querySelector('#menubar .menu.open') && !menu.hidden) openMenu(menu)
+        if (document.querySelector('#menubar .mbar.open') && !menu.hidden) openMenu(menu)
     })
     // Picking something closes the menu; a tick or the brightness slider
     // doesn't, so several can be set in one go
-    menu.querySelectorAll('.menu-pop button').forEach(b => b.addEventListener('click', () => closeMenus()))
+    menu.querySelectorAll('.mbar-pop button').forEach(b => b.addEventListener('click', () => closeMenus()))
 }
 document.addEventListener('click', closeMenus)
 window.addEventListener('resize', closeMenus)
@@ -132,8 +132,8 @@ function refreshHeader() {
     // Games: the modules themselves, or anything a game mod wants to settle
     show('modules-btn', (mods.modules ?? []).length > 0)
     // A menu whose items have all gone hides too
-    for (const menu of document.querySelectorAll('#menubar .menu')) {
-        const items = [...menu.querySelectorAll('.menu-pop > button, .menu-pop > .menu-item')]
+    for (const menu of document.querySelectorAll('#menubar .mbar')) {
+        const items = [...menu.querySelectorAll('.mbar-pop > button, .mbar-pop > .mbar-item')]
         menu.hidden = items.length > 0 && items.every(el => el.hidden)
     }
 }
@@ -1976,6 +1976,7 @@ async function loadDevice(dev, selectId) {
         const ct = document.getElementById('ct')
         if (ct) {
             ct.removeAttribute('style')
+            ct.classList.add('empty')
             ct.replaceChildren(h('div', { class: 'no-device' },
                 h('h2', {}, 'No deck switched on'),
                 h('p', {}, init.devices.length
@@ -1991,6 +1992,7 @@ async function loadDevice(dev, selectId) {
     }
     webConf = currentModel.startsWith('web:') ? await api.webInfo(dev) : null
     dialConf = controls.some(c => c.kind === 'dial') ? await api.dialInfo() : null
+    document.getElementById('ct')?.classList.remove('empty')
     bappDefs = { ...bappDefs, ...await api.buttonAppList() }
     currentSurfaces = (await api.appsInfo().catch(() => ({ surfaces: [] }))).surfaces ?? []
     refreshHeader()

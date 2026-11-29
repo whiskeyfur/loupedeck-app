@@ -9,34 +9,34 @@
 <body>
   <!-- The menu bar: set-once things live in here rather than on the canvas -->
   <nav id="menubar">
-    <div class="menu" id="menu-profile">
-      <button class="menu-btn">Profile</button>
-      <div class="menu-pop">
+    <div class="mbar" id="menu-profile">
+      <button class="mbar-btn">Profile</button>
+      <div class="mbar-pop">
         <button id="load-btn" title="Load a profile from a .json file (or drag one onto the window)">Load profile…</button>
         <button id="save-btn" title="Save this device's profile to a .json file">Save profile…</button>
       </div>
     </div>
-    <div class="menu" id="menu-device">
-      <button class="menu-btn">Device</button>
-      <div class="menu-pop">
-        <label class="menu-item"><input type="checkbox" id="autopages"> Auto pages</label>
-        <label class="menu-item" title="Boot animation when the device connects, themed for the active game"><input type="checkbox" id="bootanim"> Boot animation</label>
+    <div class="mbar" id="menu-device">
+      <button class="mbar-btn">Device</button>
+      <div class="mbar-pop">
+        <label class="mbar-item"><input type="checkbox" id="autopages"> Auto pages</label>
+        <label class="mbar-item" title="Boot animation when the device connects, themed for the active game"><input type="checkbox" id="bootanim"> Boot animation</label>
         <button id="boot-play" title="Play the boot animation on this device now">▶ Play boot animation</button>
-        <div class="menu-sep"></div>
-        <label class="menu-item"><input type="checkbox" id="follow" checked> Select control when pressed</label>
-        <label class="menu-item range">Brightness <input type="range" id="brightness" min="0" max="1" step="0.05"></label>
+        <div class="mbar-sep"></div>
+        <label class="mbar-item"><input type="checkbox" id="follow" checked> Select control when pressed</label>
+        <label class="mbar-item range">Brightness <input type="range" id="brightness" min="0" max="1" step="0.05"></label>
       </div>
     </div>
-    <div class="menu" id="menu-game">
-      <button class="menu-btn">Game</button>
-      <div class="menu-pop">
+    <div class="mbar" id="menu-game">
+      <button class="mbar-btn">Game</button>
+      <div class="mbar-pop">
         <button id="modules-btn" title="Turn game modules on or off">Games…</button>
         <button id="rules-btn">Game triggers…</button>
       </div>
     </div>
-    <div class="menu" id="menu-view">
-      <button class="menu-btn">View</button>
-      <div class="menu-pop">
+    <div class="mbar" id="menu-view">
+      <button class="mbar-btn">View</button>
+      <div class="mbar-pop">
         <button id="apps-btn" title="Microapps on the side strips or the deck's screen">Apps…</button>
         <button id="gallery-btn" title="Every deck the app supports, as pictures: click one to add it as a virtual deck">Decks…</button>
         <button id="settings-btn" title="Features, and the mods that are switched on">Settings…</button>
