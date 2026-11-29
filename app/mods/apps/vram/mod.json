@@ -1,0 +1,7 @@
+{
+  "id": "vram",
+  "name": "VRAM",
+  "kind": "button-app",
+  "owner": "none",
+  "description": "Graphics memory in use"
+}

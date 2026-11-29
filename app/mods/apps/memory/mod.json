@@ -1,0 +1,7 @@
+{
+  "id": "memory",
+  "name": "Memory",
+  "kind": "button-app",
+  "owner": "none",
+  "description": "Physical memory (RAM) in use"
+}

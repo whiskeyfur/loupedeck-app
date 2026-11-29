@@ -4,9 +4,9 @@
 // Unlike a key with two states, it doesn't guess: process-watch.js checks
 // whether the program is really there, so a program that exits on its own (or
 // was started from somewhere else) still shows the truth.
-import { registerButtonApps } from './button-apps.js'
-import { processWatch } from './process-watch.js'
-import { appIcons } from './app-icon.js'
+import { registerButtonApps } from '../../../button-apps.js'
+import { processWatch } from '../../../process-watch.js'
+import { appIcons } from '../../../app-icon.js'
 
 // Stopping goes by process id, looked up as the key is pressed: a pattern good
 // enough to recognise a program by isn't necessarily safe to hand to pkill.

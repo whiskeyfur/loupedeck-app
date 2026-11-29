@@ -1,6 +1,6 @@
 // Values the desktop itself can supply, named the way a game module names its
 // own (modules/index.js): an id, a label, and a number when asked for one.
-// They feed the bar strips (bar-app.js) and the "If value" action, and unlike
+// They feed the bar strips (mods/apps/bars) and the "If value" action, and unlike
 // a game module's they're there whatever is running.
 //
 // Each carries the range it normally moves in, so anything that draws it as a

@@ -1,0 +1,7 @@
+{
+  "id": "bars",
+  "name": "Bars",
+  "kind": "micro-app",
+  "owner": "core",
+  "description": "Up to three gauges on a side strip, each between limits you set"
+}

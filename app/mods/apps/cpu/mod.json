@@ -1,0 +1,7 @@
+{
+  "id": "cpu",
+  "name": "CPU",
+  "kind": "button-app",
+  "owner": "none",
+  "description": "CPU load, with its temperature"
+}

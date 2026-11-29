@@ -1,0 +1,7 @@
+{
+  "id": "gpu",
+  "name": "GPU",
+  "kind": "button-app",
+  "owner": "none",
+  "description": "GPU load, with its temperature and power"
+}

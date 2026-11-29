@@ -1,5 +1,5 @@
 // Is a program running, and which processes are it? Asked by the Program
-// button app (launch-app.js), which shows what's actually there rather than
+// button app (mods/apps/program), which shows what's actually there rather than
 // what it last did.
 //
 // Matching follows the same rule as the game detection in modules/index.js:

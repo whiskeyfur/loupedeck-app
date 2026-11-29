@@ -1,0 +1,7 @@
+{
+  "id": "program",
+  "name": "Program",
+  "kind": "button-app",
+  "owner": "core",
+  "description": "Starts a program, closes it on the next tap, kills it when held"
+}

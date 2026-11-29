@@ -14,9 +14,7 @@ import { VirtualKeyboard } from './keyboard.js'
 import { coreBoot } from './boot.js'
 import { focusMatches } from './focus.js'
 import { createButtonApp, buttonAppDef } from './button-apps.js'
-import './stat-apps.js'
-import { MAX_BARS } from './bar-app.js' // also registers the Bars app
-import './launch-app.js'
+import { MAX_BARS } from './mods/apps/bars/index.js' // the mod loader registers it; this is just the cap
 import { createDialApp, dialAppDef, dialAppList } from './dial-apps.js'
 import { processWatch } from './process-watch.js'
 import { appIcons } from './app-icon.js'
@@ -110,7 +108,7 @@ export class Controller extends EventEmitter {
         if (focus) on(focus, 'focus', win => this.focusPage(win))
         // Desktop's stat button apps redraw as the computer's numbers change
         on(systemStats, 'update', () => this.refreshButtonApps('none'))
-        // Program keys (launch-app.js) follow whether their program is really running
+        // Program keys (mods/apps/program) follow whether their program is really running
         on(processWatch, 'update', () => this.refreshButtonApps('core'))
         // ...and redraw once the program's own icon has been found
         on(appIcons, 'update', () => this.refreshButtonApps('core'))
@@ -1046,7 +1044,7 @@ export class Controller extends EventEmitter {
         }
     }
 
-    // ---- bars (bar-app.js) ----
+    // ---- bars (mods/apps/bars) ----
 
     // The bars set for a strip, kept per game the way the apps themselves are:
     // fuel and hull belong to Elite, volume and CPU to the desktop, and the

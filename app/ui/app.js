@@ -857,7 +857,7 @@ async function showNotices() {
 document.getElementById('notices-link').addEventListener('click', e => { e.preventDefault(); showNotices() })
 
 // The app one page shows on a screen: the game's (default), none, or its own
-// The three gauges a strip can show (bar-app.js): what each reads, between
+// The three gauges a strip can show (mods/apps/bars): what each reads, between
 // which limits, and which way round. An empty value leaves the slot out.
 function barRows(surface, info) {
     const bars = [0, 1, 2].map(i => ({ value: '', label: '', min: 0, max: 100, dir: 'v', ...(info.bars?.[surface.id]?.[i] ?? {}) }))
@@ -987,6 +987,35 @@ async function renderSettings(box) {
         for (const [cid, c] of Object.entries(features)) if (c.parent === id) add(cid, c, depth + 1)
     }
     for (const [id, f] of Object.entries(features)) if (!f.parent) add(id, f, 0)
+    await renderMods(box)
+}
+
+// Mods: the games, apps and decks that live in app/mods, each its own
+// directory. Switching one off makes the app behave as though it was never
+// installed -- but loading happens once at start-up, so it takes a restart.
+const MOD_GROUPS = { games: 'Games', apps: 'Apps', decks: 'Decks' }
+async function renderMods(box) {
+    const list = await api.mods().catch(() => [])
+    if (selected !== SETTINGS) return
+    box.append(h('h2', {}, 'Mods'), h('div', { class: 'sub' }, 'Everything optional is a directory under app/mods: a game, an app, a deck. Switch one off and the app runs as though it had never been installed — it shows up in no list, and a page that still uses it keeps its layout for when you switch it back on. Changes take effect when the app restarts.'))
+    if (!list.length) return box.append(h('p', { class: 'hint' }, 'No mods found in app/mods.'))
+    for (const [cat, title] of Object.entries(MOD_GROUPS)) {
+        const group = list.filter(m => m.category === cat)
+        if (!group.length) continue
+        box.append(h('h3', {}, `${title} · ${group.filter(m => m.enabled).length} of ${group.length} on`))
+        for (const m of group) {
+            const on = h('input', { type: 'checkbox' })
+            on.checked = m.enabled
+            on.addEventListener('change', async () => { await api.setMod(m.key, on.checked); renderInspector() })
+            // Why it isn't running even though it's switched on: a missing or
+            // switched-off requirement, or the mod itself failing to load
+            const trouble = m.broken ? `broken — ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''
+            box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
+                h('span', { class: 'hint' }, m.kind),
+                m.enabled && !m.loaded ? h('span', { class: 'hint' }, '· restart to apply') : ''),
+                h('p', { class: 'hint' }, m.description || '', m.requires.length ? ` Needs ${m.requires.join(', ')}.` : '', trouble ? ` (${trouble})` : ''))
+        }
+    }
 }
 // What's switched on, for the menus that depend on it
 async function refreshFeatures() {

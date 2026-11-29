@@ -1,0 +1,7 @@
+{
+  "id": "swap",
+  "name": "Swap",
+  "kind": "button-app",
+  "owner": "none",
+  "description": "Swap space in use"
+}

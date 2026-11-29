@@ -1,0 +1,7 @@
+{
+  "id": "load",
+  "name": "Load & uptime",
+  "kind": "button-app",
+  "owner": "none",
+  "description": "Load average (1 minute) and how long the computer has been up"
+}

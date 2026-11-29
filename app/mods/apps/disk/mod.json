@@ -1,0 +1,7 @@
+{
+  "id": "disk",
+  "name": "Disk",
+  "kind": "button-app",
+  "owner": "none",
+  "description": "The root disk: space used"
+}

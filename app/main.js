@@ -19,6 +19,7 @@ import { WebDevice } from './web/web-device.js'
 import { AppTray } from './tray.js'
 import crypto from 'node:crypto'
 import { appList } from './microapps.js'
+import { Mods } from './mods/index.js'
 
 // Shutdown/startup trace for when it runs as a service: the main process's
 // console output doesn't reach the journal, so LOUPEDECK_TRACE=/path/to/log
@@ -63,6 +64,7 @@ const userData = app.getPath('userData')
 // plugged-in units are added automatically as "<Model> #N".
 const keyboard = new VirtualKeyboard()
 const settings = new Settings(path.join(app.getPath('userData'), 'settings.json'))
+const mods = new Mods(settings)
 const modules = new Modules({ settings, log: message => send('log', { device: '*', message }) })
 modules.setMaxListeners(0) // every device controller listens
 // Features that can be switched on or off in Settings (settings.features):
@@ -676,9 +678,20 @@ ipcMain.handle('image:pick', async () => {
     return normalizeImage(await readFile(res.filePaths[0]))
 })
 
+ipcMain.handle('mods:list', () => mods.list())
+ipcMain.handle('mods:set', async (_e, key, on) => {
+    await mods.setEnabled(key, on)
+    // Loading happens once at start-up, so this takes effect on the next run
+    send('mods', mods.list())
+    return mods.list()
+})
+
 app.whenReady().then(async () => {
     if (!SANDBOX) keyboard.start()
     await settings.load()
+    // Mods before anything reads a registry: an app that isn't loaded should
+    // never have appeared in a list in the first place
+    await mods.loadAll(msg => console.log(msg))
     await modules.start()
     focus.start()
     for (const ev of ['active', 'changed']) modules.on(ev, () => { send('modules', modulesInfo()); tray?.refresh() })

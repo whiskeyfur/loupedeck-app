@@ -116,7 +116,7 @@ export function renderToast(toast, w, h, theme) {
 // Draw an app's current view on a surface of w x h
 export function renderApp(app, w, h, theme) {
     usePalette(theme)
-    // An app can draw its own surface instead of filling in a view (bar-app.js)
+    // An app can draw its own surface instead of filling in a view (mods/apps/bars)
     if (typeof app.draw === 'function') {
         const c = createCanvas(w, h)
         app.draw(c.getContext('2d'), w, h, theme)

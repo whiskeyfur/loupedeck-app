@@ -1,5 +1,5 @@
 // The picture a program shows in the desktop's own menus, for the Program
-// button app (launch-app.js): find the .desktop entry that starts the same
+// button app (mods/apps/program): find the .desktop entry that starts the same
 // program, then turn its Icon= into a file the renderer can load.
 //
 // Asked the way process-watch.js is asked: state() wants an answer while it's

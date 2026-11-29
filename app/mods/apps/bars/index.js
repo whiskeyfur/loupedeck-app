@@ -6,7 +6,7 @@
 // place. Tapping the strip switches between the two: in knob mode the app
 // yields the strip and the controller draws the knob labels exactly as it
 // always has (sendCanvas), rather than this copying that drawing.
-import { registerApps } from './microapps.js'
+import { registerApps } from '../../../microapps.js'
 
 export const MAX_BARS = 3
 const HUD = '"Nimbus Sans Narrow"', MONO = '"JetBrains Mono"'

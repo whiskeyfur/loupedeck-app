@@ -1,0 +1,7 @@
+{
+  "id": "temperatures",
+  "name": "Temperatures",
+  "kind": "button-app",
+  "owner": "none",
+  "description": "CPU temperature, with the coolant (liquid cooler) or GPU"
+}

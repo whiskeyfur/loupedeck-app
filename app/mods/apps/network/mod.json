@@ -1,0 +1,7 @@
+{
+  "id": "network",
+  "name": "Network",
+  "kind": "button-app",
+  "owner": "none",
+  "description": "Download and upload rates"
+}
