@@ -1,0 +1,7 @@
+{
+  "id": "rsc",
+  "name": "Razer Stream Controller",
+  "kind": "deck",
+  "owner": "core",
+  "description": "A rebadged Loupedeck Live"
+}

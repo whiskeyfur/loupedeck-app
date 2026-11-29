@@ -8,7 +8,7 @@ import { Controller } from './controller.js'
 import { VirtualDevice } from './virtual-device.js'
 import { listDevices, MODELS } from '../src/device.js'
 import { layoutFor } from './ui/layout.js'
-import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons } from './controls.js'
+import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons, MODEL_INFO } from './controls.js'
 import { normalizeImage } from './render.js'
 import { Settings } from './settings.js'
 import { Modules } from './modules/index.js'
@@ -178,6 +178,10 @@ async function discover() {
     if (SANDBOX) return
     const attached = await listDevices().catch(() => [])
     for (const d of attached) {
+        // A deck whose mod isn't loaded is a deck this app doesn't support:
+        // don't adopt it, don't name it, don't write it into the registry.
+        // Stream Decks come from the library, so they have no deck mod.
+        if (!d.model.startsWith('sd:') && !MODEL_INFO[d.model]) continue
         if (registry.some(e => e.serial === d.serial)) continue
         // An entry that hasn't learned its serial yet will pick this one up
         if (registry.some(e => !e.virtual && e.model === d.model && !e.serial)) continue
@@ -678,6 +682,7 @@ ipcMain.handle('image:pick', async () => {
     return normalizeImage(await readFile(res.filePaths[0]))
 })
 
+ipcMain.handle('decks:list', () => MODEL_INFO)
 ipcMain.handle('mods:list', () => mods.list())
 ipcMain.handle('mods:set', async (_e, key, on) => {
     await mods.setEnabled(key, on)

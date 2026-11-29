@@ -73,15 +73,24 @@ export const CONTROL_BY_ID = Object.fromEntries([...CONTROLS, ...PLUS_CONTROLS].
 // column starts, in screen pixels), knobs, round LED buttons, and whether they
 // have the side strips (which show knob labels), the CT's dial and square
 // buttons. The Razer Stream Controller is a rebadged Loupedeck Live.
-const SIX_KNOBS = ['knobTL', 'knobCL', 'knobBL', 'knobTR', 'knobCR', 'knobBR']
-export const MODEL_INFO = {
-    ct: { name: 'Loupedeck CT', keys: 12, cols: 4, keySize: 90, screen: [480, 270], keyX: 60, strips: true, knobs: SIX_KNOBS, round: 8, ct: true },
-    live: { name: 'Loupedeck Live', keys: 12, cols: 4, keySize: 90, screen: [480, 270], keyX: 60, strips: true, knobs: SIX_KNOBS, round: 8 },
-    lives: { name: 'Loupedeck Live S', keys: 15, cols: 5, keySize: 90, screen: [480, 270], keyX: 15, strips: false, knobs: ['knobTL', 'knobCL'], round: 4 },
-    rsc: { name: 'Razer Stream Controller', keys: 12, cols: 4, keySize: 90, screen: [480, 270], keyX: 60, strips: true, knobs: SIX_KNOBS, round: 8 },
-    rscx: { name: 'Razer Stream Controller X', keys: 15, cols: 5, keySize: 96, screen: [480, 288], keyX: 0, strips: false, knobs: [], round: 0 },
-    plus: { name: 'Loupedeck+', keys: 0, cols: 0, keySize: 0, screen: null, keyX: 0, strips: false, knobs: [], round: 0, plus: true },
+export const SIX_KNOBS = ['knobTL', 'knobCL', 'knobBL', 'knobTR', 'knobCR', 'knobBR']
+// Filled by the deck mods (mods/decks/<id>), each of which registers the
+// shape of one model. Empty until they load, so nothing here names a deck:
+// a deck that's switched off is a deck the rest of the app never hears of.
+export const MODEL_INFO = {}
+export function registerDeck(id, info) { MODEL_INFO[id] = info }
+
+// The renderer can't read the mods directory (it's sandboxed behind the
+// preload), so the main process sends it what it loaded and this puts it in
+// place before anything asks for a model.
+export function setDecks(list) {
+    for (const key of Object.keys(MODEL_INFO)) delete MODEL_INFO[key]
+    for (const [id, info] of Object.entries(list ?? {})) MODEL_INFO[id] = info
 }
+
+// What a model answers to when its deck mod isn't loaded: a deck with
+// nothing on it, so the editor draws an empty device rather than throwing
+const NO_DECK = { name: 'Unknown deck', keys: 0, cols: 0, keySize: 90, screen: null, keyX: 0, strips: false, knobs: [], round: 0 }
 
 // A virtual "button grid" of any size: model id "grid:<cols>x<rows>"
 export const GRID_MAX = { cols: 100, rows: 100 }
@@ -123,7 +132,9 @@ export function modelInfo(model) {
         return { name: 'Phone or tablet', keys: Math.max(cols * rows, Number(w[4]) || 0), cols, rows, keySize, screen: [cols * keySize, rows * keySize], keyX: 0, strips: false, knobs: [], round: 0, grid: true, web: true }
     }
     const g = /^grid:(\d+)x(\d+)$/.exec(model ?? '')
-    if (!g) return MODEL_INFO[model] ?? MODEL_INFO.ct
+    // A model with no deck mod loaded answers as an empty deck. Never another
+    // deck's shape: a CT profile must not quietly be drawn as a Live.
+    if (!g) return MODEL_INFO[model] ?? NO_DECK
     const cols = Number(g[1]), rows = Number(g[2])
     // Smaller keys for big grids so the whole thing stays a sensible size
     const keySize = Math.max(16, Math.min(90, Math.floor(1600 / cols), Math.floor(1200 / rows)))

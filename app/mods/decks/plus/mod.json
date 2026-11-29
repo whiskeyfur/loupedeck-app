@@ -1,0 +1,7 @@
+{
+  "id": "plus",
+  "name": "Loupedeck+",
+  "kind": "deck",
+  "owner": "core",
+  "description": "No screens or LEDs: a USB MIDI panel"
+}

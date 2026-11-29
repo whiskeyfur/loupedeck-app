@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
     devices: () => ipcRenderer.invoke('devices'),
     backlightAvailable: () => ipcRenderer.invoke('backlight:available'),
     features: () => ipcRenderer.invoke('features:get'),
+    decks: () => ipcRenderer.invoke('decks:list'),
     mods: () => ipcRenderer.invoke('mods:list'),
     setMod: (key, on) => ipcRenderer.invoke('mods:set', key, on),
     notices: () => ipcRenderer.invoke('notices'),

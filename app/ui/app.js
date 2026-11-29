@@ -1,7 +1,7 @@
 // Editor UI: draws the CT, and edits each control's states and actions.
 import { resolveKey, parentChoices, defaultState, pageModule, ALL_BUTTONS, pageAllButtons } from '../controls.js'
 import { layoutFor, webLayout, ROUND_LABELS } from './layout.js'
-import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo, controlsFor } from '../controls.js'
+import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo, controlsFor, setDecks } from '../controls.js'
 import { JOURNAL_FIELDS } from '../mods/games/elite/journal-fields.js'
 import { UNICODE_SYMBOLS } from './unicode-symbols.js'
 
@@ -1567,7 +1567,10 @@ const deviceStatus = {}
 const standIns = {} // unplugged units shown as on-screen windows for now, by id
 let deviceNames = {}
 const mine = d => d.device === currentDevice || d.device === '*'
-const MODEL_NAMES = Object.fromEntries([...Object.keys(MODEL_INFO), ...SD_MODEL_IDS].map(id => [id, modelInfo(id).name]))
+// Worked out when asked, not when this file loads: the decks arrive from the
+// main process (it reads the mods directory, the renderer can't), so at import
+// time there are none to name yet.
+const modelNames = () => Object.fromEntries([...Object.keys(MODEL_INFO), ...SD_MODEL_IDS].map(id => [id, modelInfo(id).name]))
 
 function setDeviceList(list) {
     deviceList = list
@@ -1659,7 +1662,7 @@ function renderDeviceTabs() {
     })
     const add = h('button', { class: 'devtab add', title: 'Add an on-screen device for testing' }, '+ Virtual')
     add.addEventListener('click', () => popup(add, [
-        ...Object.entries(MODEL_NAMES).map(([model, name]) => [`Virtual ${name}`, async () => {
+        ...Object.entries(modelNames()).map(([model, name]) => [`Virtual ${name}`, async () => {
             const id = await api.addVirtual(model)
             if (id) loadDevice(id)
         }]),
@@ -1709,7 +1712,7 @@ function showGallery() {
         const ctl = controlsFor(m), n = k => ctl.filter(c => c.kind === k).length
         return [n('key') && `${n('key')} keys`, n('knob') && `${n('knob')} knobs`, n('dial') && 'dial', n('round') && `${n('round')} round buttons`, n('square') && `${n('square')} buttons`, n('lcd') && 'screen'].filter(Boolean).join(' · ')
     }
-    const cards = Object.entries(MODEL_NAMES).map(([model, name]) => h('div', { class: 'deck-card', title: `Add a virtual ${name}`, onclick: async () => {
+    const cards = Object.entries(modelNames()).map(([model, name]) => h('div', { class: 'deck-card', title: `Add a virtual ${name}`, onclick: async () => {
         close()
         const id = await api.addVirtual(model)
         if (id) { log(`Added Virtual ${name}`); loadDevice(id) }
@@ -2271,5 +2274,6 @@ api.on('input', d => {
 await refreshElite()
 backlightAvailable = await api.backlightAvailable().catch(() => false)
 try { const saved = (await api.getSettings()).recentSymbols; if (Array.isArray(saved) && saved.length) recentSymbols = [...new Set([...saved, ...DEFAULT_SYMBOLS])].slice(0, RECENT_MAX) } catch {}
+setDecks(await api.decks().catch(() => ({})))
 setDeviceList(await api.devices())
 await loadDevice(deviceList[0]?.id)
