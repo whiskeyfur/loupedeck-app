@@ -32,13 +32,12 @@ const CORE_ACTIONS = { key: 'Send keys', vibrate: 'Vibrate', if: 'If game state�
 let controls = [], byId = {}, profile, previews = {}
 let selected = null, editing = 0
 let elite = { source: '', actions: {} }
-let autoOpen = false
 let triggers = [], triggerById = {}, recentEvents = []
 // The game modules (from main): which are on, the active game, and what each
 // offers (situations, triggers, lamp bindings, values, action types)
 let mods = { active: 'none', choice: 'auto', modules: [], contexts: {}, current: {}, triggers: [], bindings: [], values: [], actionTypes: {} }
 let BINDINGS = [], BINDING_BY_ID = {}, ACTION_TYPES = { ...CORE_ACTIONS }
-const RULES = '__rules', APPS = '__apps', MODULES = '__modules', SETTINGS = '__settings', SCREEN = '__screen'
+const RULES = '__rules', APPS = '__apps', MODULES = '__modules', SETTINGS = '__settings', SCREEN = '__screen', PAGE = '__page'
 // The screen picked in the picture (SCREEN view): 'lcd', 'left' or 'right'
 let screenSurface = 'lcd'
 const pickScreen = surface => { screenSurface = surface; select(SCREEN) }
@@ -388,131 +387,144 @@ function searchSymbols(pick) {
 // ---------- pages ----------
 
 function renderTabs() {
-    const bar = document.getElementById('pages')
+    const bar = document.getElementById('pagelist')
+    if (!bar) return
     bar.innerHTML = ''
-    const game = pageGame()
-    const gamePages = profile.pages.filter(p => pageModule(p) === game).length
     const s = webConf?.screen, flipped = s && (s.angle === 180 || s.angle === 270)
     const turned = s ? ` · ${s.w > s.h ? 'landscape' : 'portrait'}${flipped ? ' upside down' : ''}` : ''
-    bar.append(h('span', { class: 'game-tag', title: `These are the pages for this game${turned ? ', for the way up the device is now (each of the four ways up has its own pages and keys)' : ''}. Pick the game at the top (Auto follows the running game).` }, moduleName(game) + turned))
-    profile.pages.forEach((pg, i) => {
-        if (pageModule(pg) !== game) return
-        const parent = profile.pages.find(p => p.id === pg.parent)
-        const tab = h('button', { class: `tab${i === profile.page ? ' active' : ''}`, title: `${parent ? `Inherits from ${parent.name} · ` : ''}Click to show · double-click to rename · right-click for more`, onclick: () => i !== profile.page && api.setPage(i) }, parent ? `↳ ${pg.name || `Page ${i + 1}`}` : (pg.name || `Page ${i + 1}`))
-        // Right-click: the page's menu
-        tab.addEventListener('contextmenu', e => {
-            e.preventDefault()
-            const name = pg.name || `Page ${i + 1}`
-            // Defer past the right-click so no native menu or grab is still active
-            setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
-                ['Rename', () => tab.dispatchEvent(new MouseEvent('dblclick'))],
-                ['Duplicate', () => api.duplicatePage(i)],
-                ['Add child page', async () => { if (i !== profile.page) await api.setPage(i); api.addPage('child') }],
-                ['Show this page when…', () => editPageTriggers(i)],
-                gamePages > 1 ? ['Delete', async () => { if (await ask(`Delete "${name}" and its key settings?`, 'Delete')) api.deletePage(i) }] : null,
-            ]), 0)
-        })
-        tab.addEventListener('dblclick', () => {
-            const input = h('input', { type: 'text', value: pg.name || '', class: 'tab-edit' })
-            const done = () => api.renamePage(i, input.value)
-            input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') renderTabs() })
-            input.addEventListener('blur', done)
-            tab.replaceWith(input)
-            input.focus()
-            input.select()
-        })
-        bar.append(tab)
-    })
-    bar.append(...[
+
+    // Every game that has pages, each with its own tree. The game showing is
+    // first, since those are the ones being worked on.
+    const games = [...new Set(profile.pages.map(pageModule))]
+    games.sort((a, b) => (a === pageGame() ? -1 : b === pageGame() ? 1 : moduleName(a).localeCompare(moduleName(b))))
+
+    for (const game of games) {
+        const mine = profile.pages.map((pg, i) => [pg, i]).filter(([pg]) => pageModule(pg) === game)
+        if (!mine.length) continue
+        bar.append(h('div', { class: 'pg-game' }, moduleName(game) + (game === pageGame() ? turned : '')))
+        const kids = parent => mine.filter(([pg]) => (pg.parent ?? null) === parent)
+        const draw = (parent, depth) => {
+            for (const [pg, i] of kids(parent)) {
+                bar.append(pageRow(pg, i, depth, mine.length))
+                draw(pg.id, depth + 1)
+            }
+        }
+        // A page whose parent is on another game's tree would vanish, so
+        // anything not reached from the top is drawn at the top
+        const seen = new Set()
+        const mark = (parent) => { for (const [pg] of kids(parent)) { seen.add(pg.id); mark(pg.id) } }
+        mark(null)
+        draw(null, 0)
+        for (const [pg, i] of mine) if (!seen.has(pg.id)) bar.append(pageRow(pg, i, 0, mine.length))
+    }
+
+    const gamePages = profile.pages.filter(p => pageModule(p) === pageGame()).length
+    bar.append(h('div', { class: 'pg-add' },
         h('button', { class: 'tab-btn', title: 'Add a page of blank keys', onclick: () => api.addPage('empty') }, '+ Page'),
-        h('button', { class: 'tab-btn', title: 'Add a page that inherits this page\'s keys until you change them', onclick: () => api.addPage('child') }, '+ Child page'),
-        h('button', { class: 'tab-btn', title: 'Add a copy of this page', onclick: () => api.addPage('copy') }, 'Duplicate'),
-        gamePages > 1 && h('button', { class: 'tab-btn danger', title: 'Delete this page', onclick: () => {
-            const index = profile.page
-            ask(`Delete "${profile.pages[index].name}" and its key settings?`, 'Delete').then(ok => ok && api.deletePage(index))
-        } }, 'Delete page'),
-        h('span', { class: 'hint' }, 'Pages hold the 12 touch keys; knobs, dial and buttons are shared. Use a "Switch page" action to change pages from the device.'),
-    ].filter(Boolean))
-    renderAuto()
+        h('button', { class: 'tab-btn', title: "Add a page that inherits this page's keys until you change them", onclick: () => api.addPage('child') }, '+ Child'),
+        h('button', { class: 'tab-btn', title: 'Add a copy of this page', onclick: () => api.addPage('copy') }, 'Duplicate')))
+    if (gamePages <= 1) bar.append(h('p', { class: 'hint', style: 'margin:8px 12px' }, 'Pages hold the touch keys; knobs, dial and buttons are shared.'))
 }
 
-// "Show this page automatically when…" for the current page
-function renderAuto() {
-    const box = document.getElementById('page-auto')
-    box.innerHTML = ''
-    const pg = profile.pages[profile.page]
-    const mine = pg.auto ?? []
-    const game = pageModule(pg)
-    const contexts = gameContexts(game), current = nowContexts(game)
-    const label = id => contexts.find(c => c.id === id)?.label ?? id
-    const parentSel = h('select', { onchange: e => api.setPageParent(profile.page, e.target.value) },
-        h('option', { value: '', selected: !pg.parent && pg.layout !== 'buttons' }, 'None (blank keys)'),
-        // Phones and tablets: a starting layout with every cell a button
-        currentModel?.startsWith('web:') ? h('option', { value: ALL_BUTTONS, selected: !pg.parent && pg.layout === 'buttons' }, 'All buttons (no screen space)') : '',
-        pageTree(parentChoices(profile, profile.page).filter(i => i !== profile.page)).map(([i, depth]) => h('option', { value: profile.pages[i].id, selected: pg.parent === profile.pages[i].id }, `${'\u00a0\u00a0\u00a0'.repeat(depth)}${depth ? '└ ' : ''}${pageName(i)}`)))
-    const own = Object.keys(pg.keys ?? {}).filter(k => pg.keys[k]?.states?.length).length
-    box.append(h('div', { class: 'auto-summary' }, h('span', {}, 'Parent page'), parentSel,
-        h('span', {}, pg.parent ? `${own} of 12 keys set on this page; the rest show the parent's, shadowed.` : '')))
-    const rules = pg.focus ?? []
-    const parts = [
-        ...rules.map(r => `${r.field === 'title' ? 'a window titled' : ''} "${r.value}" is in focus`.trim()),
-        ...mine.map(label),
-    ]
-    box.append(h('div', { class: 'auto-summary' },
-        h('span', {}, parts.length ? `Shows automatically when: ${parts.join(', ')}` : 'Not shown automatically'),
-        h('button', { class: 'tab-btn', onclick: () => editPageTriggers(profile.page) }, 'Edit…')))
+// One page in the tree: click to show it and open its panel, right-click for
+// the rest, double-click to rename in place.
+function pageRow(pg, i, depth, gamePages) {
+    const name = pg.name || `Page ${i + 1}`
+    const auto = (pg.auto?.length ?? 0) + (pg.focus?.length ?? 0)
+    const row = h('button', { class: `pg${i === profile.page ? ' active' : ''}`, style: `padding-left:${12 + depth * 15}px`,
+        title: `${name}${depth ? ' · inherits its parent\'s keys' : ''}${auto ? ' · shows automatically' : ''}` },
+        h('span', { class: 'pg-name' }, name),
+        auto ? h('span', { class: 'pg-mark', title: 'Shows automatically' }, '◷') : '')
+    row.addEventListener('click', async () => {
+        if (i !== profile.page) await api.setPage(i)
+        select(PAGE)
+    })
+    row.addEventListener('contextmenu', e => {
+        e.preventDefault()
+        // Defer past the right-click so no native menu or grab is still active
+        setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
+            ['Rename', () => renamePageInPlace(row, pg, i)],
+            ['Duplicate', () => api.duplicatePage(i)],
+            ['Add child page', async () => { if (i !== profile.page) await api.setPage(i); api.addPage('child') }],
+            ['Show this page when…', async () => { if (i !== profile.page) await api.setPage(i); select(PAGE) }],
+            gamePages > 1 ? ['Delete', async () => { if (await ask(`Delete "${name}" and its key settings?`, 'Delete')) api.deletePage(i) }] : null,
+        ]), 0)
+    })
+    row.addEventListener('dblclick', () => renamePageInPlace(row, pg, i))
+    return row
 }
 
-// "Show this page when…": an app comes into focus (window class or title),
-// or, for game pages, the game reports a situation
-async function editPageTriggers(index) {
+function renamePageInPlace(row, pg, i) {
+    const input = h('input', { type: 'text', value: pg.name || '', class: 'tab-edit' })
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') renderTabs() })
+    input.addEventListener('blur', () => api.renamePage(i, input.value))
+    row.replaceWith(input)
+    input.focus()
+    input.select()
+}
+
+// The page showing: what it inherits, and what brings it up by itself. This
+// was a dialog; it belongs beside the page you picked, not over it.
+function renderPage(box) {
+    const index = profile.page
     const pg = profile.pages[index]
-    if (!pg) return
+    if (!pg) return box.append(h('p', { class: 'hint' }, 'No page.'))
     const game = pageModule(pg)
     const contexts = gameContexts(game), current = nowContexts(game)
+
+    box.append(h('h2', {}, pageName(index)), h('div', { class: 'sub' }, `A page of ${moduleName(game)}. Knobs, the dial and the buttons are shared across pages; the touch keys belong to the page.`))
+
+    // --- what it inherits ---
+    const parentSel = h('select', { onchange: e => api.setPageParent(index, e.target.value) },
+        h('option', { value: '', selected: !pg.parent && pg.layout !== 'buttons' }, 'None (blank keys)'),
+        currentModel?.startsWith('web:') ? h('option', { value: ALL_BUTTONS, selected: !pg.parent && pg.layout === 'buttons' }, 'All buttons (no screen space)') : '',
+        pageTree(parentChoices(profile, index).filter(i => i !== index)).map(([i, depth]) => h('option', { value: profile.pages[i].id, selected: pg.parent === profile.pages[i].id }, `${'\u00a0\u00a0\u00a0'.repeat(depth)}${depth ? '\u2514 ' : ''}${pageName(i)}`)))
+    const own = Object.keys(pg.keys ?? {}).filter(k => pg.keys[k]?.states?.length).length
+    box.append(h('h3', {}, 'Inherits from'), h('div', { class: 'row' }, h('label', {}, 'Parent page'), parentSel),
+        pg.parent ? h('p', { class: 'hint' }, `${own} keys set on this page; the rest show the parent's, shadowed.`) : '')
+
+    // --- an app in focus brings it up ---
     const rules = structuredClone(pg.focus ?? [])
-    let auto = [...(pg.auto ?? [])]
+    const saveRules = () => laterSave(`pagefocus:${index}`, () => api.setPageFocus(index, rules))
     const list = h('div', { class: 'focus-rules' })
     const drawRules = () => list.replaceChildren(...(rules.length ? rules.map((r, k) => h('div', { class: 'row' },
-        h('select', { onchange: e => { r.field = e.target.value } }, [['class', 'App (window class)'], ['title', 'Window title']].map(([v, t]) => h('option', { value: v, selected: (r.field ?? 'class') === v }, t))),
+        h('select', { onchange: e => { r.field = e.target.value; saveRules() } }, [['class', 'App (window class)'], ['title', 'Window title']].map(([v, t]) => h('option', { value: v, selected: (r.field ?? 'class') === v }, t))),
         h('span', { class: 'hint' }, 'contains'),
-        h('input', { type: 'text', value: r.value ?? '', placeholder: r.field === 'title' ? 'part of the title' : 'e.g. firefox, code, steam_app_359320', oninput: e => { r.value = e.target.value } }),
-        h('button', { class: 'danger', title: 'Remove', onclick: () => { rules.splice(k, 1); drawRules() } }, '✕'))) : [h('p', { class: 'hint' }, 'No apps yet.')]))
+        h('input', { type: 'text', value: r.value ?? '', placeholder: r.field === 'title' ? 'part of the title' : 'e.g. firefox, code, steam_app_359320', oninput: e => { r.value = e.target.value; saveRules() } }),
+        h('button', { class: 'danger', title: 'Remove', onclick: () => { rules.splice(k, 1); drawRules(); saveRules() } }, '\u2715'))) : [h('p', { class: 'hint' }, 'No apps yet.')]))
     drawRules()
-    const useFocused = h('button', { onclick: async () => {
-        const w = await api.lastFocus()
-        if (!w) return log('No other app has been in focus yet')
-        rules.push({ field: 'class', value: w.cls || w.instance })
-        drawRules()
-    } }, 'Add the app last in focus')
-    const grid = h('div', { class: 'auto-grid' })
-    for (const ctx of contexts) {
-        const owner = profile.pages.findIndex((p, i) => i !== index && pageModule(p) === game && p.auto?.includes(ctx.id))
-        const box2 = h('input', { type: 'checkbox' })
-        box2.checked = auto.includes(ctx.id)
-        box2.addEventListener('change', () => { auto = contexts.map(c => c.id).filter(id => id === ctx.id ? box2.checked : auto.includes(id)) })
-        grid.append(h('label', { class: `inline${current.includes(ctx.id) ? ' now' : ''}` }, box2, ctx.label,
-            owner >= 0 && h('span', { class: 'hint' }, `(also ${profile.pages[owner].name})`)))
+    box.append(h('h3', {}, 'Show it when an app is in focus'),
+        h('p', { class: 'hint' }, 'The page shows when one of these comes to the front, and the page from before comes back when you switch to an app no page wants.'),
+        list,
+        h('div', { class: 'row' },
+            h('button', { onclick: () => { rules.push({ field: 'class', value: '' }); drawRules(); saveRules() } }, '+ Add app'),
+            h('button', { onclick: async () => {
+                const w = await api.lastFocus()
+                if (!w) return log('No other app has been in focus yet')
+                rules.push({ field: 'class', value: w.cls || w.instance })
+                drawRules()
+                saveRules()
+            } }, 'Add the app last in focus')))
+
+    // --- the game says where you are ---
+    if (contexts.length) {
+        let auto = [...(pg.auto ?? [])]
+        const grid = h('div', { class: 'auto-grid' })
+        for (const ctx of contexts) {
+            const owner = profile.pages.findIndex((p, i) => i !== index && pageModule(p) === game && p.auto?.includes(ctx.id))
+            const cb = h('input', { type: 'checkbox' })
+            cb.checked = auto.includes(ctx.id)
+            cb.addEventListener('change', () => {
+                auto = contexts.map(c => c.id).filter(id => id === ctx.id ? cb.checked : auto.includes(id))
+                laterSave(`pageauto:${index}`, () => api.setPageAuto(index, auto))
+            })
+            grid.append(h('label', { class: `inline${current.includes(ctx.id) ? ' now' : ''}` }, cb, ctx.label,
+                owner >= 0 && h('span', { class: 'hint' }, `(also ${profile.pages[owner].name})`)))
+        }
+        box.append(h('h3', {}, `Show it when ${moduleName(game)} says`), grid,
+            h('p', { class: 'hint' }, 'When several match, the most specific wins. Highlighted = where you are now.'))
     }
-    const close = () => overlay.remove()
-    const saveAll = async () => {
-        close()
-        await api.setPageFocus(index, rules)
-        if (contexts.length) await api.setPageAuto(index, auto)
-    }
-    const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close() } },
-        h('div', { class: 'dialog page-triggers' },
-            h('p', {}, h('strong', {}, `Show "${pg.name || `Page ${index + 1}`}" when…`)),
-            h('h3', {}, 'An app is in focus'),
-            h('p', { class: 'hint' }, 'The page shows when one of these comes to the front, and the page from before comes back when you switch to an app no page wants. Click into the app first, then "Add the app last in focus".'),
-            list,
-            h('div', { class: 'row' }, h('button', { onclick: () => { rules.push({ field: 'class', value: '' }); drawRules() } }, '+ Add app'), useFocused),
-            contexts.length && h('h3', {}, `In ${moduleName(game)}`),
-            contexts.length && grid,
-            contexts.length && h('p', { class: 'hint' }, 'When several match, the most specific wins. Highlighted = where you are now.'),
-            h('p', { class: 'hint' }, 'Pages only switch when something changes, so you can still flip pages by hand. "Auto pages" at the top turns all of this off.'),
-            h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { onclick: close }, 'Cancel'), h('button', { class: 'primary', onclick: saveAll }, 'Save'))))
-    document.body.append(overlay)
+    box.append(h('p', { class: 'hint' }, 'Pages only switch when something changes, so you can still flip pages by hand. "Auto pages" in the Device menu turns all of this off.'))
 }
 
 // Header: the game picker and where the active game says you are
@@ -545,7 +557,7 @@ async function select(id) {
     if (id !== selected) flushSaves()
     await refreshElite()
     selected = id
-    if (id === RULES || id === APPS || id === MODULES || id === SETTINGS || id === SCREEN) { renderInspector(); updateDevice(); return }
+    if (id === RULES || id === APPS || id === MODULES || id === SETTINGS || id === SCREEN || id === PAGE) { renderInspector(); updateDevice(); return }
     editing = data(id).current
     renderInspector()
     updateDevice()
@@ -610,6 +622,7 @@ function renderInspector() {
     if (selected === MODULES) return renderModules(box)
     if (selected === SETTINGS) return renderSettings(box)
     if (selected === SCREEN) return renderScreen(box)
+    if (selected === PAGE) return renderPage(box)
     const c = byId[selected], ctl = data(selected)
     const bapp = isPaged(selected) && (profile.pages[profile.page].buttonApps ?? []).find(r => r.keys.includes(selected))
     if (bapp) {
@@ -2063,7 +2076,6 @@ async function loadDevice(dev, selectId) {
     api.refreshApps()
     selected = null
     editing = 0
-    autoOpen = false
     document.getElementById('ct').style.height = `${lay().height}px`
     document.getElementById('ct').style.width = `${lay().width ?? 640}px`
     document.getElementById('ct').dataset.model = currentModel
@@ -2322,12 +2334,12 @@ const keyUnder = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('
 // Shrink the device picture to fit the window
 function fitDevice() {
     const stage = document.getElementById('stage'), ct = document.getElementById('ct')
-    const tabs = document.getElementById('pages').offsetHeight + document.getElementById('page-auto').offsetHeight
-    ct.style.zoom = Math.min(1, (stage.clientHeight - tabs - 62) / lay().height, (stage.clientWidth - 32) / (lay().width ?? 640))
+    if (!stage || !ct) return
+    // The pages moved out of the stage into their own column, so the picture
+    // has the height to itself
+    ct.style.zoom = Math.min(1, (stage.clientHeight - 32) / lay().height, (stage.clientWidth - 32) / (lay().width ?? 640))
 }
 new ResizeObserver(fitDevice).observe(document.getElementById('stage'))
-new ResizeObserver(fitDevice).observe(document.getElementById('pages'))
-new ResizeObserver(fitDevice).observe(document.getElementById('page-auto'))
 
 document.getElementById('rules-btn').addEventListener('click', () => select(RULES))
 document.getElementById('apps-btn').addEventListener('click', () => select(APPS))
@@ -2437,7 +2449,7 @@ api.on('game', d => {
     if (!mine(d)) return
     mods.current[d.module] = d.contexts
     showGame()
-    if (autoOpen) renderAuto()
+    if (selected === PAGE) renderInspector()
 })
 // A login finished by the browser coming back (a forwarding callback page)
 api.on('eve:loggedin', d => { log(`EVE: logged in ${d.character}`); if (selected === MODULES) renderInspector() })
