@@ -8,6 +8,7 @@ import { Controller } from './controller.js'
 import { VirtualDevice } from './virtual-device.js'
 import { listDevices, MODELS } from '../src/device.js'
 import { layoutFor } from './ui/layout.js'
+import { spawn } from 'node:child_process'
 import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons, MODEL_INFO } from './controls.js'
 import { normalizeImage } from './render.js'
 import { Settings } from './settings.js'
@@ -680,6 +681,25 @@ ipcMain.handle('image:pick', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }] })
     if (res.canceled || !res.filePaths[0]) return null
     return normalizeImage(await readFile(res.filePaths[0]))
+})
+
+// Restart, for the Settings page: mods are read once at start-up, so turning
+// one on or off needs a new run.
+//
+// Under the systemd user service, ask systemd rather than relaunching
+// ourselves: its ExecStop runs the app again with --quit, which is what closes
+// the decks properly (a signal doesn't -- see the README), and a copy we
+// spawned would land outside the unit. Started by hand, relaunch instead.
+ipcMain.handle('app:restart', () => {
+    if (process.env.INVOCATION_ID) {
+        // --no-block: the job is queued with systemd and systemctl returns, so
+        // it isn't still waiting around while the unit it asked about stops
+        spawn('systemctl', ['--user', '--no-block', 'restart', 'loupedeck-app.service'], { detached: true, stdio: 'ignore' }).unref()
+        return { via: 'systemd' }
+    }
+    app.relaunch()
+    app.quit() // before-quit closes the decks first
+    return { via: 'relaunch' }
 })
 
 ipcMain.handle('decks:list', () => MODEL_INFO)

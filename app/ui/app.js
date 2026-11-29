@@ -1010,14 +1010,37 @@ async function renderSettings(box) {
     }
     for (const [id, f] of Object.entries(features)) if (!f.parent) add(id, f, 0)
     await renderMods(box)
+    if (selected === SETTINGS) renderRestart(box)
+}
+
+// Restart, at the foot of the page: mods are read once at start-up, so a
+// change up there needs a new run before it means anything.
+function renderRestart(box) {
+    const waiting = (modRows ?? []).filter(m => m.enabled !== m.loaded)
+    const btn = h('button', {}, 'Restart the app')
+    btn.addEventListener('click', async () => {
+        btn.disabled = true
+        btn.textContent = 'Restarting…'
+        // Anything half-typed elsewhere goes now, not after the app has gone
+        flushSaves()
+        try { await api.restartApp() } catch { btn.disabled = false; btn.textContent = 'Restart the app' }
+    })
+    box.append(h('h3', {}, 'Restart'),
+        h('p', { class: 'hint', id: 'restart-note' }, waiting.length
+            ? `${waiting.length} mod${waiting.length > 1 ? 's' : ''} changed and ${waiting.length > 1 ? 'are' : 'is'} waiting for a restart: ${waiting.map(m => m.name).join(', ')}.`
+            : 'Closes the decks properly on the way out and brings everything back up. Mods are read at start-up, so a change there needs this.'),
+        h('div', { class: 'row' }, btn))
 }
 
 // Mods: the games, apps and decks that live in app/mods, each its own
 // directory. Switching one off makes the app behave as though it was never
 // installed -- but loading happens once at start-up, so it takes a restart.
 const MOD_GROUPS = { games: 'Games', apps: 'Apps', decks: 'Decks' }
+// The last list drawn, so the restart note below can name what's waiting
+let modRows = []
 async function renderMods(box) {
     const list = await api.mods().catch(() => [])
+    modRows = list
     if (selected !== SETTINGS) return
     box.append(h('h2', {}, 'Mods'), h('div', { class: 'sub' }, 'Everything optional is a directory under app/mods: a game, an app, a deck. Switch one off and the app runs as though it had never been installed — it shows up in no list, and a page that still uses it keeps its layout for when you switch it back on. Changes take effect when the app restarts.'))
     if (!list.length) return box.append(h('p', { class: 'hint' }, 'No mods found in app/mods.'))
@@ -1034,6 +1057,11 @@ async function renderMods(box) {
                 await api.setMod(m.key, on.checked)
                 m.enabled = on.checked
                 note.textContent = m.enabled === m.loaded ? '' : '· restart to apply'
+                const foot = document.getElementById('restart-note')
+                const waiting = modRows.filter(x => x.enabled !== x.loaded)
+                if (foot) foot.textContent = waiting.length
+                    ? `${waiting.length} mod${waiting.length > 1 ? 's' : ''} changed and ${waiting.length > 1 ? 'are' : 'is'} waiting for a restart: ${waiting.map(x => x.name).join(', ')}.`
+                    : 'Closes the decks properly on the way out and brings everything back up. Mods are read at start-up, so a change there needs this.'
             })
             // Why it isn't running even though it's switched on: a missing or
             // switched-off requirement, or the mod itself failing to load
