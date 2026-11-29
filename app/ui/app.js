@@ -1195,7 +1195,10 @@ async function renderMods(box, mine = renderToken) {
     if (!list.length) return box.append(h('p', { class: 'hint' }, 'No mods found in app/mods.'))
 
     for (const [cat, title] of Object.entries(MOD_GROUPS)) {
+        // By the name on the row, not the directory it came from: someone
+        // looking for a deck looks for what it's called
         const roots = list.filter(m => m.category === cat && !rooted.has(m.key))
+            .sort((a, b) => a.name.localeCompare(b.name))
         if (!roots.length) continue
         // Count what this section actually shows -- its roots and everything
         // nested under them -- not every mod filed under the category. Elite's
@@ -1235,7 +1238,7 @@ function modRow(box, m, depth, childrenOf) {
 
     box.append(h('div', { class: 'row mod', style: `margin-left:${depth * 22}px` }, fold,
         h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
-        h('span', { class: 'hint' }, m.kind),
+        h('span', { class: 'hint mod-kind' }, m.kind),
         kids.length ? h('span', { class: 'hint' }, `· ${kids.filter(k => k.enabled).length}/${kids.length} under it`) : '',
         h('span', { class: 'hint' }, m.enabled === m.loaded || m.kind === 'feature' ? '' : '· restart to apply'),
         h('span', { class: 'mod-info', title: about }, 'i')))

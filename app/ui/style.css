@@ -243,7 +243,9 @@ button.fold:hover { border-color: var(--line); }
 .hint.bad { color: var(--bad, #ff6b6b); }
 
 /* (i) at the end of a mod row: the description lives in its tooltip */
-.mod-info { margin-left: auto; flex: none; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--line);
+/* Kind, count, note and (i) sit together on the right, away from the names */
+.mod-kind { margin-left: auto; flex: none; }
+.mod-info { flex: none; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--line);
     color: var(--muted); font-size: 11px; line-height: 15px; text-align: center; cursor: help; user-select: none; }
 .mod-info:hover { color: var(--accent); border-color: var(--accent); }
 .row.mod > label { width: auto; flex: none; }
