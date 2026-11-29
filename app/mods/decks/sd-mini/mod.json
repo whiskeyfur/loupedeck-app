@@ -1,0 +1,7 @@
+{
+  "id": "sd-mini",
+  "name": "Stream Deck Mini",
+  "kind": "deck",
+  "owner": "core",
+  "description": "Stream Deck Mini (HID, through @elgato-stream-deck)"
+}

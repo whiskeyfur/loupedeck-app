@@ -1,0 +1,7 @@
+{
+  "id": "sd-studio",
+  "name": "Stream Deck Studio",
+  "kind": "deck",
+  "owner": "core",
+  "description": "Stream Deck Studio (HID, through @elgato-stream-deck)"
+}

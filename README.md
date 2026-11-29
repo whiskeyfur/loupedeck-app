@@ -77,6 +77,7 @@ app/mods/
   apps/_shared/       what several apps share (the leading _ is not a mod)
   decks/ct/           the shape of one model
   decks/live/  decks/lives/  decks/rsc/  decks/rscx/  decks/plus/
+  decks/sd-galleon-k100/  decks/sd-xl/  decks/sd-plus/ …  one per Stream Deck
 ```
 
 A **deck mod** is the descriptor only — the keys, knobs, screens and strips of
@@ -86,10 +87,14 @@ of the Decks gallery, out of the virtual-device menu, and out of detection:
 an attached unit of that model is left alone rather than adopted. A profile
 written for it reads as an empty deck, never as another model's shape.
 
+Every Stream Deck is a deck mod too, the Galleon's built-in one included
+(`decks/sd-galleon-k100`). The shape of those still comes from the
+`@elgato-stream-deck` library rather than from the directory — the mod decides
+whether this app offers the model at all, not what it looks like.
+
 The editor is a sandboxed renderer and can't read the mods directory, so the
 main process sends it the decks it loaded (`decks:list`) before the first
-device is drawn. Stream Decks are not deck mods: their models come from the
-`@elgato-stream-deck` library rather than from a directory here.
+device is drawn.
 
 `mod.json` takes `id`, `name`, `kind` (`game`, `micro-app`, `button-app`,
 `dial-app`, `deck`), `owner` (`core`, `none` for the desktop, or a game's id),

@@ -1,0 +1,7 @@
+{
+  "id": "sd-pedal",
+  "name": "Stream Deck Pedal",
+  "kind": "deck",
+  "owner": "core",
+  "description": "Stream Deck Pedal (HID, through @elgato-stream-deck)"
+}

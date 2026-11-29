@@ -1,0 +1,7 @@
+{
+  "id": "sd-neo",
+  "name": "Stream Deck Neo",
+  "kind": "deck",
+  "owner": "core",
+  "description": "Stream Deck Neo (HID, through @elgato-stream-deck)"
+}

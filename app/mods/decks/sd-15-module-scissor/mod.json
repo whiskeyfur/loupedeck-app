@@ -1,0 +1,7 @@
+{
+  "id": "sd-15-module-scissor",
+  "name": "Stream Deck 15 Module (Scissor)",
+  "kind": "deck",
+  "owner": "core",
+  "description": "Stream Deck 15 Module (Scissor) (HID, through @elgato-stream-deck)"
+}

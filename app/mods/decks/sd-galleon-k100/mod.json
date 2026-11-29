@@ -1,0 +1,7 @@
+{
+  "id": "sd-galleon-k100",
+  "name": "Galleon K100 SD",
+  "kind": "deck",
+  "owner": "core",
+  "description": "Galleon K100 SD (HID, through @elgato-stream-deck)"
+}

@@ -9,7 +9,7 @@ import { VirtualDevice } from './virtual-device.js'
 import { listDevices, MODELS } from '../src/device.js'
 import { layoutFor } from './ui/layout.js'
 import { spawn } from 'node:child_process'
-import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons, MODEL_INFO } from './controls.js'
+import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons, MODEL_INFO, deckKnown } from './controls.js'
 import { normalizeImage } from './render.js'
 import { Settings } from './settings.js'
 import { Modules } from './modules/index.js'
@@ -186,8 +186,7 @@ async function discover() {
     for (const d of attached) {
         // A deck whose mod isn't loaded is a deck this app doesn't support:
         // don't adopt it, don't name it, don't write it into the registry.
-        // Stream Decks come from the library, so they have no deck mod.
-        if (!d.model.startsWith('sd:') && !MODEL_INFO[d.model]) continue
+        if (!deckKnown(d.model)) continue
         if (registry.some(e => e.serial === d.serial)) continue
         // An entry that hasn't learned its serial yet will pick this one up
         if (registry.some(e => !e.virtual && e.model === d.model && !e.serial)) continue
@@ -683,7 +682,7 @@ ipcMain.handle('app:restart', () => {
     return { via: 'relaunch' }
 })
 
-ipcMain.handle('decks:list', () => MODEL_INFO)
+ipcMain.handle('decks:list', () => ({ info: MODEL_INFO, sd: SD_MODEL_IDS }))
 ipcMain.handle('mods:list', () => mods.list())
 ipcMain.handle('mods:set', async (_e, key, on) => {
     await mods.setEnabled(key, on)

@@ -83,9 +83,11 @@ export function registerDeck(id, info) { MODEL_INFO[id] = info }
 // The renderer can't read the mods directory (it's sandboxed behind the
 // preload), so the main process sends it what it loaded and this puts it in
 // place before anything asks for a model.
-export function setDecks(list) {
+export function setDecks({ info, sd } = {}) {
     for (const key of Object.keys(MODEL_INFO)) delete MODEL_INFO[key]
-    for (const [id, info] of Object.entries(list ?? {})) MODEL_INFO[id] = info
+    for (const [id, i] of Object.entries(info ?? {})) MODEL_INFO[id] = i
+    SD_MODEL_IDS.length = 0
+    for (const id of sd ?? []) SD_MODEL_IDS.push(id)
 }
 
 // What a model answers to when its deck mod isn't loaded: a deck with
@@ -102,7 +104,22 @@ export function gridModel(cols, rows) {
 // "sd:<library model id>". Their controls come from the library: LCD keys,
 // plain or RGB-lit buttons (pedal, Neo's touch points), dials ("encoders")
 // and LCD strips, each at a row/column on the device.
-export const SD_MODEL_IDS = Object.keys(SD_MODELS).map(id => `sd:${id}`)
+// Filled by the Stream Deck mods (mods/decks/sd-<id>), the same way the
+// Loupedeck-family ones fill MODEL_INFO. The shape of each still comes from
+// the library (SD_MODELS); the mod decides whether this app offers it at all.
+// Kept as one array throughout, so importers see what is registered.
+export const SD_MODEL_IDS = []
+export function registerSdDeck(id) {
+    if (!SD_MODELS[id]) return false
+    if (!SD_MODEL_IDS.includes(`sd:${id}`)) SD_MODEL_IDS.push(`sd:${id}`)
+    return true
+}
+
+// Is this model one the app has a deck mod for? Detection asks before it
+// adopts a unit, and the editor before it offers one.
+export function deckKnown(model) {
+    return String(model ?? '').startsWith('sd:') ? SD_MODEL_IDS.includes(model) : Boolean(MODEL_INFO[model])
+}
 const sdControlsCache = {}
 function sdControls(model) {
     const spec = SD_MODELS[model.slice(3)]

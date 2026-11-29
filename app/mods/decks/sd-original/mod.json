@@ -1,0 +1,7 @@
+{
+  "id": "sd-original",
+  "name": "Stream Deck",
+  "kind": "deck",
+  "owner": "core",
+  "description": "Stream Deck (HID, through @elgato-stream-deck)"
+}

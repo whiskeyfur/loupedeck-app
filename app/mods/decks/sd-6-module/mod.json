@@ -1,0 +1,7 @@
+{
+  "id": "sd-6-module",
+  "name": "Stream Deck 6 Module",
+  "kind": "deck",
+  "owner": "core",
+  "description": "Stream Deck 6 Module (HID, through @elgato-stream-deck)"
+}
