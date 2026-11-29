@@ -120,6 +120,15 @@ export function registerSdDeck(id) {
 export function deckKnown(model) {
     return String(model ?? '').startsWith('sd:') ? SD_MODEL_IDS.includes(model) : Boolean(MODEL_INFO[model])
 }
+
+// The same question for something already in the registry. Button grids and
+// phones aren't deck mods and are always usable; everything else needs its
+// deck mod loaded, or the app would keep a tab for a deck it can no longer
+// describe and go on trying to connect to it.
+export function deckUsable(model) {
+    const id = String(model ?? '')
+    return id.startsWith('grid:') || id.startsWith('web:') || deckKnown(id)
+}
 const sdControlsCache = {}
 function sdControls(model) {
     const spec = SD_MODELS[model.slice(3)]
@@ -135,6 +144,10 @@ function sdControls(model) {
 
 export function modelInfo(model) {
     if (model?.startsWith('sd:')) {
+        // A Stream Deck whose mod isn't loaded answers as an empty deck, the
+        // same as any other: the library still knows its shape, but this app
+        // has been told not to offer it
+        if (!SD_MODEL_IDS.includes(model)) return NO_DECK
         const spec = SD_MODELS[model.slice(3)]
         const controls = sdControls(model)
         return { name: spec?.name ?? model, sd: true, keys: controls.filter(c => c.kind === 'key').length, screen: null, knobs: [], round: 0,

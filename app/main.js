@@ -9,7 +9,7 @@ import { VirtualDevice } from './virtual-device.js'
 import { listDevices, MODELS } from '../src/device.js'
 import { layoutFor } from './ui/layout.js'
 import { spawn } from 'node:child_process'
-import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons, MODEL_INFO, deckKnown } from './controls.js'
+import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons, MODEL_INFO, deckKnown, deckUsable } from './controls.js'
 import { normalizeImage } from './render.js'
 import { Settings } from './settings.js'
 import { Modules } from './modules/index.js'
@@ -135,7 +135,10 @@ function startWebServer() {
 
 // Phones and tablets (web/server.js) are only shown, and the web server only
 // runs, with the webDevices feature on
-const shown = e => !e.web || feature('webDevices')
+// A device is shown -- and connected to -- only while its deck mod is there.
+// The registry entry and its profile are left alone, so switching the deck
+// back on brings the tab, the pages and the layout back as they were.
+const shown = e => (!e.web || feature('webDevices')) && deckUsable(e.model)
 const deviceList = () => registry.filter(shown).map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting', standIn: Boolean(devices[e.id]?.device?.standIn), standInWhenUnplugged: Boolean(e.standInWhenUnplugged) }))
 const broadcastDevices = () => { send('devices', deviceList()); tray?.refresh() }
 
@@ -533,9 +536,27 @@ ipcMain.handle('device:forget', async (_e, id) => {
 })
 
 // Handlers for one device take its id first
-const handle = (channel, fn) => ipcMain.handle(channel, (_e, dev, ...args) => fn(devices[dev] ?? Object.values(devices)[0], ...args))
+// Every one of these is about a device. With no deck mods loaded there are no
+// devices at all, so answer null rather than calling through to undefined --
+// the editor is still there and still has to be usable.
+const handle = (channel, fn) => ipcMain.handle(channel, (_e, dev, ...args) => {
+    const controller = devices[dev] ?? Object.values(devices)[0]
+    return controller ? fn(controller, ...args) : null
+})
 
-handle('init', async controller => ({
+// The editor's first call. It has to answer even when there's no device: an
+// empty one, so the editor opens and Settings can be reached to switch a deck
+// back on.
+ipcMain.handle('init', async (_e, dev) => {
+    const controller = devices[dev] ?? Object.values(devices)[0]
+    if (!controller) {
+        return { device: null, model: '', devices: deviceList(), controls: [], previews: {}, status: {},
+            profile: { page: 0, pages: [], controls: {} }, modules: modulesInfo() }
+    }
+    return initPayload(controller)
+})
+
+const initPayload = async controller => ({
     device: controller.id,
     model: controller.model,
     devices: deviceList(),
@@ -544,7 +565,7 @@ handle('init', async controller => ({
     previews: await controller.allPreviews(),
     status: controller.status(),
     modules: modulesInfo(),
-}))
+})
 // What the editor needs from the game modules, with where each game says the player is
 const modulesInfo = () => ({ ...modules.info(), current: Object.fromEntries(modules.enabledModules().map(m => [m.id, m.contexts])) })
 ipcMain.handle('modules:info', () => modulesInfo())

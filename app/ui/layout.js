@@ -70,6 +70,10 @@ export function layoutFor(model, calibration) {
     const m = modelInfo(model)
     if (m.plus) return (cache[model] = plusLayout())
     if (m.sd) return (cache[model] = sdLayout(model, m))
+    // A deck whose mod isn't loaded has no screen and no keys. Draw the empty
+    // frame rather than throwing: the device is still in the registry, and the
+    // editor has to be able to show it to say there's nothing there.
+    if (!m.screen) return (cache[model] = { screen: { x: SCREEN_X, y: SCREEN_Y, w: SCREEN_W, h: 270 }, pos: {}, strips: {}, height: SCREEN_Y + 270 + 40 })
     // Button grids use most of the picture's width
     const sx = m.grid ? 20 : SCREEN_X, sw = m.grid ? 600 : SCREEN_W
     const scale = sw / m.screen[0]

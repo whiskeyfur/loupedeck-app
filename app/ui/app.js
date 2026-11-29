@@ -1869,13 +1869,22 @@ async function loadDevice(dev, selectId) {
     api.setDevice(dev)
     currentDevice = dev
     const init = await api.init()
-    controls = init.controls
+    controls = init.controls ?? []
     byId = Object.fromEntries(controls.map(c => [c.id, c]))
     profile = init.profile
-    previews = init.previews
+    previews = init.previews ?? {}
     setModules(init.modules)
-    setDeviceList(init.devices)
-    currentModel = init.model
+    setDeviceList(init.devices ?? [])
+    currentModel = init.model ?? ''
+    // No device at all: every deck is switched off, or none is plugged in.
+    // The editor still opens, so Settings can be reached to switch one back on.
+    if (!init.device) {
+        currentDevice = null
+        selected = SETTINGS
+        updateDevice()
+        renderInspector()
+        return
+    }
     webConf = currentModel.startsWith('web:') ? await api.webInfo(dev) : null
     dialConf = controls.some(c => c.kind === 'dial') ? await api.dialInfo() : null
     bappDefs = { ...bappDefs, ...await api.buttonAppList() }
