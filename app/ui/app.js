@@ -83,22 +83,38 @@ function setModules(info) {
 // behaves everywhere else.
 const closeMenus = () => document.querySelectorAll('#menubar .menu.open').forEach(m => m.classList.remove('open'))
 
+// The popup is fixed to the viewport, so it has to be told where its title is.
+// Done this way it can't be clipped by anything above it, and it can't make
+// the page scroll -- which it was doing, hence the scrollbars that followed
+// whichever menu was open.
+function openMenu(menu) {
+    closeMenus()
+    menu.classList.add('open')
+    const btn = menu.querySelector('.menu-btn'), pop = menu.querySelector('.menu-pop')
+    const r = btn.getBoundingClientRect()
+    pop.style.top = `${Math.round(r.bottom)}px`
+    // Kept on screen if the title is near the right-hand edge
+    const width = pop.offsetWidth || 236
+    pop.style.left = `${Math.round(Math.min(r.left, window.innerWidth - width - 8))}px`
+}
+
 for (const menu of document.querySelectorAll('#menubar .menu')) {
     const btn = menu.querySelector('.menu-btn')
     btn.addEventListener('click', e => {
         e.stopPropagation()
         const wasOpen = menu.classList.contains('open')
         closeMenus()
-        if (!wasOpen) menu.classList.add('open')
+        if (!wasOpen) openMenu(menu)
     })
     menu.addEventListener('mouseenter', () => {
-        if (document.querySelector('#menubar .menu.open') && !menu.hidden) { closeMenus(); menu.classList.add('open') }
+        if (document.querySelector('#menubar .menu.open') && !menu.hidden) openMenu(menu)
     })
     // Picking something closes the menu; a tick or the brightness slider
     // doesn't, so several can be set in one go
     menu.querySelectorAll('.menu-pop button').forEach(b => b.addEventListener('click', () => closeMenus()))
 }
 document.addEventListener('click', closeMenus)
+window.addEventListener('resize', closeMenus)
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus() })
 
 // An item with nothing behind it is clutter: hide it rather than open an
