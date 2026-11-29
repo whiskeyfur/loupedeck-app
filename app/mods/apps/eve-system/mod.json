@@ -1,0 +1,10 @@
+{
+  "id": "eve-system",
+  "name": "EVE: System",
+  "kind": "micro-app",
+  "owner": "eve",
+  "description": "",
+  "requires": [
+    "games/eve"
+  ]
+}

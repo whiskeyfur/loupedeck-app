@@ -1,0 +1,10 @@
+{
+  "id": "elite-key-lights",
+  "name": "Status lights",
+  "kind": "button-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

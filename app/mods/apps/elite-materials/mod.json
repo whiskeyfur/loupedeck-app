@@ -1,0 +1,10 @@
+{
+  "id": "elite-materials",
+  "name": "Materials",
+  "kind": "micro-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

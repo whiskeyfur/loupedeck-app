@@ -1,0 +1,10 @@
+{
+  "id": "elite-ship",
+  "name": "Ship",
+  "kind": "micro-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

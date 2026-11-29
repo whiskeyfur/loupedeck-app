@@ -1,0 +1,10 @@
+{
+  "id": "eve-auto",
+  "name": "EVE: Auto (follows what you\\",
+  "kind": "micro-app",
+  "owner": "eve",
+  "description": "",
+  "requires": [
+    "games/eve"
+  ]
+}

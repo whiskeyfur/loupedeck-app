@@ -1,0 +1,10 @@
+{
+  "id": "elite-galnet",
+  "name": "Galnet",
+  "kind": "micro-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

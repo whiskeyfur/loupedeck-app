@@ -1,0 +1,10 @@
+{
+  "id": "elite-dial-rings",
+  "name": "Shields & hull",
+  "kind": "dial-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

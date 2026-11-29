@@ -1,0 +1,10 @@
+{
+  "id": "elite-auto",
+  "name": "Auto (follows what you\\",
+  "kind": "micro-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

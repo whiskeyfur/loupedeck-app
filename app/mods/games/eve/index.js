@@ -9,12 +9,9 @@
 import { EventEmitter } from 'node:events'
 import { EveLogs, LOG_DIRS } from './logs.js'
 import { Esi, CALLBACK } from './esi.js'
-import { EVE_APPS } from './apps.js'
 import { registerGame } from '../../../modules/index.js'
-import { registerApps } from '../../../microapps.js'
 import { playBoot } from './boot.js'
 
-registerApps('eve', EVE_APPS)
 
 const COMBAT_WINDOW_MS = 15000
 const secClass = s => s == null ? null : s >= 0.45 ? 'highsec' : s > 0 ? 'lowsec' : 'nullsec'

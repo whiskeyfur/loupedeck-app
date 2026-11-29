@@ -1,0 +1,10 @@
+{
+  "id": "elite-key-route",
+  "name": "Route map",
+  "kind": "button-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

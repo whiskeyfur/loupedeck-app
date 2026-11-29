@@ -1,0 +1,10 @@
+{
+  "id": "elite-key-fuel",
+  "name": "Fuel tank",
+  "kind": "button-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

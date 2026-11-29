@@ -1,0 +1,10 @@
+{
+  "id": "elite-route",
+  "name": "Route",
+  "kind": "micro-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

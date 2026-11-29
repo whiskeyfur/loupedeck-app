@@ -1,0 +1,10 @@
+{
+  "id": "elite-carrier",
+  "name": "Fleet carrier",
+  "kind": "micro-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

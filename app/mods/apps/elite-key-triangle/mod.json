@@ -1,0 +1,10 @@
+{
+  "id": "elite-key-triangle",
+  "name": "Power triangle",
+  "kind": "button-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

@@ -19,15 +19,8 @@ import { MarketData } from './market.js'
 import { Uploaders } from './uploaders.js'
 import { toastFor, FLAG_TOASTS } from './alerts.js'
 import { playBoot } from './boot.js'
-import { ELITE_APPS } from './apps.js'
 import { registerGame } from '../../../modules/index.js'
-import { registerApps } from '../../../microapps.js'
-import { registerButtonApps } from '../../../button-apps.js'
-import { ELITE_BUTTON_APPS } from './button-apps.js'
-import './dial-apps.js'
 
-registerApps('elite', ELITE_APPS)
-registerButtonApps('elite', ELITE_BUTTON_APPS)
 
 // Shields are a Flags bit, not a strength: the game reports only up or down,
 // so this is 100 or 0 -- a bar of it reads full or empty, never part way.

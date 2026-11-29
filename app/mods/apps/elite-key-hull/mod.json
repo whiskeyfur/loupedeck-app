@@ -1,0 +1,10 @@
+{
+  "id": "elite-key-hull",
+  "name": "Hull & shields",
+  "kind": "button-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}

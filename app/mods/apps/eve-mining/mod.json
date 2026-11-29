@@ -1,0 +1,10 @@
+{
+  "id": "eve-mining",
+  "name": "EVE: Mining",
+  "kind": "micro-app",
+  "owner": "eve",
+  "description": "",
+  "requires": [
+    "games/eve"
+  ]
+}

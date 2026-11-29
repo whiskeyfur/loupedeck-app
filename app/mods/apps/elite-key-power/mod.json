@@ -1,0 +1,10 @@
+{
+  "id": "elite-key-power",
+  "name": "Power distribution",
+  "kind": "button-app",
+  "owner": "elite",
+  "description": "",
+  "requires": [
+    "games/elite"
+  ]
+}
