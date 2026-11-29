@@ -1143,7 +1143,7 @@ async function renderMods(box) {
             // switched-off requirement, or the mod itself failing to load
             const trouble = m.broken ? `broken — ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''
             const note = h('span', { class: 'hint' }, m.enabled === m.loaded ? '' : '· restart to apply')
-            box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
+            box.append(h('div', { class: 'row mod' }, h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
                 h('span', { class: 'hint' }, m.kind), note),
                 h('p', { class: 'hint' }, m.description || '', m.requires.length ? ` Needs ${m.requires.join(', ')}.` : '', trouble ? ` (${trouble})` : ''))
         }
@@ -1880,8 +1880,19 @@ async function loadDevice(dev, selectId) {
     // The editor still opens, so Settings can be reached to switch one back on.
     if (!init.device) {
         currentDevice = null
+        const ct = document.getElementById('ct')
+        if (ct) {
+            ct.removeAttribute('style')
+            ct.replaceChildren(h('div', { class: 'no-device' },
+                h('h2', {}, 'No deck switched on'),
+                h('p', {}, init.devices.length
+                    ? 'The decks you have are switched off in Settings → Mods. Switch one back on and restart.'
+                    : 'Every deck is switched off in Settings → Mods, so none is being looked for. Switch one back on and restart, or plug a deck in once its mod is on.'),
+                h('p', {}, 'Nothing is lost: each deck keeps its profile, its pages and its layout for when it comes back.')))
+        }
+        const dev = document.getElementById('device-status')
+        if (dev) { dev.textContent = 'No deck'; dev.title = 'every deck mod is switched off'; dev.className = 'pill bad' }
         selected = SETTINGS
-        updateDevice()
         renderInspector()
         return
     }
