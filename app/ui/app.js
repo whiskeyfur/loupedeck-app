@@ -386,49 +386,87 @@ function searchSymbols(pick) {
 
 // ---------- pages ----------
 
+// Which game sections are folded away. Kept in the app's settings, so it
+// survives switching decks and restarts -- a fold you set is a preference,
+// not something to be lost on the next render.
+let pageFolds = new Set()
+let pageFoldsLoaded = false
+
+async function loadPageFolds() {
+    if (pageFoldsLoaded) return
+    pageFoldsLoaded = true
+    const saved = await api.getSettings().catch(() => ({}))
+    if (Array.isArray(saved?.pageFolds)) pageFolds = new Set(saved.pageFolds)
+    renderTabs()
+}
+
+const savePageFolds = () => laterSave('pagefolds', () => api.setSetting('pageFolds', [...pageFolds]))
+
 function renderTabs() {
     const bar = document.getElementById('pagelist')
     if (!bar) return
+    loadPageFolds()
     bar.innerHTML = ''
     const s = webConf?.screen, flipped = s && (s.angle === 180 || s.angle === 270)
     const turned = s ? ` · ${s.w > s.h ? 'landscape' : 'portrait'}${flipped ? ' upside down' : ''}` : ''
 
-    // Every game that has pages, each with its own tree, in an order that
-    // doesn't change: showing a page shouldn't rearrange the list it was
-    // clicked in. Which page is active is shown by highlighting it.
-    const games = [...new Set(profile.pages.map(pageModule))]
+    // Every game that's switched on, whether or not it has pages yet, plus
+    // Desktop and any game a page still belongs to (one whose mod has gone).
+    // In a fixed order: the list shouldn't rearrange itself under the pointer.
+    const withPages = [...new Set(profile.pages.map(pageModule))]
+    const enabled = (mods.modules ?? []).filter(m => m.enabled).map(m => m.id)
+    const games = [...new Set(['none', ...enabled, ...withPages])]
     games.sort((a, b) => moduleName(a).localeCompare(moduleName(b)))
 
     for (const game of games) {
         const mine = profile.pages.map((pg, i) => [pg, i]).filter(([pg]) => pageModule(pg) === game)
-        if (!mine.length) continue
-        bar.append(h('div', { class: 'pg-game' }, moduleName(game) + (game === pageGame() ? turned : '')))
+        const folded = pageFolds.has(game)
+        bar.append(gameHeader(game, mine.length, folded, game === pageGame() ? turned : ''))
+        if (folded) continue
+        if (!mine.length) {
+            const add = h('button', { class: 'pg pg-none' }, h('span', { class: 'pg-name' }, 'No pages yet — add one'))
+            add.addEventListener('click', () => api.addPageFor(game))
+            bar.append(add)
+            continue
+        }
         const kids = parent => mine.filter(([pg]) => (pg.parent ?? null) === parent)
+        const seen = new Set()
+        const mark = parent => { for (const [pg] of kids(parent)) { seen.add(pg.id); mark(pg.id) } }
+        mark(null)
         const draw = (parent, depth) => {
             for (const [pg, i] of kids(parent)) {
                 bar.append(pageRow(pg, i, depth, mine.length))
                 draw(pg.id, depth + 1)
             }
         }
-        // A page whose parent is on another game's tree would vanish, so
-        // anything not reached from the top is drawn at the top
-        const seen = new Set()
-        const mark = (parent) => { for (const [pg] of kids(parent)) { seen.add(pg.id); mark(pg.id) } }
-        mark(null)
         draw(null, 0)
+        // A page whose parent is on another game's tree would vanish otherwise
         for (const [pg, i] of mine) if (!seen.has(pg.id)) bar.append(pageRow(pg, i, 0, mine.length))
     }
 
-    bar.append(h('p', { class: 'hint pg-foot' }, 'Right-click for what you can do with a page. Pages hold the touch keys; knobs, dial and buttons are shared.'))
+    bar.append(h('p', { class: 'hint pg-foot' }, 'Right-click a game or a page for what you can do with it.'))
 }
 
-// Right-clicking the list itself, rather than a page in it: add one
-function pageListMenu(e) {
-    if (e.target.closest('.pg')) return // the page's own menu has it
-    e.preventDefault()
-    setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
-        ['New page', () => api.addPage('empty')],
-    ]), 0)
+// A game's heading: folds its pages away, and right-clicks for a new one
+function gameHeader(game, count, folded, turned) {
+    const head = h('button', { class: 'pg-game', title: count ? 'Fold its pages away' : 'No pages yet' },
+        h('span', { class: 'fold' }, count ? (folded ? '\u25b8' : '\u25be') : ''),
+        h('span', { class: 'pg-name' }, moduleName(game) + turned),
+        h('span', { class: 'pg-mark' }, count ? String(count) : ''))
+    head.addEventListener('click', () => {
+        if (!count) return api.addPageFor(game)
+        folded ? pageFolds.delete(game) : pageFolds.add(game)
+        savePageFolds()
+        renderTabs()
+    })
+    head.addEventListener('contextmenu', e => {
+        e.preventDefault()
+        setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
+            ['New page', () => api.addPageFor(game)],
+            count ? [folded ? 'Unfold' : 'Fold', () => { folded ? pageFolds.delete(game) : pageFolds.add(game); savePageFolds(); renderTabs() }] : null,
+        ].filter(Boolean)), 0)
+    })
+    return head
 }
 
 // One page in the tree: click to show it and open its panel, right-click for

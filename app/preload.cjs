@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('api', {
     updateControl: (id, data, page) => call('control:update', id, data, page),
     setPage: i => call('page:set', i),
     addPage: mode => call('page:add', mode),
+    addPageFor: game => call('page:addFor', game),
     setPageParent: (i, parentId) => call('page:parent', i, parentId),
     overrideKey: (page, id) => call('key:override', page, id),
     inheritKey: (page, id) => call('key:inherit', page, id),

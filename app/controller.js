@@ -112,13 +112,9 @@ export class Controller extends EventEmitter {
         on(processWatch, 'update', () => this.refreshButtonApps('core'))
         // ...and redraw once the program's own icon has been found
         on(appIcons, 'update', () => this.refreshButtonApps('core'))
-        on(modules, 'changed', () => {
-            // A game switched on now wants a page of its own, and the editor
-            // wants telling so it appears in the page list
-            if (this.ensureGamePages()) this.emit('reload', {})
-            this.startApps()
-            this.syncAll()
-        })
+        // A game switched on appears in the page list at once, with no pages
+        // of its own until one is asked for
+        on(modules, 'changed', () => { this.emit('reload', {}); this.startApps(); this.syncAll() })
         this.drawQueue = Promise.resolve()
     }
 
@@ -137,26 +133,8 @@ export class Controller extends EventEmitter {
         this.syncBindings()
     }
 
-    // A game that's switched on but has no page has nowhere to be shown and
-    // nothing in the page list to click, so it may as well not be installed.
-    // Give each one a blank page to start from. Returns whether it made any.
-    ensureGamePages() {
-        if (!this.profile) return false
-        const want = ['none', ...this.modules.enabledModules().map(m => m.id)]
-        let made = false
-        for (const game of want) {
-            if (this.profile.pages.some(p => pageModule(p) === game)) continue
-            this.profile.pages.push({ ...fullPage('Page 1', this.model), module: game })
-            this.log(`${this.name}: first page for ${this.modules.get(game)?.name ?? 'Desktop'}`)
-            made = true
-        }
-        if (made) this.saveProfile()
-        return made
-    }
-
     async start() {
         this.profile = await this.loadProfile()
-        this.ensureGamePages()
         await this.setGame(this.modules.active, true)
         // A tablet last seen the other way round starts on that orientation's profile
         if (this.entry.web && this.entry.screen) await this.setOrientation(Controller.orientationOf(this.entry.screen))
@@ -370,6 +348,20 @@ export class Controller extends EventEmitter {
     }
 
     // mode: 'empty' (blank keys), 'copy' (same keys and parent), 'child' (inherits this page)
+    // A first page for a game that has none. The page list shows every game
+    // that's switched on, so one can be given a page without going through
+    // the game picker first.
+    async addPageForGame(game) {
+        if (!this.profile) return
+        const had = this.profile.pages.findIndex(p => pageModule(p) === game)
+        if (had >= 0) return this.setPage(had)
+        const page = { ...fullPage('Page 1', this.model), module: game }
+        this.profile.pages.push(page)
+        this.saveProfile()
+        this.emit('reload', {})
+        return this.setPage(this.profile.pages.length - 1)
+    }
+
     addPage(mode = 'empty') {
         const current = this.profile.pages[this.profile.page]
         let page
