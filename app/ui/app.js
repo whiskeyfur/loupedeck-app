@@ -525,7 +525,7 @@ function renderInspector() {
             }
             box.append(h('h3', {}, 'Settings'), ...fields.map(f => h('div', { class: 'row' }, h('label', {}, f.label),
                 h('input', { type: 'text', value: cfg[f.key] ?? '', placeholder: f.placeholder ?? '', oninput: e => { cfg[f.key] = e.target.value; push() } }))))
-            if (bapp.type === 'launch') box.append(h('p', { class: 'hint' }, 'Tap to start it, tap again to ask it to close, hold to kill it. "Match" is how it recognises the program: it has to appear in the program\'s own name or its first argument, so a shell or editor that merely mentions it doesn\'t count. Stopping goes by process id, looked up as you press.'))
+            if (bapp.type === 'launch') box.append(h('p', { class: 'hint' }, 'Tap to start it, tap again to ask it to close, hold to kill it. "Match" is how it recognises the program: it has to appear in the program\'s own name or its first argument, so a shell or editor that merely mentions it doesn\'t count. Stopping goes by process id, looked up as you press. The key shows the program\'s own icon, the one the desktop menus use; "Icon" takes a file or an icon name instead, or "none" to go back to text.'))
         }
         // What a press on it does (any of its keys), besides what the app itself
         // does; apps whose presses are all their own (the keyboard) don't offer it

@@ -215,6 +215,14 @@ For each control you can:
   the game detection: the text has to be in the program's own name or its first
   argument, so a shell or editor that merely mentions it doesn't count, and
   stopping goes by process id looked up as you press rather than by pattern.
+  The key wears **the program's own icon**, the one the desktop's menus use:
+  the `.desktop` entry that starts the same program is looked up, and its
+  `Icon=` resolved through the icon themes (`app/app-icon.js`), `flatpak run
+  <app id>` and wrappers like `sudo` included. The icon dims while the program
+  isn't running, next to the lit border and bar. **Icon** under Settings takes
+  a file or an icon name instead, or `none` to go back to the plain label; a
+  label you set by hand sits under the icon rather than replacing it. A program
+  with no icon the renderer can draw just shows its label as before.
   Any button app can run actions when pressed: select one of its keys and
   use **When pressed**. The stat apps come set up to open the matching tool
   (CPU, Memory and Load: System Monitor's processes; GPU and VRAM:
