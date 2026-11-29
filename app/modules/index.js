@@ -109,6 +109,9 @@ export class Modules extends EventEmitter {
         return this.owner(m => m.hasValue(id))?.valueOf(id) ?? null
     }
     actionModule(type) { return this.owner(m => m.actionTypes[type]) }
+    // What an action type is called, whether or not its module is on, so a
+    // message about a switched-off game can still name it
+    actionLabel(type) { return this.list().find(m => m.actionTypes[type])?.actionTypes[type] ?? null }
     activeModule() { return this.active === 'none' ? null : this.all[this.active] }
 
     // What the editor needs to know, for the enabled modules

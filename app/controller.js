@@ -1648,9 +1648,13 @@ export class Controller extends EventEmitter {
             await sleep(Number(a.ms) || 0)
             break
         default: {
-            // Game actions (like "Elite Dangerous") belong to their module
+            // A game's own action belongs to its module. The type is the
+            // module's to name, so the message asks the modules rather than
+            // this knowing any game by name.
             const m = this.modules.actionModule(a.type)
-            if (!m) throw new Error(a.type === 'elite' ? 'the Elite Dangerous module is off' : `unknown action type ${a.type}`)
+            if (!m) throw new Error(this.modules.actionLabel(a.type)
+                ? `the ${this.modules.actionLabel(a.type)} module is off`
+                : `unknown action type ${a.type}`)
             await m.runAction(this, a)
         }
         }

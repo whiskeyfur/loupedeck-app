@@ -10,6 +10,8 @@ import { EventEmitter } from 'node:events'
 import { EveLogs, LOG_DIRS } from './logs.js'
 import { Esi, CALLBACK } from './esi.js'
 import { registerGame } from '../../../modules/index.js'
+import { registerTheme } from '../../../themes.js'
+import { registerBootTheme } from '../../../boot.js'
 import { playBoot } from './boot.js'
 
 
@@ -327,3 +329,7 @@ export class EveModule extends EventEmitter {
 // This game is here because its directory is: the loader imports this,
 // and the module manager builds from what has registered.
 registerGame(EveModule)
+
+// Its colours, rather than the base app knowing them
+registerTheme('eve', { main: '#3fb8e8', dim: '#183a4a', hot: '#e8f4fa', bg: '#020507', accent: '#ffffff', glow: [120, 200, 255], shape: 'hex' })
+registerBootTheme('eve', { main: '#d8e4ea', dim: '#22343e', hot: '#ffffff', bg: '#020507', accent: '#3fb8e8', glow: [120, 200, 255], shape: 'hex' })

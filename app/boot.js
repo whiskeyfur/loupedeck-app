@@ -1,8 +1,8 @@
 // Boot animation engine, after galleon-deck's (CRT power-on, typed boot log
 // over keys full of ciphertext, a glitching emblem, keys decrypting one by
 // one). Each game themes it (colours, emblem, the systems that report in,
-// the welcome): Elite's cockpit in mods/games/elite/boot.js, EVE's capsule in
-// mods/games/eve/boot.js, and the plain device start-up below for no game.
+// the welcome): a game's own lives in its mod (mods/games/<id>/boot.js), and
+// the plain device start-up below is for no game.
 //
 // Plays on whatever screens the device has: a Stream Deck strip (the
 // Galleon's top screen), or a Loupedeck's touch screen; keys decrypt to
@@ -11,14 +11,16 @@ import { createCanvas } from 'canvas'
 
 // A theme: main (frames, titles), dim (idle detail), hot (bright text), bg,
 // accent (statuses), glow [r, g, b] (flashes), emblem shape 'ring' | 'hex' | 'square'
+// 'core' is the app's own, for the start-up with no game. A game brings its
+// own by registering it as its mod loads -- the boot palette isn't the same as
+// the app palette (themes.js), so it's declared separately.
 export const THEMES = {
-    elite: { main: '#ff7700', dim: '#5a2a00', hot: '#ffd9a8', bg: '#050302', accent: '#5fc8ff', glow: [255, 140, 30], shape: 'ring' },
-    eve: { main: '#d8e4ea', dim: '#22343e', hot: '#ffffff', bg: '#020507', accent: '#3fb8e8', glow: [120, 200, 255], shape: 'hex' },
     core: { main: '#3ad7b0', dim: '#173a32', hot: '#e8fff8', bg: '#030606', accent: '#ffffff', glow: [80, 230, 190], shape: 'square' },
 }
+export function registerBootTheme(game, theme) { THEMES[game] = theme }
 // The theme of the animation playing (one at a time per process is fine:
 // frames are generated synchronously between draws)
-let T = THEMES.elite
+let T = THEMES.core
 const glow = a => `rgba(${T.glow.join(',')},${a})`
 const MONO = '"JetBrains Mono"', HUD = '"Nimbus Sans Narrow"'
 const FPS = 20
@@ -399,7 +401,8 @@ export async function playBoot(controller, { theme = THEMES.core, info, modes = 
     const real = controller.device
     if (!real) return
     const device = mirrored(controller, real)
-    T = typeof theme === 'string' ? THEMES[theme] : theme
+    // A game with no boot theme of its own falls back to the app's
+    T = typeof theme === 'string' ? (THEMES[theme] ?? THEMES.core) : theme
     // Keys on the page showing now, and how they'll look when it's done
     const keyControls = controller.controls.filter(c => c.kind === 'key' && c.display)
     const finals = {}

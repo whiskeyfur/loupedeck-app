@@ -60,7 +60,12 @@ const gameActions = () => Object.fromEntries(Object.entries(ACTION_TYPES).filter
     return true
 }))
 // Triggers made before they were tagged with a game: tell by the trigger
-const ruleGame = rule => rule.module ?? triggerById[rule.trigger]?.module ?? (rule.trigger?.startsWith('eve.') ? 'eve' : 'elite')
+// Which game a rule belongs to. Old rules saved no module, so fall back to
+// the module of a trigger whose id is prefixed with it ('eve.docked'), and
+// then to whichever game is showing -- never to a game named here.
+const ruleGame = rule => rule.module ?? triggerById[rule.trigger]?.module
+    ?? mods.modules.find(m => rule.trigger?.startsWith(`${m.id}.`))?.id
+    ?? mods.active ?? 'none'
 
 function setModules(info) {
     mods = { ...mods, ...info }
@@ -723,8 +728,10 @@ function renderInspector() {
     if (!wedgesPress && c.triggers.includes('hold')) box.append(h('p', { class: 'hint' }, 'Hold runs instead of Release when the control is held long enough, so put what a tap should do on Release. Press still runs either way, as soon as the control goes down.'))
     // Press holds a key down, Release lets it go, and Hold would replace that
     // release: held long enough, the key would never come back up
-    const heldKey = a => (a.type === 'key' || a.type === 'elite') && a.mode === 'down'
-    const freedKey = a => (a.type === 'key' || a.type === 'elite') && a.mode === 'up'
+    // 'key' plus any action a game module brought: they can all be held
+    const isKeyish = a => a.type === 'key' || a.type in (mods.actionTypes ?? {})
+    const heldKey = a => isKeyish(a) && a.mode === 'down'
+    const freedKey = a => isKeyish(a) && a.mode === 'up'
     if ((st.actions?.hold ?? []).length && !st.hold?.alsoRelease && (st.actions?.press ?? []).some(heldKey) && (st.actions?.release ?? []).some(freedKey)) {
         box.append(h('p', { class: 'hint warn' }, 'Press holds a key down and Release lets it go, but Hold replaces Release — held this long, the key would stay down. Tick "also run Release" next to Hold, or put a "Key up" among the Hold actions.'))
     }

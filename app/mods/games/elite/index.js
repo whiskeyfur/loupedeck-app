@@ -20,6 +20,8 @@ import { Uploaders } from './uploaders.js'
 import { toastFor, FLAG_TOASTS } from './alerts.js'
 import { playBoot } from './boot.js'
 import { registerGame } from '../../../modules/index.js'
+import { registerTheme } from '../../../themes.js'
+import { registerBootTheme } from '../../../boot.js'
 
 
 // Shields are a Flags bit, not a strength: the game reports only up or down,
@@ -123,3 +125,7 @@ export class EliteModule extends EventEmitter {
 // This game is here because its directory is: the loader imports this,
 // and the module manager builds from what has registered.
 registerGame(EliteModule)
+
+// Its colours, rather than the base app knowing them
+registerTheme('elite', { main: '#ff7700', dim: '#5a2a00', hot: '#ffd9a8', bg: '#050302', accent: '#5fc8ff', glow: [255, 140, 30], shape: 'ring' })
+registerBootTheme('elite', { main: '#ff7700', dim: '#5a2a00', hot: '#ffd9a8', bg: '#050302', accent: '#5fc8ff', glow: [255, 140, 30], shape: 'ring' })
