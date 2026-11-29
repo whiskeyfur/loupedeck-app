@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
     restartApp: () => ipcRenderer.invoke('app:restart'),
     mods: () => ipcRenderer.invoke('mods:list'),
     setMod: (key, on) => ipcRenderer.invoke('mods:set', key, on),
+    setModTree: (key, on) => ipcRenderer.invoke('mods:setTree', key, on),
     notices: () => ipcRenderer.invoke('notices'),
     openExternal: url => ipcRenderer.invoke('open:external', url),
     setFeature: (id, on) => ipcRenderer.invoke('features:set', id, on),

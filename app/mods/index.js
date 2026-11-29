@@ -65,6 +65,25 @@ export class Mods {
         await this.settings.set('mods', { ...this.switches, [key]: Boolean(on) })
     }
 
+    // Several at once, as one write: switching a game off takes its apps with
+    // it, and that shouldn't be seventeen saves and seventeen redraws.
+    async setMany(map) {
+        const next = { ...this.switches }
+        for (const [key, on] of Object.entries(map ?? {})) next[key] = Boolean(on)
+        await this.settings.set('mods', next)
+    }
+
+    // Everything that needs this mod, directly or through another. Used when
+    // switching one off: what it carries with it.
+    dependents(key, seen = new Set()) {
+        for (const mod of this.found) {
+            if (seen.has(mod.key) || !mod.requires.includes(key)) continue
+            seen.add(mod.key)
+            this.dependents(mod.key, seen)
+        }
+        return [...seen]
+    }
+
     // Every mod directory there is, with what's wrong with it if anything
     async discover() {
         const found = []

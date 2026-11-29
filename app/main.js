@@ -705,6 +705,16 @@ ipcMain.handle('app:restart', () => {
 
 ipcMain.handle('decks:list', () => ({ info: MODEL_INFO, sd: SD_MODEL_IDS }))
 ipcMain.handle('mods:list', () => mods.list())
+// Switching a mod off takes everything that needs it with it; switching one
+// on brings only itself, so a game coming back doesn't drag in apps that were
+// deliberately left off.
+ipcMain.handle('mods:setTree', async (_e, key, on) => {
+    const map = { [key]: on }
+    if (!on) for (const dep of mods.dependents(key)) map[dep] = false
+    await mods.setMany(map)
+    send('mods', mods.list())
+    return mods.list()
+})
 ipcMain.handle('mods:set', async (_e, key, on) => {
     await mods.setEnabled(key, on)
     // Loading happens once at start-up, so this takes effect on the next run

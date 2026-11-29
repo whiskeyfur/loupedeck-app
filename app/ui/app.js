@@ -73,7 +73,27 @@ function setModules(info) {
     ACTION_TYPES = { ...mods.actionTypes, ...CORE_ACTIONS }
     triggers = mods.triggers
     triggerById = Object.fromEntries(triggers.map(t => [t.id, t]))
+    refreshHeader()
 }
+
+// A header item with nothing behind it is clutter: hide it rather than open
+// an empty panel. Each asks the question its own panel would answer.
+function refreshHeader() {
+    const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on }
+    // Triggers come from the game modules that are loaded and on
+    show('rules-btn', (mods.triggers ?? []).length > 0)
+    // Apps: somewhere to put one, and something to put there
+    const surfaces = currentSurfaces.length > 0
+    const anyApp = Object.keys(bappDefs ?? {}).length > 0 || (mods.apps ?? []).length > 0
+    show('apps-btn', surfaces || anyApp)
+    // The gallery lists the deck mods that are loaded
+    show('gallery-btn', Object.keys(modelNames()).length > 0)
+    // Games: the modules themselves, or anything a game mod wants to settle
+    show('modules-btn', (mods.modules ?? []).length > 0)
+}
+// The surfaces the device showing has (strips, its own screen), for the
+// header: set when a device loads
+let currentSurfaces = []
 let appFrames = {} // surface -> data URL of the app running there
 const knobRotation = {}
 
@@ -1114,40 +1134,68 @@ function renderRestart(box) {
 const MOD_GROUPS = { games: 'Games', apps: 'Apps', decks: 'Decks' }
 // The last list drawn, so the restart note below can name what's waiting
 let modRows = []
+// Which rows have their detail folded out, kept across redraws
+const modOpen = new Set()
+
 async function renderMods(box) {
     const list = await api.mods().catch(() => [])
     modRows = list
     if (selected !== SETTINGS) return
-    box.append(h('h2', {}, 'Mods'), h('div', { class: 'sub' }, 'Everything optional is a directory under app/mods: a game, an app, a deck. Switch one off and the app runs as though it had never been installed — it shows up in no list, and a page that still uses it keeps its layout for when you switch it back on. Changes take effect when the app restarts.'))
+    const byKey = Object.fromEntries(list.map(m => [m.key, m]))
+    // A mod hangs under what it needs. One that needs nothing stands on its
+    // own under its category; one that needs several shows under each of
+    // them, and is the same switch wherever it appears.
+    const childrenOf = key => list.filter(m => m.requires.includes(key))
+    const rooted = new Set(list.filter(m => m.requires.some(r => byKey[r])).map(m => m.key))
+
+    box.append(h('h2', {}, 'Mods'), h('div', { class: 'sub' }, 'Everything optional is a directory under app/mods: a game, an app, a deck. Switch one off and the app runs as though it had never been installed \u2014 it shows up in no list, and a page that still uses it keeps its layout for when you switch it back on. Switching something off takes whatever needs it with it; switching it back on brings only itself. Changes take effect when the app restarts.'))
     if (!list.length) return box.append(h('p', { class: 'hint' }, 'No mods found in app/mods.'))
+
     for (const [cat, title] of Object.entries(MOD_GROUPS)) {
-        const group = list.filter(m => m.category === cat)
-        if (!group.length) continue
-        box.append(h('h3', {}, `${title} · ${group.filter(m => m.enabled).length} of ${group.length} on`))
-        for (const m of group) {
-            const on = h('input', { type: 'checkbox' })
-            on.checked = m.enabled
-            // No redraw: the list is long, and rebuilding it on every tick
-            // scrolls the page out from under you. Only the note changes.
-            on.addEventListener('change', async () => {
-                await api.setMod(m.key, on.checked)
-                m.enabled = on.checked
-                note.textContent = m.enabled === m.loaded ? '' : '· restart to apply'
-                const foot = document.getElementById('restart-note')
-                const waiting = modRows.filter(x => x.enabled !== x.loaded)
-                if (foot) foot.textContent = waiting.length
-                    ? `${waiting.length} mod${waiting.length > 1 ? 's' : ''} changed and ${waiting.length > 1 ? 'are' : 'is'} waiting for a restart: ${waiting.map(x => x.name).join(', ')}.`
-                    : 'Closes the decks properly on the way out and brings everything back up. Mods are read at start-up, so a change there needs this.'
-            })
-            // Why it isn't running even though it's switched on: a missing or
-            // switched-off requirement, or the mod itself failing to load
-            const trouble = m.broken ? `broken — ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''
-            const note = h('span', { class: 'hint' }, m.enabled === m.loaded ? '' : '· restart to apply')
-            box.append(h('div', { class: 'row mod' }, h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
-                h('span', { class: 'hint' }, m.kind), note),
-                h('p', { class: 'hint' }, m.description || '', m.requires.length ? ` Needs ${m.requires.join(', ')}.` : '', trouble ? ` (${trouble})` : ''))
-        }
+        const roots = list.filter(m => m.category === cat && !rooted.has(m.key))
+        if (!roots.length) continue
+        const all = list.filter(m => m.category === cat)
+        box.append(h('h3', {}, `${title} \u00b7 ${all.filter(m => m.enabled).length} of ${all.length} on`))
+        for (const m of roots) modRow(box, m, 0, childrenOf)
     }
+}
+
+// One mod, then whatever needs it, indented under it
+function modRow(box, m, depth, childrenOf) {
+    const on = h('input', { type: 'checkbox' })
+    on.checked = m.enabled
+    const kids = childrenOf(m.key)
+
+    on.addEventListener('change', async () => {
+        // Off takes everything that needs this with it; on brings only this
+        await api.setModTree(m.key, on.checked)
+        renderInspector()
+    })
+
+    // The description folds out: with sixty-odd mods, showing all of it at
+    // once makes the list unreadable
+    const open = modOpen.has(m.key)
+    const more = h('button', { class: 'fold', title: 'What this is' }, open ? '\u25be' : '\u25b8')
+    more.addEventListener('click', () => {
+        open ? modOpen.delete(m.key) : modOpen.add(m.key)
+        renderInspector()
+    })
+
+    box.append(h('div', { class: 'row mod', style: `margin-left:${depth * 22}px` }, more,
+        h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
+        h('span', { class: 'hint' }, m.kind),
+        kids.length ? h('span', { class: 'hint' }, `\u00b7 ${kids.filter(k => k.enabled).length}/${kids.length} under it`) : '',
+        h('span', { class: 'hint' }, m.enabled === m.loaded ? '' : '\u00b7 restart to apply')))
+
+    if (open) {
+        const trouble = m.broken ? `Broken: ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''
+        box.append(h('div', { class: 'mod-detail', style: `margin-left:${depth * 22 + 22}px` },
+            h('p', { class: 'hint' }, m.description || 'No description.'),
+            h('p', { class: 'hint' }, `${m.key}${m.requires.length ? ` \u00b7 needs ${m.requires.join(', ')}` : ''}`),
+            trouble ? h('p', { class: 'hint bad' }, trouble) : ''))
+    }
+
+    for (const kid of kids) modRow(box, kid, depth + 1, childrenOf)
 }
 // What's switched on, for the menus that depend on it
 async function refreshFeatures() {
@@ -1880,6 +1928,8 @@ async function loadDevice(dev, selectId) {
     // The editor still opens, so Settings can be reached to switch one back on.
     if (!init.device) {
         currentDevice = null
+        currentSurfaces = []
+        refreshHeader()
         const ct = document.getElementById('ct')
         if (ct) {
             ct.removeAttribute('style')
@@ -1899,6 +1949,8 @@ async function loadDevice(dev, selectId) {
     webConf = currentModel.startsWith('web:') ? await api.webInfo(dev) : null
     dialConf = controls.some(c => c.kind === 'dial') ? await api.dialInfo() : null
     bappDefs = { ...bappDefs, ...await api.buttonAppList() }
+    currentSurfaces = (await api.appsInfo().catch(() => ({ surfaces: [] }))).surfaces ?? []
+    refreshHeader()
     await refreshAllPages()
     recentEvents = []
     appFrames = {}
