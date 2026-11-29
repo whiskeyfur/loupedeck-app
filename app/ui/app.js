@@ -106,6 +106,12 @@ for (const menu of document.querySelectorAll('#menubar .mbar')) {
         closeMenus()
         if (!wasOpen) openMenu(menu)
     })
+    // Once one is open, moving along the bar follows the pointer, the way a
+    // menu bar does everywhere else. Nothing opens on hover alone.
+    menu.addEventListener('mouseenter', () => {
+        if (document.querySelector('#menubar .mbar.open') && !menu.hidden && !menu.classList.contains('open')) openMenu(menu)
+    })
+
     // Picking something closes the menu; a tick or the brightness slider
     // doesn't, so several can be set in one go
     menu.querySelectorAll('.mbar-pop button').forEach(b => b.addEventListener('click', () => closeMenus()))
@@ -1214,14 +1220,10 @@ function modRow(box, m, depth, childrenOf) {
 
     // The arrow folds what's under this one away. Nothing is nested under
     // most mods, and those get a blank of the same width so the names line up.
-    const open = modOpen.has(m.key)
+    let open = modOpen.has(m.key)
     const fold = kids.length
-        ? h('button', { class: 'fold', title: open ? 'Hide what needs this' : 'Show what needs this' }, open ? '\u25be' : '\u25b8')
+        ? h('button', { class: 'fold', title: 'Show or hide what needs this' }, open ? '\u25be' : '\u25b8')
         : h('span', { class: 'fold' }, '')
-    if (kids.length) fold.addEventListener('click', () => {
-        open ? modOpen.delete(m.key) : modOpen.add(m.key)
-        renderInspector()
-    })
 
     // What it is, on hovering the (i), rather than a paragraph under every row
     const trouble = m.broken ? `Broken: ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''
@@ -1235,7 +1237,20 @@ function modRow(box, m, depth, childrenOf) {
         h('span', { class: 'hint' }, m.enabled === m.loaded || m.kind === 'feature' ? '' : '· restart to apply'),
         h('span', { class: 'mod-info', title: about }, 'i')))
 
-    if (open) for (const kid of kids) modRow(box, kid, depth + 1, childrenOf)
+    // The children get a box of their own, so folding is one flag here rather
+    // than a rebuild of the whole page (which threw the scroll back to the top)
+    if (kids.length) {
+        const kidsBox = h('div', { class: 'mod-kids' })
+        kidsBox.hidden = !open
+        box.append(kidsBox)
+        for (const kid of kids) modRow(kidsBox, kid, depth + 1, childrenOf)
+        fold.addEventListener('click', () => {
+            open = !open
+            open ? modOpen.add(m.key) : modOpen.delete(m.key)
+            kidsBox.hidden = !open
+            fold.textContent = open ? '\u25be' : '\u25b8'
+        })
+    }
 }
 // What's switched on, for the menus that depend on it
 async function refreshFeatures() {
