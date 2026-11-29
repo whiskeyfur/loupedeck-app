@@ -106,9 +106,6 @@ for (const menu of document.querySelectorAll('#menubar .mbar')) {
         closeMenus()
         if (!wasOpen) openMenu(menu)
     })
-    menu.addEventListener('mouseenter', () => {
-        if (document.querySelector('#menubar .mbar.open') && !menu.hidden) openMenu(menu)
-    })
     // Picking something closes the menu; a tick or the brightness slider
     // doesn't, so several can be set in one go
     menu.querySelectorAll('.mbar-pop button').forEach(b => b.addEventListener('click', () => closeMenus()))
@@ -1215,30 +1212,30 @@ function modRow(box, m, depth, childrenOf) {
         renderInspector()
     })
 
-    // The description folds out: with sixty-odd mods, showing all of it at
-    // once makes the list unreadable
+    // The arrow folds what's under this one away. Nothing is nested under
+    // most mods, and those get a blank of the same width so the names line up.
     const open = modOpen.has(m.key)
-    const more = h('button', { class: 'fold', title: 'What this is' }, open ? '\u25be' : '\u25b8')
-    more.addEventListener('click', () => {
+    const fold = kids.length
+        ? h('button', { class: 'fold', title: open ? 'Hide what needs this' : 'Show what needs this' }, open ? '\u25be' : '\u25b8')
+        : h('span', { class: 'fold' }, '')
+    if (kids.length) fold.addEventListener('click', () => {
         open ? modOpen.delete(m.key) : modOpen.add(m.key)
         renderInspector()
     })
 
-    box.append(h('div', { class: 'row mod', style: `margin-left:${depth * 22}px` }, more,
+    // What it is, on hovering the (i), rather than a paragraph under every row
+    const trouble = m.broken ? `Broken: ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''
+    const about = [m.description || 'No description.', `${m.key}${m.requires.length ? ` · needs ${m.requires.join(', ')}` : ''}`, trouble]
+        .filter(Boolean).join('\n\n')
+
+    box.append(h('div', { class: 'row mod', style: `margin-left:${depth * 22}px` }, fold,
         h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
         h('span', { class: 'hint' }, m.kind),
-        kids.length ? h('span', { class: 'hint' }, `\u00b7 ${kids.filter(k => k.enabled).length}/${kids.length} under it`) : '',
-        h('span', { class: 'hint' }, m.enabled === m.loaded || m.kind === 'feature' ? '' : '\u00b7 restart to apply')))
+        kids.length ? h('span', { class: 'hint' }, `· ${kids.filter(k => k.enabled).length}/${kids.length} under it`) : '',
+        h('span', { class: 'hint' }, m.enabled === m.loaded || m.kind === 'feature' ? '' : '· restart to apply'),
+        h('span', { class: 'mod-info', title: about }, 'i')))
 
-    if (open) {
-        const trouble = m.broken ? `Broken: ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''
-        box.append(h('div', { class: 'mod-detail', style: `margin-left:${depth * 22 + 22}px` },
-            h('p', { class: 'hint' }, m.description || 'No description.'),
-            h('p', { class: 'hint' }, `${m.key}${m.requires.length ? ` \u00b7 needs ${m.requires.join(', ')}` : ''}`),
-            trouble ? h('p', { class: 'hint bad' }, trouble) : ''))
-    }
-
-    for (const kid of kids) modRow(box, kid, depth + 1, childrenOf)
+    if (open) for (const kid of kids) modRow(box, kid, depth + 1, childrenOf)
 }
 // What's switched on, for the menus that depend on it
 async function refreshFeatures() {
