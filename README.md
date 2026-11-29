@@ -56,7 +56,19 @@ websocket-style framing.
    ```
 
 2. `npm install`
-3. Quit the official Loupedeck software if it's running; only one program can hold the port.
+3. Install the Python binding the **Keyboard** action needs, so its helper
+   (`app/keyboard.py`) can open `/dev/uinput`:
+
+   ```bash
+   sudo dnf install python3-evdev     # Fedora
+   sudo apt install python3-evdev     # Debian/Ubuntu/Mint
+   ```
+
+   Without it the helper dies on import with `ModuleNotFoundError: No module
+   named 'evdev'` and every key combo silently does nothing, while the rest of
+   the app carries on as normal. `/dev/uinput` itself needs no rule of its own:
+   logind already hands the logged-in user an ACL on it.
+4. Quit the official Loupedeck software if it's running; only one program can hold the port.
 
 ## Desktop app
 
