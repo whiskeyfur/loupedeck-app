@@ -1174,13 +1174,55 @@ function renderRestart(box) {
 const MOD_GROUPS = { decks: 'Decks', games: 'Games', apps: 'Apps', features: 'Features' }
 // The last list drawn, so the restart note below can name what's waiting
 let modRows = []
-// Which rows have their detail folded out, kept across redraws
+// Which rows have their children showing, kept across redraws
 const modOpen = new Set()
+// key -> the bits of its row that change, so switching one updates the page
+// in place. Rebuilding sixty-seven rows to tick a box threw the scroll back
+// to the top and lost which rows were unfolded.
+let modRefs = new Map()
+let modSections = []
+
+// What the (i) says about a mod
+const modAbout = m => [m.description || 'No description.',
+    `${m.key}${m.requires.length ? ` \u00b7 needs ${m.requires.join(', ')}` : ''}`,
+    m.broken ? `Broken: ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : '',
+].filter(Boolean).join('\n\n')
+
+const modNote = m => m.enabled === m.loaded || m.kind === 'feature' ? '' : '\u00b7 restart to apply'
+
+// Take a fresh list and fold it into the rows already on screen
+function applyMods(list) {
+    if (!Array.isArray(list)) return
+    modRows = list
+    const byKey = Object.fromEntries(list.map(m => [m.key, m]))
+    for (const [key, ref] of modRefs) {
+        const m = byKey[key]
+        if (!m) continue
+        ref.input.checked = m.enabled
+        ref.note.textContent = modNote(m)
+        ref.info.title = modAbout(m)
+        if (ref.count) {
+            const kids = list.filter(x => x.requires.includes(key))
+            ref.count.textContent = `\u00b7 ${kids.filter(k => k.enabled).length}/${kids.length} under it`
+        }
+    }
+    for (const sec of modSections) {
+        const shown = sec.keys.map(k => byKey[k]).filter(Boolean)
+        sec.el.textContent = `${sec.title} \u00b7 ${shown.filter(m => m.enabled).length} of ${shown.length} on`
+    }
+    const waiting = list.filter(m => m.enabled !== m.loaded && m.kind !== 'feature')
+    const foot = document.getElementById('restart-note')
+    if (foot) foot.textContent = waiting.length
+        ? `${waiting.length} mod${waiting.length > 1 ? 's' : ''} changed and ${waiting.length > 1 ? 'are' : 'is'} waiting for a restart: ${waiting.map(m => m.name).join(', ')}.`
+        : 'Closes the decks properly on the way out and brings everything back up. Mods are read at start-up, so a change there needs this.'
+}
 
 async function renderMods(box, mine = renderToken) {
     const list = await api.mods().catch(() => [])
     modRows = list
     if (selected !== SETTINGS || mine !== renderToken) return
+    modRefs = new Map()
+    modSections = []
     const byKey = Object.fromEntries(list.map(m => [m.key, m]))
     // A mod hangs under what it needs. One that needs nothing stands on its
     // own under its category; one that needs several shows under each of
@@ -1207,7 +1249,9 @@ async function renderMods(box, mine = renderToken) {
         const shown = []
         const walk = m => { shown.push(m); for (const kid of childrenOf(m.key)) walk(kid) }
         for (const m of roots) walk(m)
-        box.append(h('h3', {}, `${title} \u00b7 ${shown.filter(m => m.enabled).length} of ${shown.length} on`))
+        const head = h('h3', {}, `${title} \u00b7 ${shown.filter(m => m.enabled).length} of ${shown.length} on`)
+        modSections.push({ el: head, title, keys: shown.map(m => m.key) })
+        box.append(head)
         for (const m of roots) modRow(box, m, 0, childrenOf)
     }
 }
@@ -1219,9 +1263,9 @@ function modRow(box, m, depth, childrenOf) {
     const kids = childrenOf(m.key)
 
     on.addEventListener('change', async () => {
-        // Off takes everything that needs this with it; on brings only this
-        await api.setModTree(m.key, on.checked)
-        renderInspector()
+        // Off takes everything that needs this with it; on brings only this.
+        // The answer is the whole list, folded into the rows already drawn.
+        applyMods(await api.setModTree(m.key, on.checked))
     })
 
     // The arrow folds what's under this one away. Nothing is nested under
@@ -1232,16 +1276,15 @@ function modRow(box, m, depth, childrenOf) {
         : h('span', { class: 'fold' }, '')
 
     // What it is, on hovering the (i), rather than a paragraph under every row
-    const trouble = m.broken ? `Broken: ${m.broken}` : (m.enabled && !m.loaded && m.skipped) ? m.skipped : ''
-    const about = [m.description || 'No description.', `${m.key}${m.requires.length ? ` · needs ${m.requires.join(', ')}` : ''}`, trouble]
-        .filter(Boolean).join('\n\n')
+    const count = kids.length ? h('span', { class: 'hint' }, `\u00b7 ${kids.filter(k => k.enabled).length}/${kids.length} under it`) : null
+    const note = h('span', { class: 'hint' }, modNote(m))
+    const info = h('span', { class: 'mod-info', title: modAbout(m) }, 'i')
+    modRefs.set(m.key, { input: on, note, info, count })
 
     box.append(h('div', { class: 'row mod', style: `margin-left:${depth * 22}px` }, fold,
         h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
         h('span', { class: 'hint mod-kind' }, m.kind),
-        kids.length ? h('span', { class: 'hint' }, `· ${kids.filter(k => k.enabled).length}/${kids.length} under it`) : '',
-        h('span', { class: 'hint' }, m.enabled === m.loaded || m.kind === 'feature' ? '' : '· restart to apply'),
-        h('span', { class: 'mod-info', title: about }, 'i')))
+        count ?? '', note, info))
 
     // The children get a box of their own, so folding is one flag here rather
     // than a rebuild of the whole page (which threw the scroll back to the top)

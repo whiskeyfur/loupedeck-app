@@ -13,7 +13,8 @@ import { EventEmitter } from 'node:events'
 import { EliteStatus, CONTEXTS } from './elite-status.js'
 import { triggerCatalogue } from './elite-events.js'
 import { ELITE_BINDINGS, BINDING_BY_ID, bindingState } from './elite-bindings.js'
-import { getEliteBindings } from './elite.js'
+import { getEliteBindings, journalDir, setJournalOverride } from './elite.js'
+import { existsSync } from 'node:fs'
 import { GameState } from './game-state.js'
 import { JOURNAL_FIELDS } from './journal-fields.js'
 import { MarketData } from './market.js'
@@ -44,6 +45,8 @@ export class EliteModule extends EventEmitter {
 
     constructor({ settings, log }) {
         super()
+        // A folder set in Settings before anything reads the journal
+        setJournalOverride(settings.get('elite')?.journalDir)
         this.settings = settings
         this.log = log
         this.status = new EliteStatus()
@@ -93,12 +96,34 @@ export class EliteModule extends EventEmitter {
     bindingState(id) { return bindingState(id, this.status.status, this.game) }
 
     // What its editor panel may ask of it
-    callable = ['keybinds', 'shareInfo', 'applyShare', 'materials', 'triggerFields']
+    callable = ['keybinds', 'shareInfo', 'applyShare', 'materials', 'triggerFields', 'eliteInfo', 'setJournalDir']
 
     // Its panel as data. 'group' is a service: a switch, its own fields and a
     // line saying when it last sent anything.
+    // Where the game writes its journal. Found by itself on the usual Steam
+    // layouts; set here when it's somewhere else, which is what a move
+    // between distributions does.
+    eliteInfo() {
+        const dir = journalDir()
+        return { journalDir: this.settings.get('elite')?.journalDir ?? '', found: existsSync(dir), using: dir }
+    }
+
+    async setJournalDir({ journalDir: dir } = {}) {
+        await this.settings.set('elite', { ...(this.settings.get('elite') ?? {}), journalDir: dir || null })
+        setJournalOverride(dir)
+        return this.eliteInfo()
+    }
+
     settingsPanel() {
+        const info = this.eliteInfo()
         return [{
+            title: 'Elite Dangerous: game folder',
+            hint: info.found
+                ? `Reading the game's journal from ${info.using}`
+                : `Nothing found at ${info.using}. Set the folder holding Status.json and the Journal logs \u2014 under the Steam Proton prefix, Saved Games/Frontier Developments/Elite Dangerous.`,
+            read: 'eliteInfo',
+            fields: [{ key: 'journalDir', type: 'text', label: 'Game folder', placeholder: 'found automatically', call: 'setJournalDir' }],
+        }, {
             title: 'Elite Dangerous: data sharing',
             hint: 'Off until you switch them on. These send your game data to outside services, as EDDI does.',
             read: 'shareInfo',

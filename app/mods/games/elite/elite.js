@@ -8,10 +8,34 @@
 // uses one of its built-in presets from <install>/ControlSchemes.
 import { readFile, readdir, stat } from 'node:fs/promises'
 import os from 'node:os'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 export const STEAM_ROOTS = ['.steam/debian-installation', '.steam/steam', '.local/share/Steam'].map(p => path.join(os.homedir(), p))
 export const PREFIX_USER = 'steamapps/compatdata/359320/pfx/drive_c/users/steamuser'
+const SAVED_GAMES = 'Saved Games/Frontier Developments/Elite Dangerous'
+
+// Where the game writes its journal, Status.json, Cargo.json and the rest.
+// Three files used to spell out one Steam layout, which is why a machine with
+// Steam installed anywhere else reported nothing. The folder set in Settings
+// wins; failing that, the first of the usual roots that's actually there;
+// failing that, the first root, so the error says somewhere plausible.
+let journalOverride = null
+let journalCache = null
+
+export function setJournalOverride(dir) {
+    journalOverride = dir ? String(dir).trim() || null : null
+    journalCache = null
+}
+
+export function journalDir() {
+    if (journalOverride) return journalOverride
+    if (journalCache) return journalCache
+    const tries = STEAM_ROOTS.map(root => path.join(root, PREFIX_USER, SAVED_GAMES))
+    journalCache = tries.find(dir => existsSync(dir)) ?? tries[0]
+    return journalCache
+}
+
 const USER_BINDINGS = 'AppData/Local/Frontier Developments/Elite Dangerous/Options/Bindings'
 const GAME_SCHEMES = 'steamapps/common/Elite Dangerous/Products/elite-dangerous-odyssey-64/ControlSchemes'
 const DEFAULT_PRESET = 'KeyboardMouseOnly'

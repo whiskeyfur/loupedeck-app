@@ -1,3 +1,4 @@
+import { journalDir } from './elite.js'
 // Elite Dangerous boot screens: the cockpit coming online (HUD orange), and
 // for the SRV, on foot and the fighter their own sequences (boot-modes.js),
 // with a welcome for the commander from the game's journal.
@@ -10,7 +11,7 @@ import { modeFrames, MODE_NAMES } from './boot-modes.js'
 // What the journals say about the player: commander, ship (type, name,
 // ident), and the last SRV and suit used. Newest journals first.
 async function pilot() {
-    const dir = path.join(os.homedir(), '.steam/debian-installation/steamapps/compatdata/359320/pfx/drive_c/users/steamuser/Saved Games/Frontier Developments/Elite Dangerous')
+    const dir = journalDir()
     const out = {}
     try {
         const logs = (await readdir(dir)).filter(f => /^Journal\..*\.log$/.test(f)).sort().reverse()

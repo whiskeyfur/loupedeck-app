@@ -1,3 +1,4 @@
+import { journalDir } from './elite.js'
 // Market data for the market microapp: what the player carries (Cargo.json),
 // where they are (journal), the market they're docked at, and nearby prices,
 // from Ardent Insight (api.ardent-insight.com: a free API over the same EDDN
@@ -9,7 +10,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 
-const JOURNAL_DIR = path.join(os.homedir(), '.steam/debian-installation/steamapps/compatdata/359320/pfx/drive_c/users/steamuser/Saved Games/Frontier Developments/Elite Dangerous')
+
 const API = 'https://api.ardent-insight.com/v2'
 const CACHE_MS = 10 * 60 * 1000
 const NEARBY_LY = 40
@@ -65,9 +66,9 @@ export class MarketData extends EventEmitter {
     // The last place the newest journal put us
     async readLastLocation() {
         try {
-            const logs = (await readdir(JOURNAL_DIR)).filter(f => /^Journal\..*\.log$/.test(f)).sort().reverse()
+            const logs = (await readdir(journalDir())).filter(f => /^Journal\..*\.log$/.test(f)).sort().reverse()
             for (const f of logs.slice(0, 5)) {
-                for (const line of (await readFile(path.join(JOURNAL_DIR, f), 'utf8')).split('\n').reverse()) {
+                for (const line of (await readFile(path.join(journalDir(), f), 'utf8')).split('\n').reverse()) {
                     if (!/"event":"(Location|FSDJump|CarrierJump|Docked|Undocked)"/.test(line)) continue
                     const e = JSON.parse(line)
                     this.system = e.StarSystem ?? null
@@ -84,7 +85,7 @@ export class MarketData extends EventEmitter {
     }
 
     async readCargo() {
-        const file = path.join(JOURNAL_DIR, 'Cargo.json')
+        const file = path.join(journalDir(), 'Cargo.json')
         const { mtimeMs } = await stat(file)
         if (mtimeMs === this.cargoTime) return
         this.cargoTime = mtimeMs
@@ -100,7 +101,7 @@ export class MarketData extends EventEmitter {
         const id = this.station?.marketId
         if (!id) return
         try {
-            const file = JSON.parse(await readFile(path.join(JOURNAL_DIR, 'Market.json'), 'utf8'))
+            const file = JSON.parse(await readFile(path.join(journalDir(), 'Market.json'), 'utf8'))
             if (file.MarketID === id) {
                 this.local = file.Items.map(i => ({ name: i.Name.replace(/^\$|_name;$/g, '').toLowerCase(), label: i.Name_Localised, buy: i.BuyPrice, sell: i.SellPrice, mean: i.MeanPrice, stock: i.Stock, demand: i.Demand }))
                 return this.changed()

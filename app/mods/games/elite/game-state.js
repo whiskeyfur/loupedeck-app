@@ -1,3 +1,4 @@
+import { journalDir } from './elite.js'
 // Everything the microapps, lamps and conditions need to know about the
 // game, kept up to date from the journal and Status.json (the same sources
 // EDDI's monitors use): route, scans, missions, materials, ship, cargo,
@@ -11,7 +12,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 
-export const JOURNAL_DIR = path.join(os.homedir(), '.steam/debian-installation/steamapps/compatdata/359320/pfx/drive_c/users/steamuser/Saved Games/Frontier Developments/Elite Dangerous')
+
 const GALNET = 'https://cms.zaonce.net/en-GB/jsonapi/node/galnet_article?sort=-published_at&page%5Blimit%5D=8'
 const ARDENT = 'https://api.ardent-insight.com/v2'
 
@@ -96,9 +97,9 @@ export class GameState extends EventEmitter {
     // earlier session still have their destinations
     async replay() {
         try {
-            const logs = (await readdir(JOURNAL_DIR)).filter(f => /^Journal\..*\.log$/.test(f)).sort().slice(-20)
+            const logs = (await readdir(journalDir())).filter(f => /^Journal\..*\.log$/.test(f)).sort().slice(-20)
             for (const f of logs) {
-                for (const line of (await readFile(path.join(JOURNAL_DIR, f), 'utf8')).split('\n')) {
+                for (const line of (await readFile(path.join(journalDir(), f), 'utf8')).split('\n')) {
                     if (!line.trim()) continue
                     try { this.apply(JSON.parse(line), true) } catch {}
                 }
@@ -202,7 +203,7 @@ export class GameState extends EventEmitter {
 
     async readCargo() {
         try {
-            const data = JSON.parse(await readFile(path.join(JOURNAL_DIR, 'Cargo.json'), 'utf8'))
+            const data = JSON.parse(await readFile(path.join(journalDir(), 'Cargo.json'), 'utf8'))
             if (data.Vessel && data.Vessel !== 'Ship') return
             const cargo = (data.Inventory ?? []).map(i => ({ name: i.Name, label: i.Name_Localised ?? i.Name, count: i.Count, stolen: i.Stolen ?? 0, mission: Boolean(i.MissionID) }))
             if (JSON.stringify(cargo) !== JSON.stringify(this.cargo)) { this.cargo = cargo; this.cargoCount = data.Count ?? this.cargoCount; this.changed() }
@@ -211,7 +212,7 @@ export class GameState extends EventEmitter {
 
     async readNavRoute() {
         try {
-            const data = JSON.parse(await readFile(path.join(JOURNAL_DIR, 'NavRoute.json'), 'utf8'))
+            const data = JSON.parse(await readFile(path.join(journalDir(), 'NavRoute.json'), 'utf8'))
             this.route = (data.Route ?? []).map(r => ({ system: r.StarSystem, starClass: r.StarClass, address: r.SystemAddress })).filter(r => r.system !== this.system)
             this.changed()
         } catch {}

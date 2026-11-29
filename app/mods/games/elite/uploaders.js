@@ -7,7 +7,7 @@
 //          your Inara personal API key)
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { JOURNAL_DIR } from './game-state.js'
+import { journalDir } from './elite.js'
 
 const SOFTWARE = 'loupedeck-app'
 const VERSION = '0.1.0'
@@ -82,7 +82,7 @@ export class Uploaders {
         }
         if (e.event === 'Market') {
             try {
-                const file = JSON.parse(await readFile(path.join(JOURNAL_DIR, 'Market.json'), 'utf8'))
+                const file = JSON.parse(await readFile(path.join(journalDir(), 'Market.json'), 'utf8'))
                 if (file.MarketID !== e.MarketID) return
                 const commodities = file.Items.filter(i => i.Category !== '$MARKET_category_nonmarketable;').map(i => ({
                     name: i.Name.replace(/^\$|_name;$/g, '').toLowerCase(), meanPrice: i.MeanPrice, buyPrice: i.BuyPrice, stock: i.Stock, stockBracket: i.StockBracket,
