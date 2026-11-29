@@ -1152,7 +1152,7 @@ function renderRestart(box) {
 // Mods: the games, apps and decks that live in app/mods, each its own
 // directory. Switching one off makes the app behave as though it was never
 // installed -- but loading happens once at start-up, so it takes a restart.
-const MOD_GROUPS = { features: 'Features', games: 'Games', apps: 'Apps', decks: 'Decks' }
+const MOD_GROUPS = { decks: 'Decks', games: 'Games', apps: 'Apps', features: 'Features' }
 // The last list drawn, so the restart note below can name what's waiting
 let modRows = []
 // Which rows have their detail folded out, kept across redraws
@@ -1175,8 +1175,14 @@ async function renderMods(box, mine = renderToken) {
     for (const [cat, title] of Object.entries(MOD_GROUPS)) {
         const roots = list.filter(m => m.category === cat && !rooted.has(m.key))
         if (!roots.length) continue
-        const all = list.filter(m => m.category === cat)
-        box.append(h('h3', {}, `${title} \u00b7 ${all.filter(m => m.enabled).length} of ${all.length} on`))
+        // Count what this section actually shows -- its roots and everything
+        // nested under them -- not every mod filed under the category. Elite's
+        // apps are drawn under Elite, so Apps shouldn't claim them, and a
+        // feature that hangs off a deck is counted with that deck.
+        const shown = []
+        const walk = m => { shown.push(m); for (const kid of childrenOf(m.key)) walk(kid) }
+        for (const m of roots) walk(m)
+        box.append(h('h3', {}, `${title} \u00b7 ${shown.filter(m => m.enabled).length} of ${shown.length} on`))
         for (const m of roots) modRow(box, m, 0, childrenOf)
     }
 }

@@ -9,7 +9,7 @@ import { VirtualDevice } from './virtual-device.js'
 import { listDevices, MODELS } from '../src/device.js'
 import { layoutFor } from './ui/layout.js'
 import { spawn } from 'node:child_process'
-import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons, MODEL_INFO, deckKnown, deckUsable } from './controls.js'
+import { modelInfo, gridModel, SD_MODEL_IDS, pageAllButtons, MODEL_INFO, deckKnown, deckUsable, webDeckOn } from './controls.js'
 import { normalizeImage } from './render.js'
 import { Settings } from './settings.js'
 import { Modules } from './modules/index.js'
@@ -118,7 +118,7 @@ function showWindow() {
 let webStarting = null
 function startWebServer() {
     webStarting ??= (async () => {
-        for (let tries = 0; feature('webDevices') && !webServer.server?.listening; tries++) {
+        for (let tries = 0; webDeckOn() && !webServer.server?.listening; tries++) {
             try {
                 await webServer.start()
             } catch (err) {
@@ -139,7 +139,7 @@ function startWebServer() {
 // A device is shown -- and connected to -- only while its deck mod is there.
 // The registry entry and its profile are left alone, so switching the deck
 // back on brings the tab, the pages and the layout back as they were.
-const shown = e => (!e.web || feature('webDevices')) && deckUsable(e.model)
+const shown = e => (!e.web || webDeckOn()) && deckUsable(e.model)
 const deviceList = () => registry.filter(shown).map(e => ({ id: e.id, name: e.name, model: e.model, virtual: Boolean(e.virtual), web: Boolean(e.web), status: devices[e.id]?.deviceStatus ?? 'starting', standIn: Boolean(devices[e.id]?.device?.standIn), standInWhenUnplugged: Boolean(e.standInWhenUnplugged) }))
 const broadcastDevices = () => { send('devices', deviceList()); tray?.refresh() }
 
@@ -380,7 +380,7 @@ const webServer = new WebServer({
     },
 })
 ipcMain.handle('web:pair', async () => {
-    if (!feature('webDevices')) return { error: 'Phones and tablets are switched off (Settings)' }
+    if (!webDeckOn()) return { error: 'Phones and tablets are switched off (Settings → Mods)' }
     if (!webServer.server?.listening) return { error: `The phone/tablet server isn't running (port ${webServer.port} may be in use)` }
     return webServer.newPairing()
 })
@@ -661,10 +661,10 @@ ipcMain.handle('features:get', () => Object.fromEntries(Object.entries(FEATURES)
 // Switching a feature's mod on or off takes effect where it can without a
 // restart: the web server starts or stops, and phones pick the change up.
 async function featureChanged(key) {
-    const webKey = FEATURES.webDevices?.mod
+    const webKey = 'decks/phone-tablet'
     const tiltKey = FEATURES.tiltSelect?.mod
     if (key === webKey) {
-        if (feature('webDevices')) {
+        if (webDeckOn()) {
             await startWebServer()
             for (const entry of registry.filter(e => e.web && !devices[e.id])) await addController(entry)
         } else {
@@ -706,7 +706,7 @@ ipcMain.handle('app:restart', () => {
     return { via: 'relaunch' }
 })
 
-ipcMain.handle('decks:list', () => ({ info: MODEL_INFO, sd: SD_MODEL_IDS }))
+ipcMain.handle('decks:list', () => ({ info: MODEL_INFO, sd: SD_MODEL_IDS, web: webDeckOn() }))
 ipcMain.handle('mods:list', () => mods.list())
 // Switching a mod off takes everything that needs it with it; switching one
 // on brings only itself, so a game coming back doesn't drag in apps that were
@@ -742,7 +742,7 @@ app.whenReady().then(async () => {
     await loadRegistry()
     for (const entry of registry.filter(shown)) await addController(entry)
     setInterval(() => discover(), 3000)
-    if (feature('webDevices')) startWebServer()
+    if (webDeckOn()) startWebServer()
     win = new BrowserWindow({
         width: 1280, height: 860, minWidth: 1000, minHeight: 700,
         title: 'Loupedeck', backgroundColor: '#0d1014', autoHideMenuBar: true,

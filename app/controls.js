@@ -83,7 +83,8 @@ export function registerDeck(id, info) { MODEL_INFO[id] = info }
 // The renderer can't read the mods directory (it's sandboxed behind the
 // preload), so the main process sends it what it loaded and this puts it in
 // place before anything asks for a model.
-export function setDecks({ info, sd } = {}) {
+export function setDecks({ info, sd, web } = {}) {
+    webDeck = Boolean(web)
     for (const key of Object.keys(MODEL_INFO)) delete MODEL_INFO[key]
     for (const [id, i] of Object.entries(info ?? {})) MODEL_INFO[id] = i
     SD_MODEL_IDS.length = 0
@@ -121,13 +122,21 @@ export function deckKnown(model) {
     return String(model ?? '').startsWith('sd:') ? SD_MODEL_IDS.includes(model) : Boolean(MODEL_INFO[model])
 }
 
+// Phones and tablets are a deck too, but their models are made up on the spot
+// ("web:4x3:90"), so there's nothing to list -- just whether the mod is on.
+let webDeck = false
+export function registerWebDeck() { webDeck = true }
+export const webDeckOn = () => webDeck
+
 // The same question for something already in the registry. Button grids and
 // phones aren't deck mods and are always usable; everything else needs its
 // deck mod loaded, or the app would keep a tab for a deck it can no longer
 // describe and go on trying to connect to it.
 export function deckUsable(model) {
     const id = String(model ?? '')
-    return id.startsWith('grid:') || id.startsWith('web:') || deckKnown(id)
+    if (id.startsWith('web:')) return webDeck
+    // A button grid is the app's own doing, not a deck mod
+    return id.startsWith('grid:') || deckKnown(id)
 }
 const sdControlsCache = {}
 function sdControls(model) {
