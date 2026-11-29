@@ -4,6 +4,10 @@
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2ec2", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d06", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-# Elgato Stream Decks (HID). The Corsair Galleon 100 SD's deck is covered by
-# its own rule (71-galleon-deck.rules).
+# Elgato Stream Decks and the Corsair Galleon 100 SD's built-in deck (HID).
+# The Galleon's deck was covered by the separate galleon-deck service's own
+# rule (71-galleon-deck.rules); this app supersedes that service, so the rule
+# belongs here. The deck is 1b1c:2b18 -- a different USB device from the
+# keyboard it's built into (1b1c:2b0c, see 72-galleon-backlight.rules).
 KERNEL=="hidraw*", ATTRS{idVendor}=="0fd9", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="2b18", MODE="0660", TAG+="uaccess"

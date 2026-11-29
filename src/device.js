@@ -144,19 +144,28 @@ export async function findDevice(model, serial) {
     return found
 }
 
+// Devices are opened through a device node; without the udev rules installed
+// that's a bare EACCES from deep inside a library, so say what to do about it
+async function checkAccess(path) {
+    try {
+        await access(path, constants.R_OK | constants.W_OK)
+    } catch {
+        throw new Error(`Can't open ${path} (permission denied). Install 70-loupedeck.rules from this folder into /etc/udev/rules.d/ and replug the device.`)
+    }
+}
+
 export async function openDevice(model, { path, productId, serial, reconnectInterval = 3000 } = {}) {
-    if (model.startsWith('sd:')) return StreamDeckDevice.open(path)
+    if (model.startsWith('sd:')) {
+        await checkAccess(path)
+        return StreamDeckDevice.open(path)
+    }
     if (model === 'plus') {
         const device = new LoupedeckPlus({ path })
         await device.connect()
         return device
     }
     if (!path) ({ path, productId } = await findDevice(model, serial))
-    try {
-        await access(path, constants.R_OK | constants.W_OK)
-    } catch {
-        throw new Error(`Can't open ${path} (permission denied). Install 70-loupedeck.rules from this folder into /etc/udev/rules.d/ and replug the device.`)
-    }
+    await checkAccess(path)
     const device = new MODELS[model].Class({ path, productId, autoConnect: false, reconnectInterval })
     await device.connect()
     return device
