@@ -1,0 +1,7 @@
+{
+  "id": "kwrite",
+  "name": "KWrite",
+  "kind": "game",
+  "owner": "kwrite",
+  "description": "KWrite, as a worked example of a game mod the base app knows nothing about: its own pages, situations, triggers, values, colours, action and settings panel"
+}
