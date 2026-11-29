@@ -58,7 +58,7 @@ export class Controller extends EventEmitter {
     // (modules/index.js) are shared between devices; pass the keyboard in, or
     // the controller makes and runs its own.
     //
-    // Pages belong to a game module ('none', 'elite', 'eve'): the device shows
+    // Pages belong to a game module ('none', or a game mod's id): the device shows
     // the pages of the active game, coming back to the page it last showed
     // for that game.
     //

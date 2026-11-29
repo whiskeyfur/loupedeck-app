@@ -75,16 +75,14 @@ contextBridge.exposeInMainWorld('api', {
     pickProfile: () => call('profile:pick'),
     exportProfile: () => call('profile:export'),
     allPages: () => ipcRenderer.invoke('pages:all'),
-    eliteBindings: () => ipcRenderer.invoke('elite:bindings'),
+    // Everything a mod's panel needs: its settings schema, and a call into
+    // its module. No channel here is named after a game.
+    modSettings: () => ipcRenderer.invoke('mod:settings'),
+    modCall: (moduleId, method, ...args) => ipcRenderer.invoke('mod:call', moduleId, method, ...args),
     modulesInfo: () => ipcRenderer.invoke('modules:info'),
     setModule: (id, on) => ipcRenderer.invoke('modules:set', id, on),
     setGame: choice => ipcRenderer.invoke('game:set', choice),
     setDesktopColor: color => ipcRenderer.invoke('theme:desktop', color),
-    eveSetup: () => ipcRenderer.invoke('eve:setup'),
-    eveConf: patch => ipcRenderer.invoke('eve:conf', patch),
-    eveLogin: () => ipcRenderer.invoke('eve:login'),
-    eveFinish: address => ipcRenderer.invoke('eve:finish', address),
-    eveLogout: id => ipcRenderer.invoke('eve:logout', id),
     pickImage: () => ipcRenderer.invoke('image:pick'),
     on: (channel, fn) => ipcRenderer.on(channel, (_e, data) => fn(data)),
 })

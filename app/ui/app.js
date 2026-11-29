@@ -2,7 +2,6 @@
 import { resolveKey, parentChoices, defaultState, pageModule, ALL_BUTTONS, pageAllButtons } from '../controls.js'
 import { layoutFor, webLayout, ROUND_LABELS } from './layout.js'
 import { MODEL_INFO, GRID_MAX, SD_MODEL_IDS, modelInfo, controlsFor, setDecks } from '../controls.js'
-import { JOURNAL_FIELDS } from '../mods/games/elite/journal-fields.js'
 import { UNICODE_SYMBOLS } from './unicode-symbols.js'
 
 const api = window.api
@@ -467,7 +466,10 @@ function showGame() {
 async function refreshElite() {
     // Never let this throw: select() awaits it before opening any panel, so a
     // failure here would make the whole editor unclickable
-    elite = await api.eliteBindings().catch(() => ({ source: '', actions: {} })) ?? { source: '', actions: {} }
+    // Still Elite's feature, but over the generic channel: main.js and
+    // preload.cjs name no game
+    elite = await api.modCall('elite', 'keybinds').catch(() => null) ?? { source: '', actions: {} }
+    if (elite.error || !elite.actions) elite = { source: '', actions: {} }
 }
 
 async function select(id) {
@@ -1000,6 +1002,71 @@ const FEATURE_NOTES = {
 // back doesn't redraw the page under the pointer for a change already shown
 let myFeature = null
 
+// A settings panel a game mod asked for (module.settingsPanel()), drawn from
+// data. The base app has no idea what game any of it belongs to: it renders
+// the field types and calls back into the module by name.
+async function renderModPanel(box, panel) {
+    let values = panel.read ? await api.modCall(panel.module, panel.read).catch(() => ({})) : {}
+    if (values?.error) values = {}
+    box.append(h('h3', {}, panel.title ?? panel.moduleName))
+    if (panel.hint) box.append(h('p', { class: 'hint' }, panel.hint))
+
+    const callMod = (method, ...args) => laterSave(`mod:${panel.module}:${method}:${args[0] ?? ''}`,
+        () => api.modCall(panel.module, method, ...args))
+
+    for (const f of panel.fields ?? []) {
+        if (f.type === 'group') {
+            // A switch with its own fields under it, and a line of status
+            const conf = { ...(values[f.key] ?? {}) }
+            const on = h('input', { type: 'checkbox' })
+            on.checked = Boolean(conf.enabled)
+            const put = () => callMod(f.call, f.key, conf)
+            on.addEventListener('change', () => { conf.enabled = on.checked; put() })
+            box.append(h('div', { class: 'trigger' },
+                h('div', { class: 'head' }, h('label', { class: 'inline' }, on, f.label)),
+                f.hint ? h('p', { class: 'hint' }, f.hint) : '',
+                (f.fields ?? []).map(sub => h('div', { class: 'row' }, h('label', {}, sub.label),
+                    h('input', { type: sub.type === 'password' ? 'password' : 'text', value: conf[sub.key] ?? '', placeholder: sub.placeholder ?? '',
+                        oninput: e => { conf[sub.key] = e.target.value.trim(); put() } }))),
+                conf.status ? h('p', { class: 'hint' }, `Last: ${conf.status}`) : ''))
+        } else if (f.type === 'button') {
+            const btn = h('button', {}, f.label)
+            btn.addEventListener('click', async () => {
+                btn.disabled = true
+                const res = await api.modCall(panel.module, f.call).catch(err => ({ ok: false, error: err.message }))
+                btn.disabled = false
+                if (res?.error || res?.ok === false) log(`${panel.moduleName}: ${res.error ?? 'failed'}`)
+                else if (res?.paste) log(`${panel.moduleName}: finish in the browser, then paste the address back here`)
+                renderInspector()
+            })
+            box.append(h('div', { class: 'row' }, btn))
+        } else if (f.type === 'list') {
+            const items = values[f.key] ?? []
+            if (!items.length) box.append(h('p', { class: 'hint' }, `No ${f.label.toLowerCase()} yet.`))
+            for (const item of items) {
+                const name = item.name ?? item.label ?? String(item)
+                const row = [h('span', {}, name)]
+                if (f.remove && item.id != null) {
+                    const rm = h('button', {}, 'Remove')
+                    rm.addEventListener('click', async () => { await api.modCall(panel.module, f.remove, item.id); renderInspector() })
+                    row.push(rm)
+                }
+                box.append(h('div', { class: 'row' }, ...row))
+            }
+        } else if (f.type === 'select') {
+            const options = values[`${f.key}Options`] ?? []
+            box.append(h('div', { class: 'row' }, h('label', {}, f.label),
+                h('select', { onchange: e => api.modCall(panel.module, f.call, { [f.key]: e.target.value }).then(() => renderInspector()) },
+                    options.map(o => h('option', { value: o.value ?? o, selected: (o.value ?? o) === values[f.key] }, o.label ?? o)))))
+        } else {
+            const input = h('input', { type: f.type === 'password' ? 'password' : 'text',
+                value: f.type === 'password' ? '' : (values[f.key] ?? ''), placeholder: f.placeholder ?? '', style: 'width:100%' })
+            input.addEventListener('input', () => callMod(f.call, { [f.key]: input.value.trim() || null }))
+            box.append(h('div', { class: 'row' }, h('label', {}, f.label), input))
+        }
+    }
+}
+
 async function renderSettings(box) {
     const features = await api.features()
     if (selected !== SETTINGS) return
@@ -1115,7 +1182,7 @@ async function renderModules(box) {
     color.addEventListener('change', () => api.setDesktopColor(color.value))
     box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Desktop colour', color),
         h('button', { class: 'tab-btn', onclick: async () => { await api.setDesktopColor(null); renderInspector() } }, 'Default'),
-        h('span', { class: 'hint' }, 'Apps and button apps use each game\'s colours: Elite orange, EVE blue; this one is for Desktop.')))
+        h('span', { class: 'hint' }, 'Apps and button apps use each game\'s own colours; this one is for Desktop.')))
     for (const m of mods.modules) {
         const on = h('input', { type: 'checkbox' })
         on.checked = m.enabled
@@ -1123,93 +1190,12 @@ async function renderModules(box) {
         box.append(h('div', { class: 'row' }, h('label', { class: 'inline' }, on, h('strong', {}, m.name)),
             h('span', { class: `hint ${m.running ? 'ok' : ''}` }, !m.enabled ? 'off: no lamps, triggers, apps or actions from it' : m.running ? 'running now' : 'not running')))
     }
-    if (mods.modules.find(m => m.id === 'elite')?.enabled) {
-        const st = await api.getSettings()
+    // Whatever the loaded game modules ask for, drawn from their own data.
+    // Nothing here knows which game it's drawing.
+    for (const panel of await api.modSettings().catch(() => [])) {
         if (selected !== MODULES) return
-        box.append(h('h3', {}, 'Elite Dangerous: data sharing'), h('p', { class: 'hint' }, 'Off until you switch them on. These send your game data to outside services, as EDDI does.'))
-        const service = (key, title, about, fields) => {
-            const conf = { ...(st[key] ?? {}) }
-            const put = () => api.setSetting(key, conf)
-            const on = h('input', { type: 'checkbox' })
-            on.checked = Boolean(conf.enabled)
-            on.addEventListener('change', () => { conf.enabled = on.checked; put() })
-            box.append(h('div', { class: 'trigger' },
-                h('div', { class: 'head' }, h('label', { class: 'inline' }, on, title)),
-                h('p', { class: 'hint' }, about),
-                fields.map(([f, label, type]) => h('div', { class: 'row' }, h('label', {}, label), h('input', { type, value: conf[f] ?? '', placeholder: f === 'commander' ? 'defaults to your commander name' : '', oninput: e => { conf[f] = e.target.value.trim(); put() } }))),
-                st.uploadStatus?.[key] && h('p', { class: 'hint' }, `Last: ${st.uploadStatus[key]}`)))
-        }
-        service('eddn', 'EDDN (Elite Dangerous Data Network)', 'Shares system, body and market data you see. No account; feeds Inara, EDSM, Spansh and Ardent (which the Market app uses).', [])
-        service('edsm', 'EDSM flight log', 'Uploads your journal to edsm.net. API key from EDSM → Settings → API key.', [['commander', 'Commander', 'text'], ['apiKey', 'API key', 'password']])
-        service('inara', 'Inara commander profile', 'Sends travel, ship and credits to inara.cz once a minute. Personal API key from Inara → Settings → Inara API.', [['commander', 'Commander', 'text'], ['apiKey', 'API key', 'password']])
+        await renderModPanel(box, panel)
     }
-    if (!mods.modules.find(m => m.id === 'eve')?.enabled) return
-    const eve = await api.eveSetup()
-    if (selected !== MODULES) return
-    box.append(h('h3', {}, 'EVE Online'))
-    box.append(h('p', { class: 'hint' }, eve.logDir ? `Reading game logs from ${eve.logDir}` : 'EVE\'s log folder wasn\'t found yet (it appears after you first play). Looked in Documents/EVE/logs under the Steam Proton prefix, ~/Games/eve-online and ~/.wine.'))
-    const logDir = h('input', { type: 'text', value: (await api.getSettings()).eve?.logDir ?? '', placeholder: 'Log folder (optional; the folder holding Gamelogs and Chatlogs)', style: 'width:100%' })
-    logDir.addEventListener('change', async () => { await api.eveConf({ logDir: logDir.value.trim() || null }); renderInspector() })
-    box.append(h('div', { class: 'row' }, logDir))
-    box.append(h('p', { class: 'hint' }, 'Logs give the system you\'re in (Local chat), combat hits and mining. Logging in with EVE adds docked or in space, your ship, wallet and skill queue.'))
-    // Characters: every one seen in the logs or logged in. The devices follow
-    // one: picked here, or the last one active.
-    box.append(h('h3', {}, 'Characters'))
-    const follow = h('select', { onchange: async e => { await api.eveConf({ follow: e.target.value }); renderInspector() } },
-        h('option', { value: 'auto', selected: eve.follow === 'auto' }, 'Auto: the last one active'),
-        eve.characters.map(c => h('option', { value: c.name, selected: eve.follow === c.name }, c.name)))
-    box.append(h('div', { class: 'row' }, h('span', {}, 'Follow'), follow),
-        h('p', { class: 'hint' }, 'Pages, lamps, triggers and apps follow this character. With Auto, whichever character just jumped, fought or mined becomes the followed one, so switching clients switches the deck; pick one to stay on it.'))
-    if (!eve.characters.length) box.append(h('p', { class: 'hint' }, 'None yet: characters appear here once they play (from the logs) or log in.'))
-    for (const c of eve.characters) {
-        box.append(h('div', { class: 'row' },
-            h('strong', {}, c.name), c.followed && h('span', { class: 'hint ok' }, 'followed'),
-            h('span', { class: 'hint' }, [c.system, c.online === true ? 'online' : c.online === false ? 'offline' : '', c.loggedIn ? 'logged in' : 'logs only'].filter(Boolean).join(' · ')),
-            c.loggedIn && h('button', { onclick: async () => { await api.eveLogout(c.id); renderInspector() } }, 'Log out')))
-    }
-    // Your EVE application: Client ID, optional secret, the callback it was registered with
-    box.append(h('h3', {}, 'EVE application'))
-    const field = (label, input) => h('div', { class: 'row' }, h('label', { style: 'width:90px' }, label), input)
-    const clientId = h('input', { type: 'text', value: eve.clientId, placeholder: 'Client ID' })
-    clientId.addEventListener('change', () => api.eveConf({ clientId: clientId.value.trim() }))
-    const secret = h('input', { type: 'password', value: '', placeholder: eve.hasSecret ? 'saved (type to replace)' : 'only if your app has one' })
-    secret.addEventListener('change', () => api.eveConf({ clientSecret: secret.value.trim() || null }))
-    const callback = h('input', { type: 'text', value: eve.callback, placeholder: eve.defaultCallback })
-    callback.addEventListener('change', async () => { await api.eveConf({ callback: callback.value.trim() || null }); renderInspector() })
-    box.append(field('Client ID', clientId), field('Secret', secret), field('Callback', callback))
-    const local = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(eve.callback || eve.defaultCallback)
-    const pasteRow = h('div', { class: 'row', style: 'display:none' })
-    const login = h('button', { class: 'primary', onclick: async () => {
-        await api.eveConf({ clientId: clientId.value.trim() })
-        login.disabled = true
-        login.textContent = local ? 'Waiting for the browser…' : 'Log in in the browser, then paste below'
-        const res = await api.eveLogin()
-        if (!res.ok) { log(`EVE login: ${res.error}`); return renderInspector() }
-        if (res.paste) {
-            // The browser lands on the registered callback page; its address carries the login code
-            const address = h('input', { type: 'text', placeholder: 'Paste the address from the browser after logging in' })
-            const finish = async () => {
-                const r = await api.eveFinish(address.value)
-                if (!r.ok) return log(`EVE login: ${r.error}`)
-                log(`EVE: logged in ${r.character}`)
-                renderInspector()
-            }
-            address.addEventListener('keydown', e => { if (e.key === 'Enter') finish() })
-            pasteRow.replaceChildren(address, h('button', { class: 'primary', onclick: finish }, 'Finish login'))
-            pasteRow.style.display = ''
-            address.focus()
-            return
-        }
-        log(`EVE: logged in ${res.character}`)
-        renderInspector()
-    } }, eve.characters.some(c => c.loggedIn) ? 'Log in another character' : 'Log in with EVE')
-    box.append(h('div', { class: 'row' }, login), pasteRow,
-        h('p', { class: 'hint' }, local
-            ? 'Log in each character you want ship, wallet and skills for (EVE\'s login page lets you pick the character). The browser comes back to the app by itself.'
-            : 'Your app\'s callback isn\'t on this computer, so after logging in the browser lands on that page: copy the whole address from the address bar and paste it here. To skip pasting, either change the callback at developers.eveonline.com to http://localhost:7482/callback and clear the Callback field, or make your callback page forward the browser to http://localhost:7482/callback with the same ?code=…&state=… (then the login finishes by itself).'))
-    const watch = h('input', { type: 'text', value: eve.watch.join(', '), style: 'width:100%' })
-    watch.addEventListener('change', () => api.eveConf({ watch: watch.value.split(',').map(x => x.trim()).filter(Boolean) }))
-    box.append(h('h3', {}, 'Jita prices app'), h('div', { class: 'row' }, watch), h('p', { class: 'hint' }, 'Item names to show, separated by commas (exact names as in game).'))
 }
 
 // ---------- game triggers ----------
@@ -1242,7 +1228,7 @@ function addRule(trigger = '') {
 function renderRules(box) {
     profile.rules ??= []
     const game = pageGame()
-    const about = { elite: ' Covers every Status.json flag, screen and legal state, the auto-page situations and every Player Journal event.', eve: ' Covers system changes and security, combat, mining, notifications, docking, ship and character changes.' }[game] ?? ''
+    const about = mods.modules.find(m => m.id === game)?.triggerAbout ? ` ${mods.modules.find(m => m.id === game).triggerAbout}` : ''
     box.append(h('h2', {}, `Game triggers · ${moduleName(game)}`),
         game !== 'none' && h('div', { class: 'sub' }, `When something happens in ${moduleName(game)}, run actions: switch page, change a key's state, send keys…${about} Each game has its own triggers; pick the game at the top.`))
     if (game === 'none') return box.append(h('p', { class: 'hint' }, 'Desktop pages have no game to trigger on. Pick Elite Dangerous or EVE Online at the top to see and edit their triggers.'))
@@ -1277,12 +1263,31 @@ function renderRules(box) {
         ))
     })
     box.append(h('p', { class: 'hint' }, 'When the app starts it reads where the game already is: triggers then only switch pages and set states, they never press keys.'))
+    loadTriggerFields(profile.rules ?? [])
+}
+
+// Extra fields a trigger can be matched on, by trigger id. Filled by asking
+// the module the trigger belongs to; it stays empty for a module that offers
+// none, which is the same as having no filter to draw.
+let triggerFields = {}
+
+// Ask for the ones this rule needs, and redraw once they arrive
+async function loadTriggerFields(rules) {
+    const want = rules.map(r => [r.trigger, ruleGame(r)]).filter(([t, g]) => t && g && g !== 'none' && !(t in triggerFields))
+    if (!want.length) return
+    for (const [trigger, game] of want) {
+        const got = await api.modCall(game, 'triggerFields', trigger).catch(() => null)
+        triggerFields[trigger] = Array.isArray(got) ? got : []
+    }
+    if (selected === RULES) renderInspector()
 }
 
 // "Only if <field> <op> <value>" for a journal trigger: the fields that event
 // has (from the journal docs and your own journals), with example values
 function filterRow(rule) {
-    const fields = JOURNAL_FIELDS[rule.trigger.slice(8)] ?? []
+    // Asked of whichever game the rule belongs to, rather than imported from
+    // one: a mod for any game can offer fields on its own triggers
+    const fields = triggerFields[rule.trigger] ?? []
     const f = rule.filter
     const known = fields.find(x => x.f === f.field)
     const custom = Boolean(f.field) && !known

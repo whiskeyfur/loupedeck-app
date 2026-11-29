@@ -197,7 +197,7 @@ export function newPage(name, parent = null) {
     return { id: newId(), name, parent, keys: {} }
 }
 
-// Which game a page belongs to: 'none', 'elite', 'eve'
+// Which game a page belongs to: 'none', or the id of a loaded game mod
 export const pageModule = page => page?.module ?? 'none'
 
 // A page with every key of the model defined (numbered), as the first page starts out
@@ -283,12 +283,16 @@ export function upgradeProfile(saved, model = 'ct') {
         page.id ??= newId()
         page.parent ??= null
         page.keys ??= {}
-        // Before game modules every page was made for Elite Dangerous
+        // A fact about old files, not about this app knowing the game:
+        // profiles from before game modules existed were all Elite's, so
+        // that is what their pages are. If no Elite mod is installed the
+        // pages simply belong to a game that isn't there.
         if ((saved.version ?? 1) < 4) page.module ??= 'elite'
         page.module ??= 'none'
     }
     for (const c of controlsFor(model)) if (!isPaged(c.id) && !saved.controls[c.id]?.states?.length) saved.controls[c.id] = fresh.controls[c.id]
-    // Apps are chosen per game; before modules they were all Elite's
+    // Likewise: apps are chosen per game, and in those old files they
+    // were all Elite's
     if (saved.apps && !saved.gameApps) saved.gameApps = { elite: saved.apps }
     delete saved.apps
     saved.page = Math.min(Math.max(0, saved.page ?? 0), saved.pages.length - 1)

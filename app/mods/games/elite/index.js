@@ -15,6 +15,7 @@ import { triggerCatalogue } from './elite-events.js'
 import { ELITE_BINDINGS, BINDING_BY_ID, bindingState } from './elite-bindings.js'
 import { getEliteBindings } from './elite.js'
 import { GameState } from './game-state.js'
+import { JOURNAL_FIELDS } from './journal-fields.js'
 import { MarketData } from './market.js'
 import { Uploaders } from './uploaders.js'
 import { toastFor, FLAG_TOASTS } from './alerts.js'
@@ -38,6 +39,8 @@ export class EliteModule extends EventEmitter {
     values = VALUES.map(([id, label]) => ({ id, label, text: TEXT_VALUES.includes(id) }))
     actionTypes = { elite: 'Elite Dangerous' }
     hasBoot = true
+    // Shown in the rules panel under its trigger list
+    triggerAbout = 'Covers every Status.json flag, screen and legal state, the auto-page situations and every Player Journal event.'
 
     constructor({ settings, log }) {
         super()
@@ -88,6 +91,47 @@ export class EliteModule extends EventEmitter {
 
     hasBinding(id) { return Boolean(BINDING_BY_ID[id]) }
     bindingState(id) { return bindingState(id, this.status.status, this.game) }
+
+    // What its editor panel may ask of it
+    callable = ['keybinds', 'shareInfo', 'applyShare', 'materials', 'triggerFields']
+
+    // Its panel as data. 'group' is a service: a switch, its own fields and a
+    // line saying when it last sent anything.
+    settingsPanel() {
+        return [{
+            title: 'Elite Dangerous: data sharing',
+            hint: 'Off until you switch them on. These send your game data to outside services, as EDDI does.',
+            read: 'shareInfo',
+            fields: [
+                { type: 'group', key: 'eddn', label: 'EDDN (Elite Dangerous Data Network)', call: 'applyShare',
+                  hint: 'Shares system, body and market data you see. No account; feeds Inara, EDSM, Spansh and Ardent (which the Market app uses).', fields: [] },
+                { type: 'group', key: 'edsm', label: 'EDSM flight log', call: 'applyShare',
+                  hint: 'Uploads your journal to edsm.net. API key from EDSM → Settings → API key.',
+                  fields: [{ key: 'commander', type: 'text', label: 'Commander', placeholder: 'defaults to your commander name' }, { key: 'apiKey', type: 'password', label: 'API key' }] },
+                { type: 'group', key: 'inara', label: 'Inara commander profile', call: 'applyShare',
+                  hint: 'Sends travel, ship and credits to inara.cz once a minute. Personal API key from Inara → Settings → Inara API.',
+                  fields: [{ key: 'commander', type: 'text', label: 'Commander', placeholder: 'defaults to your commander name' }, { key: 'apiKey', type: 'password', label: 'API key' }] },
+            ],
+        }]
+    }
+
+    // Current values for the panel above, status lines included
+    // The extra fields a journal trigger can be matched on, for the rules
+    // editor. It asks whichever game is showing; this is Elite's answer.
+    triggerFields(trigger) { return JOURNAL_FIELDS[String(trigger ?? '').slice(8)] ?? [] }
+
+    shareInfo() {
+        const status = this.uploadStatus()
+        return Object.fromEntries(['eddn', 'edsm', 'inara'].map(key =>
+            [key, { ...(this.settings.get(key) ?? {}), status: status?.[key] ?? '' }]))
+    }
+
+    async applyShare(key, conf) {
+        if (!['eddn', 'edsm', 'inara'].includes(key)) return null
+        const { status, ...keep } = conf ?? {}
+        await this.settings.set(key, keep)
+        return this.shareInfo()
+    }
 
     hasValue(id) { return VALUES.some(([v]) => v === id) }
     valueOf(what) {

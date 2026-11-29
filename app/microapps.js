@@ -39,7 +39,7 @@ export const appList = (modules = null) => Object.entries(REGISTRY)
     .map(([id, r]) => ({ id, title: r.App.title, description: r.App.description, module: r.module }))
 export const isLive = app => Boolean(app?.constructor.live)
 
-// Which module an app comes from ('core', 'elite', 'eve')
+// Which module an app comes from ('core', or a game mod's id)
 export const appModule = id => REGISTRY[id]?.module ?? null
 
 export function createApp(id, shared) {

@@ -68,8 +68,10 @@ export class EveModule extends EventEmitter {
     pilot = null
     server = null
 
-    constructor({ settings, log }) {
+    constructor({ settings, log, openExternal, notify }) {
         super()
+        this.openExternal = openExternal
+        this.notify = notify
         this.settings = settings
         this.log = log
         this.logs = new EveLogs(settings)
@@ -288,6 +290,7 @@ export class EveModule extends EventEmitter {
 
     // ---- interface ----
 
+    triggerAbout = 'Covers system changes and security, combat, mining, notifications, docking, ship and character changes.'
     triggerCatalogue() { return TRIGGERS }
     hasBinding(id) { return BINDINGS.some(b => b.id === id) }
     bindingState(id) {
@@ -314,6 +317,60 @@ export class EveModule extends EventEmitter {
     playBoot(controller) { return playBoot(controller, this) }
 
     // For the Games view
+    // What its editor panel may ask of it. Nothing else can be reached.
+    callable = ['setupInfo', 'applyConf', 'login', 'finish', 'logout']
+
+    // The panel itself, as data: the editor draws this without knowing it's
+    // EVE. Values are read by the editor through setupInfo().
+    settingsPanel() {
+        return [{
+            title: 'EVE Online',
+            hint: 'Logs give the system you are in, combat hits and mining. ESI (the API) gives the rest, and needs an application of your own.',
+            fields: [
+                { key: 'logDir', type: 'text', label: 'Log folder', placeholder: "default: EVE's own", call: 'applyConf' },
+                { key: 'follow', type: 'select', label: 'Follow', call: 'applyConf' },
+                { key: 'clientId', type: 'text', label: 'Client ID', call: 'applyConf' },
+                { key: 'clientSecret', type: 'password', label: 'Secret', placeholder: 'saved', call: 'applyConf' },
+                { key: 'callback', type: 'text', label: 'Callback', call: 'applyConf' },
+                { type: 'button', label: 'Log in a character', call: 'login' },
+                { type: 'list', key: 'characters', label: 'Characters', remove: 'logout' },
+            ],
+        }]
+    }
+
+    // Everything the old eve:conf handler did, where it belongs
+    async applyConf(patch = {}) {
+        const { follow, ...rest } = patch
+        if (Object.keys(rest).length) await this.esi.saveConf(rest)
+        if ('logDir' in rest) this.logs.restart()
+        if (follow !== undefined) await this.setFollow(follow)
+        return this.setupInfo()
+    }
+
+    // The browser flow. The app opens the URL; when the callback can't come
+    // back by itself the editor asks for the address it landed on (finish).
+    async login() {
+        try {
+            const { url, done, paste } = this.esi.login()
+            this.openExternal?.(url)
+            if (paste) {
+                done.then(who => { this.refreshPilots(true); this.emit('notify', 'loggedin', { character: who }) }, () => {})
+                return { ok: true, paste: true }
+            }
+            const who = await done
+            this.refreshPilots(true)
+            return { ok: true, character: who }
+        } catch (err) { return { ok: false, error: err.message } }
+    }
+
+    async finish(address) {
+        try {
+            const who = await this.esi.finish(address)
+            this.refreshPilots(true)
+            return { ok: true, character: who }
+        } catch (err) { return { ok: false, error: err.message } }
+    }
+
     async setupInfo() {
         const conf = this.esi.conf()
         const logged = this.esi.characters()
