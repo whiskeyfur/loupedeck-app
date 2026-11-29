@@ -291,6 +291,18 @@ export class Controller extends EventEmitter {
         this.profile.page = ((index % n) + n) % n
         const pg = this.profile.pages[this.profile.page]
         ;(this.profile.lastPage ??= {})[pageModule(pg)] = pg.id
+        // Showing a page of another game puts this device on that game: its
+        // strips, its colours. Pages have always belonged to a game, but only
+        // the game picker moved between them, so nothing had to follow a page
+        // across. Taken before anything is drawn, so the draw is in the right
+        // colours and the strips are the right game's.
+        const moved = pageModule(pg) !== this.game
+        if (moved) {
+            this.game = pageModule(pg)
+            this.startApps()
+            for (const srf of this.surfaces()) if (!this.apps[srf.id]) this.emit('appframe', { surface: srf.id, image: null })
+            this.emit('game', { module: this.game, contexts: this.modules.get(this.game)?.contexts ?? [] })
+        }
         this.saveProfile()
         this.sendWidgets()
         await this.pagesChanged()
