@@ -1,0 +1,7 @@
+{
+  "id": "dial-clock",
+  "name": "Dial clock",
+  "kind": "dial-app",
+  "owner": "core",
+  "description": "An analogue clock on the CT's round screen"
+}

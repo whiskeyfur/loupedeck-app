@@ -1,0 +1,7 @@
+{
+  "id": "dial-wedges",
+  "name": "Dial wedges",
+  "kind": "dial-app",
+  "owner": "core",
+  "description": "The round screen split into wedges, each a button of its own"
+}

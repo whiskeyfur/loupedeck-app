@@ -1,0 +1,7 @@
+{
+  "id": "clock",
+  "name": "Clock",
+  "kind": "micro-app",
+  "owner": "core",
+  "description": "Local time and date on a strip or screen"
+}

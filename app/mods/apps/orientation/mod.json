@@ -1,0 +1,7 @@
+{
+  "id": "orientation",
+  "name": "Device orientation",
+  "kind": "micro-app",
+  "owner": "core",
+  "description": "Which way a phone or tablet is turned (angle, screen size, profile in use)"
+}

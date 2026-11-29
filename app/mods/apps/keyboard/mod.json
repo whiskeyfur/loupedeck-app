@@ -1,0 +1,7 @@
+{
+  "id": "keyboard",
+  "name": "Keyboard",
+  "kind": "button-app",
+  "owner": "core",
+  "description": "Types letters, numbers and symbols into the app in focus"
+}
