@@ -1185,7 +1185,10 @@ async function renderMods(box, mine = renderToken) {
     // A mod hangs under what it needs. One that needs nothing stands on its
     // own under its category; one that needs several shows under each of
     // them, and is the same switch wherever it appears.
+    // Nested items go by kind, then by name: Elite's keys together, its
+    // screen apps together, and each run in alphabetical order
     const childrenOf = key => list.filter(m => m.requires.includes(key))
+        .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name))
     const rooted = new Set(list.filter(m => m.requires.some(r => byKey[r])).map(m => m.key))
 
     box.append(h('h2', {}, 'Mods'), h('div', { class: 'sub' }, 'Everything optional is a directory under app/mods: a game, an app, a deck. Switch one off and the app runs as though it had never been installed \u2014 it shows up in no list, and a page that still uses it keeps its layout for when you switch it back on. Switching something off takes whatever needs it with it; switching it back on brings only itself. Changes take effect when the app restarts.'))
