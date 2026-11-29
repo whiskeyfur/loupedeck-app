@@ -47,6 +47,43 @@ Node.js, built on the open-source [`loupedeck`](https://github.com/foxxyz/louped
 library, which talks to the device over its USB serial port using a
 websocket-style framing.
 
+## Mods
+
+Everything optional is a directory under `app/mods`: a game, an app, a deck.
+Each has a `mod.json` saying what it is and an `index.js` that registers it.
+The loader (`app/mods/index.js`) finds them at start-up, drops the ones
+switched off or whose requirements aren't met, and imports the rest,
+requirements first. **Settings → Mods** lists them with a switch each.
+
+A mod registers itself through the same registries everything else uses
+(`registerApps`, `registerButtonApps`, `registerDialApps`, `registerGame`), so
+nothing downstream can tell a mod from a built-in. An app that isn't loaded was
+never registered, so it appears in no list, no picker and no gallery — which is
+what "as though it was never installed" means in practice.
+
+Switching one off leaves the profiles alone. A page that still uses it keeps
+its record and draws nothing (`createButtonApp` answers null for a type nobody
+registered, and every caller already handled that), so switching it back on
+brings the layout back exactly as it was. Loading happens once at start-up, so
+a change in Settings takes effect on the next run and says so.
+
+```
+app/mods/
+  games/elite/        the game, its state, boot animation and bindings
+  games/eve/
+  apps/memory/        mod.json + index.js
+  apps/bars/  apps/program/  apps/keyboard/  apps/clock/ …
+  apps/_shared/       what several apps share (the leading _ is not a mod)
+```
+
+`mod.json` takes `id`, `name`, `kind` (`game`, `micro-app`, `button-app`,
+`dial-app`, `deck`), `owner` (`core`, `none` for the desktop, or a game's id),
+`description`, and `requires` — other mods that must be there and on, which is
+how a game's apps go away with the game.
+
+A mod's registered id is not its directory name: `mods/apps/memory` still
+registers `sys-mem`, so profiles written before any of this keep working.
+
 ## Setup
 
 1. Allow your user to open the device (once), then replug it:
