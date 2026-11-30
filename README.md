@@ -47,6 +47,20 @@ Node.js, built on the open-source [`loupedeck`](https://github.com/foxxyz/louped
 library, which talks to the device over its USB serial port using a
 websocket-style framing.
 
+## Versioning
+
+Semantic versioning, against a public interface that is **the mod interface**:
+what `app/mods/README.md` describes — `mod.json`, the registries a mod calls
+(`registerApps`, `registerButtonApps`, `registerDialApps`, `registerGame`,
+`registerDeck`, `registerSdDeck`, `registerTheme`, `registerBootTheme`,
+`registerFeature`) and the module interface in `app/modules/index.js`
+(`settingsPanel`, `callable`, `valueOf`, `triggerCatalogue` and the rest).
+
+A mod written against a given major version keeps working across every minor
+and patch release of it. Nothing else is promised: the editor's layout, the
+profile and settings files, and which features exist are all free to change
+between minor versions, and do.
+
 ## Mods
 
 Everything optional is a directory under `app/mods`: a game, an app, a deck.
