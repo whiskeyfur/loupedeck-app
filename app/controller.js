@@ -135,6 +135,7 @@ export class Controller extends EventEmitter {
 
     async start() {
         this.profile = await this.loadProfile()
+        this.dropMissingGroups()
         await this.setGame(this.modules.active, true)
         // A tablet last seen the other way round starts on that orientation's profile
         if (this.entry.web && this.entry.screen) await this.setOrientation(Controller.orientationOf(this.entry.screen))
@@ -351,6 +352,27 @@ export class Controller extends EventEmitter {
     // A first page for a game that has none. The page list shows every game
     // that's switched on, so one can be given a page without going through
     // the game picker first.
+    // A page belonging to an app group that has gone -- deleted, or a profile
+    // carried to a machine that never had it -- goes back to Desktop. Left as
+    // it was, it shows under a heading named after the group's raw id and
+    // there is no way to reach it.
+    dropMissingGroups() {
+        if (!this.profile) return false
+        const live = new Set((this.settings?.get('appGroups') ?? []).map(g => `app:${g.id}`))
+        let moved = 0
+        for (const page of this.profile.pages) {
+            const m = pageModule(page)
+            if (!m.startsWith('app:') || live.has(m)) continue
+            page.module = 'none'
+            moved++
+        }
+        if (moved) {
+            this.log(`${this.name}: ${moved} page${moved > 1 ? 's' : ''} of a deleted app group moved to Desktop`)
+            this.saveProfile()
+        }
+        return moved > 0
+    }
+
     async addPageForGame(game, focus = null) {
         if (!this.profile) return
         const had = this.profile.pages.findIndex(p => pageModule(p) === game)

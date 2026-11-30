@@ -739,7 +739,12 @@ ipcMain.handle('groups:set', async (_e, groups) => {
     }))
     await settings.set('appGroups', clean)
     registerGroupThemes()
-    for (const c of Object.values(devices)) await c.themeChanged()
+    // A group that's gone takes no pages with it, but it can't leave them
+    // filed under something that no longer exists either
+    for (const c of Object.values(devices)) {
+        if (c.dropMissingGroups()) c.emit('reload', {})
+        await c.themeChanged()
+    }
     send('groups', clean)
     return clean
 })
