@@ -12,6 +12,19 @@ const xprop = args => new Promise(resolve => execFile('xprop', args, { timeout: 
 export class FocusWatcher extends EventEmitter {
     current = null   // the focused window, ours included
     lastOther = null // the last focused window that isn't ours
+    sawWindow = false // whether anything real has ever been read
+
+    // Whether this session can be asked at all, and why not if it can't.
+    // Wayland has no general way to ask which window has focus; XWayland
+    // answers for X11 clients only, and on a Wayland desktop there usually
+    // aren't any, so pages that follow an app can't work there.
+    status() {
+        const wayland = (process.env.XDG_SESSION_TYPE ?? '').toLowerCase() === 'wayland'
+        if (!process.env.DISPLAY) return { works: false, reason: 'no X display to ask' }
+        if (this.sawWindow) return { works: true, reason: '' }
+        if (wayland) return { works: false, reason: "this is a Wayland session, and there's no general way to ask Wayland which window has focus. Pages that follow an app only work on X11." }
+        return { works: false, reason: 'no window has been in focus yet' }
+    }
 
     start() {
         if (!process.env.DISPLAY) return
@@ -36,6 +49,12 @@ export class FocusWatcher extends EventEmitter {
                 title: /_NET_WM_NAME\(\w+\) = "(.*)"/.exec(out)?.[1] ?? '',
                 pid: Number(/_NET_WM_PID\(\w+\) = (\d+)/.exec(out)?.[1]) || null,
             }
+            // A window with no class, no title and no pid isn't an app: under
+            // XWayland the root's _NET_ACTIVE_WINDOW points at an internal
+            // window of the X server, which answers nothing. Taking it as the
+            // focused app is how "the app last in focus" ended up empty.
+            if (!win.instance && !win.cls && !win.title) return
+            this.sawWindow = true
             const key = `${win.id}|${win.title}`
             if (key === this.lastKey) return
             this.lastKey = key

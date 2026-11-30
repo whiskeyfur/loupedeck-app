@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('api', {
     setDialApp: (type, config) => call('dial:set', type, config),
     buttonAppList: () => call('bapp:list'),
     lastFocus: () => ipcRenderer.invoke('focus:last'),
+    focusStatus: () => ipcRenderer.invoke('focus:status'),
     setAutoPages: on => call('autopages', on),
     updateRules: rules => call('rules:update', rules),
     testRule: trigger => call('rules:test', trigger),

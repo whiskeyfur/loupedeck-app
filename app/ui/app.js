@@ -550,6 +550,13 @@ function renamePageInPlace(row, pg, i) {
     input.select()
 }
 
+// Whether this session can read the focused window at all
+function groupFocusNote() {
+    const note = h('p', { class: 'hint' }, '')
+    api.focusStatus().then(st => { if (!st?.works) note.textContent = `Note: ${st?.reason ?? 'window focus cannot be read here'}` }).catch(() => {})
+    return note
+}
+
 // An app group's settings: its name, the window it means, its colour. No mod
 // behind it -- the pages it holds come up through the focus rules they were
 // given when they were made.
@@ -576,11 +583,15 @@ function renderGroup(box) {
         h('div', { class: 'row' }, field, h('span', { class: 'hint' }, 'contains'), value),
         h('div', { class: 'row' }, h('button', { onclick: async () => {
             const w = await api.lastFocus()
-            if (!w) return log('No other app has been in focus yet')
-            value.value = w.cls || w.instance
+            const name = w && (w.cls || w.instance)
+            if (!name) {
+                const st = await api.focusStatus().catch(() => null)
+                return log(st?.works === false ? `Can't read the focused window: ${st.reason}` : 'No other app has been in focus yet')
+            }
+            value.value = name
             field.value = 'class'
             putMatch()
-        } }, 'Use the app last in focus')))
+        } }, 'Use the app last in focus')), groupFocusNote())
 
     const colour = h('input', { type: 'color', value: draft.color ?? '#6fb3ff' })
     colour.addEventListener('change', () => { draft.color = colour.value; save() })
@@ -644,15 +655,23 @@ function renderPage(box) {
             onchange: e => { r.value = e.target.value; saveRules() } }),
         h('button', { class: 'danger', title: 'Remove', onclick: () => { rules.splice(k, 1); drawRules(); saveRules() } }, '\u2715'))) : [h('p', { class: 'hint' }, 'No apps yet.')]))
     drawRules()
+    const focusNote = h('p', { class: 'hint' }, '')
+    api.focusStatus().then(st => { if (!st?.works) focusNote.textContent = `This won't fire here: ${st?.reason ?? 'window focus cannot be read'}` }).catch(() => {})
     box.append(h('h3', {}, 'Show it when an app is in focus'),
         h('p', { class: 'hint' }, 'The page shows when one of these comes to the front, and the page from before comes back when you switch to an app no page wants.'),
+        focusNote,
         list,
         h('div', { class: 'row' },
             h('button', { onclick: () => { rules.push({ field: 'class', value: '' }); drawRules(); saveRules() } }, '+ Add app'),
             h('button', { onclick: async () => {
                 const w = await api.lastFocus()
-                if (!w) return log('No other app has been in focus yet')
-                rules.push({ field: 'class', value: w.cls || w.instance })
+                const name = w && (w.cls || w.instance)
+                // Nothing usable: say why rather than adding an empty rule
+                if (!name) {
+                    const st = await api.focusStatus().catch(() => null)
+                    return log(st?.works === false ? `Can't read the focused window: ${st.reason}` : 'No other app has been in focus yet')
+                }
+                rules.push({ field: 'class', value: name })
                 drawRules()
                 saveRules()
             } }, 'Add the app last in focus')))
