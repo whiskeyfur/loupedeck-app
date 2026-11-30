@@ -75,6 +75,15 @@ function setModules(info) {
     refreshHeader()
 }
 
+// The editor is a separate process, and anything it throws dies with it --
+// nothing of it reaches the app's log or the journal, so a dead editor looks
+// from outside like an app that started fine. Pass them along.
+const reportUiError = (what, err) => {
+    try { api.uiError(`${what}: ${err?.stack || err?.message || err}`) } catch {}
+}
+window.addEventListener('error', e => reportUiError('editor', e.error ?? e.message))
+window.addEventListener('unhandledrejection', e => reportUiError('editor (promise)', e.reason))
+
 // ---------- menu bar ----------
 //
 // Click a title to open it, click away or press Escape to close, and moving
@@ -467,6 +476,15 @@ function gameHeader(game, count, folded, turned) {
         ].filter(Boolean)), 0)
     })
     return head
+}
+
+// Right-clicking the list itself, rather than a page or a game in it
+function pageListMenu(e) {
+    if (e.target.closest('.pg') || e.target.closest('.pg-game')) return // those have their own
+    e.preventDefault()
+    setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
+        ['New page', () => api.addPage('empty')],
+    ]), 0)
 }
 
 // One page in the tree: click to show it and open its panel, right-click for

@@ -708,6 +708,12 @@ ipcMain.handle('app:restart', () => {
 })
 
 ipcMain.handle('decks:list', () => ({ info: MODEL_INFO, sd: SD_MODEL_IDS, web: webDeckOn() }))
+// Anything the editor throws, where it can actually be seen
+ipcMain.on('ui:error', (_e, message) => {
+    console.error(`Editor error: ${message}`)
+    send('log', { device: '*', message: `Editor error: ${String(message).split('\n')[0]}` })
+})
+
 ipcMain.handle('mods:list', () => mods.list())
 // Switching a mod off takes everything that needs it with it; switching one
 // on brings only itself, so a game coming back doesn't drag in apps that were

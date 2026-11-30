@@ -86,5 +86,6 @@ contextBridge.exposeInMainWorld('api', {
     setGame: choice => ipcRenderer.invoke('game:set', choice),
     setDesktopColor: color => ipcRenderer.invoke('theme:desktop', color),
     pickImage: () => ipcRenderer.invoke('image:pick'),
+    uiError: message => ipcRenderer.send('ui:error', message),
     on: (channel, fn) => ipcRenderer.on(channel, (_e, data) => fn(data)),
 })
