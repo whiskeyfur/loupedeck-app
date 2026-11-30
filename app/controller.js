@@ -351,11 +351,15 @@ export class Controller extends EventEmitter {
     // A first page for a game that has none. The page list shows every game
     // that's switched on, so one can be given a page without going through
     // the game picker first.
-    async addPageForGame(game) {
+    async addPageForGame(game, focus = null) {
         if (!this.profile) return
         const had = this.profile.pages.findIndex(p => pageModule(p) === game)
         if (had >= 0) return this.setPage(had)
         const page = { ...fullPage('Page 1', this.model), module: game }
+        // An app group's page comes up when that app does, without being told
+        // again: the group already knows the window it means
+        const rules = (focus ?? []).filter(r => String(r?.value ?? '').trim())
+        if (rules.length) page.focus = rules.map(r => ({ field: r.field === 'title' ? 'title' : 'class', value: String(r.value).trim() }))
         this.profile.pages.push(page)
         this.saveProfile()
         this.emit('reload', {})

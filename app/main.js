@@ -21,6 +21,7 @@ import { AppTray } from './tray.js'
 import crypto from 'node:crypto'
 import { appList } from './microapps.js'
 import { Mods } from './mods/index.js'
+import { registerTheme, themeFromColor } from './themes.js'
 import { FEATURES } from './features.js'
 
 // Shutdown/startup trace for when it runs as a service: the main process's
@@ -587,7 +588,7 @@ ipcMain.handle('mod:settings', () => modules.settingsPanels())
 handle('control:update', (c, id, data, page) => c.updateControl(id, data, page))
 handle('page:set', (c, i) => c.setPage(i))
 handle('page:add', (c, mode) => c.addPage(mode))
-handle('page:addFor', (c, game) => c.addPageForGame(game))
+handle('page:addFor', (c, game, focus) => c.addPageForGame(game, focus))
 handle('page:parent', (c, i, parentId) => c.setPageParent(i, parentId))
 handle('key:override', (c, page, id) => c.overrideKey(page, id))
 handle('key:inherit', (c, page, id) => c.inheritKey(page, id))
@@ -714,6 +715,35 @@ ipcMain.on('ui:error', (_e, message) => {
     send('log', { device: '*', message: `Editor error: ${String(message).split('\n')[0]}` })
 })
 
+// ---- app groups ----
+//
+// A heading in the page list for an ordinary application, with no mod behind
+// it: a name, the window it matches, and a colour. Pages under it are shown
+// when that window is in focus, through the focus rules a page already has.
+// It's for "my pages for Godot" -- a mod is for getting state out of a game.
+const appGroups = () => settings.get('appGroups') ?? []
+const groupId = group => `app:${group.id}`
+
+// Their colours, so a group's pages are drawn in them like a game's
+function registerGroupThemes() {
+    for (const g of appGroups()) registerTheme(groupId(g), themeFromColor(g.color))
+}
+
+ipcMain.handle('groups:get', () => appGroups())
+ipcMain.handle('groups:set', async (_e, groups) => {
+    const clean = (Array.isArray(groups) ? groups : []).map(g => ({
+        id: String(g.id || Date.now().toString(36)),
+        name: String(g.name || 'App').slice(0, 40),
+        match: { field: g.match?.field === 'title' ? 'title' : 'class', value: String(g.match?.value ?? '').trim() },
+        color: /^#[0-9a-f]{6}$/i.test(g.color ?? '') ? g.color : null,
+    }))
+    await settings.set('appGroups', clean)
+    registerGroupThemes()
+    for (const c of Object.values(devices)) await c.themeChanged()
+    send('groups', clean)
+    return clean
+})
+
 ipcMain.handle('mods:list', () => mods.list())
 // Switching a mod off takes everything that needs it with it; switching one
 // on brings only itself, so a game coming back doesn't drag in apps that were
@@ -740,6 +770,7 @@ app.whenReady().then(async () => {
     // Mods before anything reads a registry: an app that isn't loaded should
     // never have appeared in a list in the first place
     await mods.loadAll(msg => console.log(msg))
+    registerGroupThemes()
     await modules.start()
     focus.start()
     for (const ev of ['active', 'changed']) modules.on(ev, () => { send('modules', modulesInfo()); tray?.refresh() })

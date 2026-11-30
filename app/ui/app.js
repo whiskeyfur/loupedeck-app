@@ -37,12 +37,17 @@ let triggers = [], triggerById = {}, recentEvents = []
 // offers (situations, triggers, lamp bindings, values, action types)
 let mods = { active: 'none', choice: 'auto', modules: [], contexts: {}, current: {}, triggers: [], bindings: [], values: [], actionTypes: {} }
 let BINDINGS = [], BINDING_BY_ID = {}, ACTION_TYPES = { ...CORE_ACTIONS }
-const RULES = '__rules', APPS = '__apps', MODULES = '__modules', SETTINGS = '__settings', SCREEN = '__screen', PAGE = '__page'
+const RULES = '__rules', APPS = '__apps', MODULES = '__modules', SETTINGS = '__settings', SCREEN = '__screen', PAGE = '__page', GROUP = '__group'
+let editingGroup = null // the app group whose panel is open
 // The screen picked in the picture (SCREEN view): 'lcd', 'left' or 'right'
 let screenSurface = 'lcd'
 const pickScreen = surface => { screenSurface = surface; select(SCREEN) }
 // 'none' (no game) is shown as Desktop
-const moduleName = id => id === 'none' ? 'Desktop' : (mods.modules.find(m => m.id === id)?.name ?? id)
+// App groups: a heading for an ordinary application, with no mod behind it
+let appGroups = []
+const groupOf = id => appGroups.find(g => `app:${g.id}` === id) ?? null
+const moduleName = id => id === 'none' ? 'Desktop'
+    : groupOf(id)?.name ?? (mods.modules.find(m => m.id === id)?.name ?? id)
 // The game of the page showing: its tabs, auto-page situations
 const pageGame = () => pageModule(profile.pages[profile.page])
 const gameContexts = game => mods.contexts[game] ?? []
@@ -424,7 +429,8 @@ function renderTabs() {
     // In a fixed order: the list shouldn't rearrange itself under the pointer.
     const withPages = [...new Set(profile.pages.map(pageModule))]
     const enabled = (mods.modules ?? []).filter(m => m.enabled).map(m => m.id)
-    const games = [...new Set(['none', ...enabled, ...withPages])]
+    const groups = appGroups.map(g => `app:${g.id}`)
+    const games = [...new Set(['none', ...enabled, ...groups, ...withPages])]
     games.sort((a, b) => moduleName(a).localeCompare(moduleName(b)))
 
     for (const game of games) {
@@ -434,7 +440,7 @@ function renderTabs() {
         if (folded) continue
         if (!mine.length) {
             const add = h('button', { class: 'pg pg-none' }, h('span', { class: 'pg-name' }, 'No pages yet — add one'))
-            add.addEventListener('click', () => api.addPageFor(game))
+            add.addEventListener('click', () => newPageFor(game))
             bar.append(add)
             continue
         }
@@ -456,6 +462,17 @@ function renderTabs() {
     bar.append(h('p', { class: 'hint pg-foot' }, 'Right-click a game or a page for what you can do with it.'))
 }
 
+// A page for a game, or for an app group -- which brings its window rule with
+// it, so the page shows when that app does without being set up twice
+const newPageFor = game => api.addPageFor(game, groupOf(game)?.match ? [groupOf(game).match] : null)
+
+async function addGroup() {
+    const id = Date.now().toString(36)
+    await api.setGroups([...appGroups, { id, name: 'New app', match: { field: 'class', value: '' }, color: null }])
+    editingGroup = id
+    select(GROUP)
+}
+
 // A game's heading: folds its pages away, and right-clicks for a new one
 function gameHeader(game, count, folded, turned) {
     const head = h('button', { class: 'pg-game', title: count ? 'Fold its pages away' : 'No pages yet' },
@@ -463,16 +480,23 @@ function gameHeader(game, count, folded, turned) {
         h('span', { class: 'pg-name' }, moduleName(game) + turned),
         h('span', { class: 'pg-mark' }, count ? String(count) : ''))
     head.addEventListener('click', () => {
-        if (!count) return api.addPageFor(game)
+        if (!count) return newPageFor(game)
         folded ? pageFolds.delete(game) : pageFolds.add(game)
         savePageFolds()
         renderTabs()
     })
     head.addEventListener('contextmenu', e => {
         e.preventDefault()
+        const group = groupOf(game)
         setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
-            ['New page', () => api.addPageFor(game)],
+            ['New page', () => newPageFor(game)],
             count ? [folded ? 'Unfold' : 'Fold', () => { folded ? pageFolds.delete(game) : pageFolds.add(game); savePageFolds(); renderTabs() }] : null,
+            ['New app group…', () => addGroup()],
+            group ? [`Settings for ${group.name}…`, () => { editingGroup = group.id; select(GROUP) }] : null,
+            group ? ['Delete this group', async () => {
+                if (!await ask(`Delete the "${group.name}" group? Its pages stay, under Desktop.`, 'Delete')) return
+                await api.setGroups(appGroups.filter(g => g.id !== group.id))
+            }] : null,
         ].filter(Boolean)), 0)
     })
     return head
@@ -484,6 +508,7 @@ function pageListMenu(e) {
     e.preventDefault()
     setTimeout(() => popup({ x: e.clientX, y: e.clientY }, [
         ['New page', () => api.addPage('empty')],
+        ['New app group…', () => addGroup()],
     ]), 0)
 }
 
@@ -523,6 +548,49 @@ function renamePageInPlace(row, pg, i) {
     row.replaceWith(input)
     input.focus()
     input.select()
+}
+
+// An app group's settings: its name, the window it means, its colour. No mod
+// behind it -- the pages it holds come up through the focus rules they were
+// given when they were made.
+function renderGroup(box) {
+    const group = appGroups.find(g => g.id === editingGroup)
+    if (!group) return box.append(h('p', { class: 'hint' }, 'That app group has gone.'))
+    const draft = structuredClone(group)
+    const save = () => laterSave(`group:${group.id}`, () => api.setGroups(appGroups.map(g => g.id === group.id ? draft : g)))
+
+    box.append(h('h2', {}, draft.name), h('div', { class: 'sub' }, 'A heading in the page list for an ordinary application. Its pages come up when that window is in focus. For reading something out of a game — fuel, shields — a game mod is the way; this is for "my pages for this app".'))
+
+    const name = h('input', { type: 'text', value: draft.name, placeholder: 'e.g. Godot' })
+    name.addEventListener('change', () => { draft.name = name.value.trim() || 'App'; save(); renderInspector() })
+    box.append(h('h3', {}, 'Name'), h('div', { class: 'row' }, h('label', {}, 'Shown as'), name))
+
+    const field = h('select', {}, [['class', 'App (window class)'], ['title', 'Window title']]
+        .map(([v, t]) => h('option', { value: v, selected: (draft.match?.field ?? 'class') === v }, t)))
+    const value = h('input', { type: 'text', value: draft.match?.value ?? '', placeholder: 'e.g. godot' })
+    const putMatch = () => { draft.match = { field: field.value, value: value.value.trim() }; save() }
+    field.addEventListener('change', putMatch)
+    value.addEventListener('change', putMatch)
+    box.append(h('h3', {}, 'The window it means'),
+        h('p', { class: 'hint' }, 'Matched the same way a page is: the class or title of the window in focus has to contain this.'),
+        h('div', { class: 'row' }, field, h('span', { class: 'hint' }, 'contains'), value),
+        h('div', { class: 'row' }, h('button', { onclick: async () => {
+            const w = await api.lastFocus()
+            if (!w) return log('No other app has been in focus yet')
+            value.value = w.cls || w.instance
+            field.value = 'class'
+            putMatch()
+        } }, 'Use the app last in focus')))
+
+    const colour = h('input', { type: 'color', value: draft.color ?? '#6fb3ff' })
+    colour.addEventListener('change', () => { draft.color = colour.value; save() })
+    const clear = h('button', {}, 'Default')
+    clear.addEventListener('click', () => { draft.color = null; save(); renderInspector() })
+    box.append(h('h3', {}, 'Colour'),
+        h('p', { class: 'hint' }, 'What its pages, apps and alerts are drawn in, the way a game has its own.'),
+        h('div', { class: 'row' }, colour, clear))
+
+    box.append(h('p', { class: 'hint' }, 'Right-click its heading in the page list to add a page to it, or to delete the group. Deleting it leaves its pages; they go back to Desktop.'))
 }
 
 // The page showing: what it inherits, and what brings it up by itself. This
@@ -640,7 +708,7 @@ async function select(id) {
     if (id !== selected) flushSaves()
     await refreshElite()
     selected = id
-    if (id === RULES || id === APPS || id === MODULES || id === SETTINGS || id === SCREEN || id === PAGE) { renderInspector(); updateDevice(); return }
+    if (id === RULES || id === APPS || id === MODULES || id === SETTINGS || id === SCREEN || id === PAGE || id === GROUP) { renderInspector(); updateDevice(); return }
     editing = data(id).current
     renderInspector()
     updateDevice()
@@ -706,6 +774,7 @@ function renderInspector() {
     if (selected === SETTINGS) return renderSettings(box)
     if (selected === SCREEN) return renderScreen(box)
     if (selected === PAGE) return renderPage(box)
+    if (selected === GROUP) return renderGroup(box)
     const c = byId[selected], ctl = data(selected)
     const bapp = isPaged(selected) && (profile.pages[profile.page].buttonApps ?? []).find(r => r.keys.includes(selected))
     if (bapp) {
@@ -1407,6 +1476,12 @@ async function refreshFeatures() {
 }
 // Closing or reloading the window shouldn't drop the last thing typed
 window.addEventListener('beforeunload', () => flushSaves())
+
+api.on('groups', groups => {
+    appGroups = Array.isArray(groups) ? groups : []
+    renderTabs()
+    if (selected === GROUP) renderInspector()
+})
 
 api.on('features', async () => {
     const mine = myFeature
@@ -2123,6 +2198,7 @@ async function loadDevice(dev, selectId) {
     profile = init.profile
     previews = init.previews ?? {}
     setModules(init.modules)
+    appGroups = await api.groups().catch(() => [])
     setDeviceList(init.devices ?? [])
     currentModel = init.model ?? ''
     // No device at all: every deck is switched off, or none is plugged in.
