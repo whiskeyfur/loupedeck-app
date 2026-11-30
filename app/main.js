@@ -703,7 +703,11 @@ ipcMain.handle('app:restart', () => {
     return { via: 'relaunch' }
 })
 
-ipcMain.handle('decks:list', () => ({ info: MODEL_INFO, sd: SD_MODEL_IDS, web: webDeckOn() }))
+const deckList = () => ({ info: MODEL_INFO, sd: SD_MODEL_IDS, web: webDeckOn() })
+ipcMain.handle('decks:list', () => deckList())
+// A virtual device's window builds its picture the moment it loads, with no
+// chance to await anything, so its preload is given the decks outright
+ipcMain.on('decks:sync', e => { e.returnValue = deckList() })
 // Anything the editor throws, where it can actually be seen
 ipcMain.on('ui:error', (_e, message) => {
     console.error(`Editor error: ${message}`)

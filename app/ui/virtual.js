@@ -2,7 +2,12 @@
 // mouse input into device input: click keys and buttons; click a knob or the
 // dial to press it, drag left/right to turn it (scrolling turns it too).
 import { layoutFor, ROUND_LABELS } from './layout.js'
-import { modelInfo, controlsFor } from '../controls.js'
+import { modelInfo, controlsFor, setDecks } from '../controls.js'
+
+// What the decks are comes from the mods, which only the main process reads.
+// Put in place before anything asks what this model looks like -- without it
+// every virtual device is an unknown deck with no keys, and draws as a blank.
+setDecks(window.vdev?.decks)
 
 const params = new URLSearchParams(location.search)
 const model = params.get('model') ?? 'ct'
