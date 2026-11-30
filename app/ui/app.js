@@ -560,7 +560,10 @@ function renderPage(box) {
     const drawRules = () => list.replaceChildren(...(rules.length ? rules.map((r, k) => h('div', { class: 'row' },
         h('select', { onchange: e => { r.field = e.target.value; saveRules() } }, [['class', 'App (window class)'], ['title', 'Window title']].map(([v, t]) => h('option', { value: v, selected: (r.field ?? 'class') === v }, t))),
         h('span', { class: 'hint' }, 'contains'),
-        h('input', { type: 'text', value: r.value ?? '', placeholder: r.field === 'title' ? 'part of the title' : 'e.g. firefox, code, steam_app_359320', oninput: e => { r.value = e.target.value; saveRules() } }),
+        // On blur or Enter, not as you type: saving a page reloads the device
+        // and rebuilds this panel, which takes the box you're typing in with it
+        h('input', { type: 'text', value: r.value ?? '', placeholder: r.field === 'title' ? 'part of the title' : 'e.g. firefox, code, steam_app_359320',
+            onchange: e => { r.value = e.target.value; saveRules() } }),
         h('button', { class: 'danger', title: 'Remove', onclick: () => { rules.splice(k, 1); drawRules(); saveRules() } }, '\u2715'))) : [h('p', { class: 'hint' }, 'No apps yet.')]))
     drawRules()
     box.append(h('h3', {}, 'Show it when an app is in focus'),
@@ -1185,7 +1188,7 @@ async function renderModPanel(box, panel, mine = renderToken) {
                 f.hint ? h('p', { class: 'hint' }, f.hint) : '',
                 (f.fields ?? []).map(sub => h('div', { class: 'row' }, h('label', {}, sub.label),
                     h('input', { type: sub.type === 'password' ? 'password' : 'text', value: conf[sub.key] ?? '', placeholder: sub.placeholder ?? '',
-                        oninput: e => { conf[sub.key] = e.target.value.trim(); put() } }))),
+                        onchange: e => { conf[sub.key] = e.target.value.trim(); put() } }))),
                 conf.status ? h('p', { class: 'hint' }, `Last: ${conf.status}`) : ''))
         } else if (f.type === 'button') {
             const btn = h('button', {}, f.label)
@@ -1219,7 +1222,8 @@ async function renderModPanel(box, panel, mine = renderToken) {
         } else {
             const input = h('input', { type: f.type === 'password' ? 'password' : 'text',
                 value: f.type === 'password' ? '' : (values[f.key] ?? ''), placeholder: f.placeholder ?? '', style: 'width:100%' })
-            input.addEventListener('input', () => callMod(f.call, { [f.key]: input.value.trim() || null }))
+            // Committed when the box is left, so a redraw can't interrupt typing
+            input.addEventListener('change', () => callMod(f.call, { [f.key]: input.value.trim() || null }))
             box.append(h('div', { class: 'row' }, h('label', {}, f.label), input))
         }
     }
