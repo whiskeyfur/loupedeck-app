@@ -12,7 +12,8 @@
     "notices": "node tools/gen-notices.mjs",
     "icons": "node tools/gen-icons.mjs",
     "service": "sh tools/install-service.sh",
-    "service:remove": "sh tools/install-service.sh --uninstall"
+    "service:remove": "sh tools/install-service.sh --uninstall",
+    "ui-check": "electron tools/ui-check.mjs"
   },
   "keywords": [],
   "author": "John Walker",

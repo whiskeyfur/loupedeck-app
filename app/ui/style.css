@@ -120,7 +120,13 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 #stage { flex-direction: column; gap: 14px; overflow: hidden; }
 /* The pages, as a tree beside the device. With thirty of them a wrapped strip
    of tabs told you nothing about which belonged to what. */
-#pagelist { width: 244px; flex: none; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 8px 0 14px; }
+/* The left column: the decks, then the pages of the one showing. A row of
+   tabs across the top ran out of room at about seven decks; down the side
+   there is no such limit, and device -> game -> page reads as the one tree
+   it actually is. */
+#sidebar { width: 244px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--panel); }
+#devices { flex: none; max-height: 40%; overflow-y: auto; padding: 8px 0; border-bottom: 1px solid var(--line); }
+#pagelist { flex: 1; overflow-y: auto; padding: 8px 0 14px; }
 #pagelist .pg-game { display: flex; align-items: center; gap: 4px; width: 100%; padding: 8px 12px 5px 6px; border: 0; background: none;
     font: inherit; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); cursor: pointer; text-align: left; }
 #pagelist .pg-game:hover { color: var(--text); }
@@ -164,16 +170,21 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 .nested { flex-basis: 100%; margin-left: 24px; padding-left: 10px; border-left: 2px solid #3a4652; }
 .nested > select { margin-top: 4px; }
 #devices { display: flex; gap: 4px; }
-.devtab { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; padding: 6px 12px; }
-.devtab.active { border-color: var(--accent); color: var(--accent); background: #2a2214; }
+/* A deck is a row in the column now, not a tab in a row: full width, its name
+   cut short rather than widening the column, and marked like a page is */
+.devtab { display: flex; align-items: center; gap: 7px; width: 100%; padding: 5px 12px; border: 0; border-radius: 0;
+    background: none; font-size: 13px; font-weight: 600; text-align: left; }
+.devtab span:last-child, .devtab { min-width: 0; }
+.devtab .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devtab:hover { background: var(--panel2); border: 0; }
+.devtab.active { color: var(--accent); background: var(--panel2); box-shadow: inset 2px 0 0 var(--accent); border: 0; }
+.devtab.virtual .name { font-style: italic; }
 .devtab .dot { width: 8px; height: 8px; border-radius: 50%; background: #55606b; }
 .devtab .dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
 .overlay { position: fixed; inset: 0; background: #0008; display: flex; align-items: center; justify-content: center; z-index: 100; }
 .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; width: 380px; box-shadow: 0 10px 40px #000c; }
 .dialog p { margin: 0 0 12px; }
 body.dropping::after { content: 'Drop a profile .json to load it'; position: fixed; inset: 12px; border: 3px dashed var(--accent); border-radius: 14px; background: #0d1014cc; color: var(--accent); font-size: 22px; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 200; }
-.devtab.virtual { font-style: italic; }
-.devtab.add { font-weight: normal; font-size: 12px; color: var(--muted); }
 .menu { position: fixed; z-index: 150; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px #000b; }
 /* An item is one line: a menu squeezed for room moves, it doesn't wrap */
 .menu button { white-space: nowrap; }

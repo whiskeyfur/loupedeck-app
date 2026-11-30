@@ -1962,7 +1962,7 @@ function renderDeviceTabs() {
     const tabs = deviceList.map(d => {
         const connected = deviceStatus[d.id] === 'connected'
         const tab = h('button', { class: `devtab${d.id === currentDevice ? ' active' : ''}${d.virtual ? ' virtual' : ''}`, title: `${d.name}: ${deviceStatus[d.id] ?? '…'} · double-click to rename · right-click for more`, onclick: () => d.id !== currentDevice && loadDevice(d.id) },
-            h('span', { class: `dot${connected ? ' on' : ''}` }), d.name)
+            h('span', { class: `dot${connected ? ' on' : ''}` }), h('span', { class: 'name' }, d.name))
         tab.addEventListener('dblclick', () => renameDeviceTab(tab, d))
         tab.addEventListener('contextmenu', e => {
             e.preventDefault()
