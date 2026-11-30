@@ -59,6 +59,29 @@ export class Mods {
     // The on/off map, kept in settings.json. Absent means on: a mod that's
     // just been added works without being switched on by hand.
     get switches() { return this.settings?.get('mods') ?? {} }
+
+    // A mod that's been renamed leaves its old switch behind, set for a key
+    // nothing reads: the switch is lost and the setting is clutter. Old name
+    // on the left, where it went on the right.
+    static RENAMED = {
+        'features/web-devices': 'decks/phone-tablet', // became a deck, not a feature
+    }
+
+    // Carry those over, once, when the mods are loaded. A value already set
+    // under the new name wins -- it's the more recent thing the user said.
+    async migrateSwitches(log = () => {}) {
+        const now = this.switches
+        const next = { ...now }
+        let moved = 0
+        for (const [was, is] of Object.entries(Mods.RENAMED)) {
+            if (!(was in next)) continue
+            if (!(is in next)) { next[is] = next[was]; log(`Mod ${was} is now ${is}, switch carried over`) }
+            delete next[was]
+            moved++
+        }
+        if (moved) await this.settings.set('mods', next)
+        return moved
+    }
     enabled(key) { return this.switches[key] !== false }
 
     // Is this mod held back by something it needs? Answered from the switches
@@ -121,6 +144,7 @@ export class Mods {
     // Load everything that can be loaded. Requirements first, so a mod can
     // import from the game it belongs to and find it ready.
     async loadAll(log = () => {}) {
+        await this.migrateSwitches(log)
         await this.discover()
         const byKey = Object.fromEntries(this.found.map(m => [m.key, m]))
         this.loaded = new Set()
