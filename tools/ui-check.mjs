@@ -33,6 +33,14 @@ async function check(label, file, query, preload, probe) {
         await win.loadFile(file, query ? { query } : undefined)
         await new Promise(r => setTimeout(r, 1200))
         built = await win.webContents.executeJavaScript(probe)
+        for (const [where, r] of Object.entries(built ?? {})) {
+            if (r === 'missing') problems.push([label, `${where} is not in the page`])
+            else if (r && typeof r === 'object' && 'stacked' in r) {
+                if (!r.stacked) problems.push([label, `${where}: rows don't stack, something still lays them out in a row`])
+                if (r.sideways) problems.push([label, `${where}: scrolls sideways, its rows are wider than the column`])
+                if (r.height < 40) problems.push([label, `${where}: only ${r.height}px tall with three rows in it`])
+            }
+        }
     } catch (err) {
         // One window failing shouldn't stop the rest being checked
         built = { error: err.message }
@@ -60,6 +68,36 @@ app.whenReady().then(async () => {
         `({ sidebar: document.getElementById('sidebar')?.children.length ?? -1,
             devices: document.getElementById('devices')?.children.length ?? -1,
             menus: document.querySelectorAll('#menubar .mbar').length })`)
+
+    // The lists are empty with no app behind them, and an empty box looks
+    // fine however it's laid out. Put rows in and check they stack: the deck
+    // list once kept the strip's display:flex and laid them across a 244px
+    // column, which showed only as a scrollbar and no height.
+    console.log('sidebar layout:')
+    await check('rows stack', path.join(APP, 'ui/index.html'), null, path.join(APP, 'preload.cjs'), `
+        (() => {
+            const out = {}
+            const fill = (id, cls, html) => {
+                const box = document.getElementById(id)
+                if (!box) { out[id] = 'missing'; return }
+                box.innerHTML = ''
+                for (const n of ['One', 'Two', 'Three']) {
+                    const b = document.createElement('button')
+                    b.className = cls
+                    b.innerHTML = html.replace('%s', n)
+                    box.append(b)
+                }
+                const tops = [...box.children].map(c => Math.round(c.getBoundingClientRect().top))
+                out[id] = {
+                    stacked: new Set(tops).size === tops.length && tops[1] > tops[0],
+                    sideways: box.scrollWidth > box.clientWidth + 1,
+                    height: Math.round(box.getBoundingClientRect().height),
+                }
+            }
+            fill('devices', 'devtab', '<span class="dot on"></span><span class="name">Deck %s</span>')
+            fill('pagelist', 'pg', '<span class="pg-name">Page %s</span>')
+            return out
+        })()`)
     }
 
     if (!only || only === 'virtual') {
