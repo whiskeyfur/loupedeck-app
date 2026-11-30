@@ -537,10 +537,20 @@ function renderPage(box) {
     box.append(h('h2', {}, pageName(index)), h('div', { class: 'sub' }, `A page of ${moduleName(game)}. Knobs, the dial and the buttons are shared across pages; the touch keys belong to the page.`))
 
     // --- what it inherits ---
+    // Grouped by game. A page can still inherit from another game's page --
+    // a shared base of keys is a fair reason to -- but the group makes it a
+    // thing you chose rather than something you picked out of a flat list by
+    // accident, with the page's own game first.
+    const choices = pageTree(parentChoices(profile, index).filter(i => i !== index))
+    const byGame = {}
+    for (const [i, depth] of choices) (byGame[pageModule(profile.pages[i])] ??= []).push([i, depth])
+    const order = Object.keys(byGame).sort((a, b) => (a === game ? -1 : b === game ? 1 : moduleName(a).localeCompare(moduleName(b))))
     const parentSel = h('select', { onchange: e => api.setPageParent(index, e.target.value) },
         h('option', { value: '', selected: !pg.parent && pg.layout !== 'buttons' }, 'None (blank keys)'),
         currentModel?.startsWith('web:') ? h('option', { value: ALL_BUTTONS, selected: !pg.parent && pg.layout === 'buttons' }, 'All buttons (no screen space)') : '',
-        pageTree(parentChoices(profile, index).filter(i => i !== index)).map(([i, depth]) => h('option', { value: profile.pages[i].id, selected: pg.parent === profile.pages[i].id }, `${'\u00a0\u00a0\u00a0'.repeat(depth)}${depth ? '\u2514 ' : ''}${pageName(i)}`)))
+        order.map(g => h('optgroup', { label: moduleName(g) + (g === game ? '' : ' (another game)') },
+            byGame[g].map(([i, depth]) => h('option', { value: profile.pages[i].id, selected: pg.parent === profile.pages[i].id },
+                `${'\u00a0\u00a0\u00a0'.repeat(depth)}${depth ? '\u2514 ' : ''}${pageName(i)}`)))))
     const own = Object.keys(pg.keys ?? {}).filter(k => pg.keys[k]?.states?.length).length
     box.append(h('h3', {}, 'Inherits from'), h('div', { class: 'row' }, h('label', {}, 'Parent page'), parentSel),
         pg.parent ? h('p', { class: 'hint' }, `${own} keys set on this page; the rest show the parent's, shadowed.`) : '')
