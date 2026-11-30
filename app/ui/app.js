@@ -1416,12 +1416,21 @@ function modRow(box, m, depth, childrenOf) {
         })
     }
 }
-// What's switched on, for the menus that depend on it
+// What's switched on, for the menus that depend on it.
+//
+// Phones and tablets are a deck now rather than a feature, so whether they're
+// on is a question for the decks: asking the features for "webDevices" got
+// undefined, which quietly turned off "Phone or tablet…" in the deck list and
+// "Upside down means…" on a tablet.
+//
+// It also used to call itself at the end, which is an unconditional infinite
+// recursion: one features:get round trip after another for as long as the
+// editor was open.
 async function refreshFeatures() {
     const f = await api.features().catch(() => ({}))
-    webDevicesOn = Boolean(f.webDevices?.on)
-    tiltOn = Boolean(f.tiltSelect?.on && f.webDevices?.on)
-    await refreshFeatures()
+    const decks = await api.decks().catch(() => ({}))
+    webDevicesOn = Boolean(decks.web)
+    tiltOn = Boolean(f.tiltSelect?.on && decks.web)
 }
 // Closing or reloading the window shouldn't drop the last thing typed
 window.addEventListener('beforeunload', () => flushSaves())
@@ -2659,5 +2668,9 @@ await refreshElite()
 backlightAvailable = await api.backlightAvailable().catch(() => false)
 try { const saved = (await api.getSettings()).recentSymbols; if (Array.isArray(saved) && saved.length) recentSymbols = [...new Set([...saved, ...DEFAULT_SYMBOLS])].slice(0, RECENT_MAX) } catch {}
 setDecks(await api.decks().catch(() => ({})))
+// Which of these are on decides whether a phone can be paired at all, and
+// nothing asked until one of them changed -- so until you toggled something,
+// they both read as off
+await refreshFeatures()
 setDeviceList(await api.devices())
 await loadDevice(deviceList[0]?.id)

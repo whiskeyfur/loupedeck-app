@@ -61,10 +61,6 @@ export class Mods {
     get switches() { return this.settings?.get('mods') ?? {} }
     enabled(key) { return this.switches[key] !== false }
 
-    async setEnabled(key, on) {
-        await this.settings.set('mods', { ...this.switches, [key]: Boolean(on) })
-    }
-
     // Is this mod held back by something it needs? Answered from the switches
     // as they are now, so a feature follows its deck the moment that changes.
     blockedByKey(key) {

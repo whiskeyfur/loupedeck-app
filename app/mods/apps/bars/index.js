@@ -11,10 +11,6 @@ import { registerApps } from '../../../microapps.js'
 export const MAX_BARS = 3
 const HUD = '"Nimbus Sans Narrow"', MONO = '"JetBrains Mono"'
 
-// A bar as the profile keeps it. `value` is a value id (mods.values); empty
-// means the slot is unused.
-export const emptyBar = () => ({ value: '', label: '', min: 0, max: 100, dir: 'v' })
-
 function fit(ctx, text, family, max, width, weight = 'bold') {
     let size = Math.max(6, Math.round(max))
     do { ctx.font = `${weight} ${size}px ${family}`; size -= 1 } while (ctx.measureText(text).width > width && size > 6)

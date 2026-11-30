@@ -68,7 +68,6 @@ footer#log { height: 92px; overflow-y: auto; border-top: 1px solid var(--line); 
 .key { border-radius: 3px; overflow: hidden; }
 .strip { overflow: hidden; }
 .round { border-radius: 50%; background: #23282d; border: 3px solid #2e343a; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #9aa4ae; }
-.round .lbl { position: absolute; top: 46px; font-size: 11px; color: #7d8792; white-space: nowrap; }
 .square { border-radius: 8px; background: linear-gradient(#2a2f34, #202428); box-shadow: 0 2px 4px #000a; display: flex; align-items: center; justify-content: center; color: #b8c1ca; font-size: 13px; text-align: center; }
 .dial { border-radius: 50%; background: radial-gradient(circle at 45% 35%, #33383d, #121417 72%); box-shadow: 0 4px 14px #000c; }
 .dialscreen { position: absolute; left: 36px; top: 36px; width: 144px; height: 144px; border-radius: 50%; overflow: hidden; background: #000; box-shadow: 0 0 0 3px #0b0c0e; }
@@ -151,7 +150,6 @@ input[type=text].elite-search { flex: 0 1 140px; min-width: 110px; }
 .once { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-weight: normal; }
 .once input[type=number] { width: 64px; }
 #page-auto { width: 640px; font-size: 12px; color: var(--muted); }
-.auto-summary { display: flex; align-items: center; gap: 10px; }
 .auto-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .auto-grid label.now { color: var(--ok); }
 .feed { display: flex; flex-direction: column; gap: 3px; max-height: 190px; overflow-y: auto; }
@@ -210,7 +208,6 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 .mat-grid em { color: var(--muted); font-style: normal; }
 .mat-grid input { width: 64px; }
 .hint.ok { color: var(--ok); }
-.game-tag { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); padding: 0 8px 0 2px; align-self: center; }
 #game-pick { max-width: 200px; }
 #inspector label.inline strong { white-space: nowrap; }
 #inspector label.inline { margin-right: 10px; }
@@ -224,8 +221,6 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 .row.symbols .sym-search { width: 100%; }
 .sym-grid { flex: 1; display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 3px; }
 .sym-grid .sym { min-width: 0; padding: 2px 0; }
-.page-triggers { width: min(620px, 92vw); max-height: 86vh; overflow-y: auto; }
-.page-triggers h3 { margin: 14px 0 4px; }
 .pair-dialog { width: min(440px, 92vw); text-align: center; }
 .pair-dialog .qr { width: 240px; height: 240px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 8px; }
 .pair-code { font-size: 22px; letter-spacing: .15em; color: var(--accent); }
@@ -268,8 +263,6 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 span.fold { display: inline-block; width: 21px; flex: none; }
 button.fold { width: 21px; padding: 0; font-size: 11px; line-height: 18px; border-color: transparent; background: none; color: var(--muted); flex: none; }
 button.fold:hover { border-color: var(--line); }
-.mod-detail { margin: -2px 0 8px; padding: 6px 10px; border-left: 2px solid var(--line); }
-.mod-detail p { margin: 2px 0; }
 .hint.bad { color: var(--bad, #ff6b6b); }
 
 /* (i) at the end of a mod row: the description lives in its tooltip */

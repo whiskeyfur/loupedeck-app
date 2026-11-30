@@ -171,5 +171,4 @@ export async function openDevice(model, { path, productId, serial, reconnectInte
     return device
 }
 
-export const findCT = () => findDevice('ct')
 export const openCT = (opts = {}) => openDevice('ct', { productId: 0x0007, ...opts })

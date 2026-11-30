@@ -567,7 +567,6 @@ const initPayload = async controller => ({
 })
 // What the editor needs from the game modules, with where each game says the player is
 const modulesInfo = () => ({ ...modules.info(), current: Object.fromEntries(modules.enabledModules().map(m => [m.id, m.contexts])) })
-ipcMain.handle('modules:info', () => modulesInfo())
 ipcMain.handle('modules:set', (_e, id, on) => modules.setEnabled(id, on))
 // Desktop's colour scheme (themes.js): saved, then everything redrawn in it
 ipcMain.handle('theme:desktop', async (_e, color) => {
@@ -605,7 +604,6 @@ handle('bapp:list', async c => (await import('./button-apps.js')).buttonAppList(
 handle('autopages', (c, on) => c.setAutoPages(on))
 handle('rules:update', (c, rules) => c.updateRules(rules))
 handle('rules:test', (c, trigger) => c.runRules({ ids: [trigger], initial: false, data: {}, test: true }))
-handle('control:current', (c, id, index) => c.setCurrent(id, index))
 handle('control:test', (c, id, trigger) => c.trigger(id, trigger))
 handle('brightness', (c, v) => c.setBrightness(v))
 handle('boot:play', async (c, mode) => { await c.playBoot(mode); await c.syncAll() })
@@ -756,12 +754,6 @@ ipcMain.handle('mods:setTree', async (_e, key, on) => {
     await mods.setMany(map)
     // A feature's switch takes effect now where it can
     for (const changed of Object.keys(map)) await featureChanged(changed)
-    send('mods', mods.list())
-    return mods.list()
-})
-ipcMain.handle('mods:set', async (_e, key, on) => {
-    await mods.setEnabled(key, on)
-    // Loading happens once at start-up, so this takes effect on the next run
     send('mods', mods.list())
     return mods.list()
 })
