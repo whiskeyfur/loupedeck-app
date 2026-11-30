@@ -516,16 +516,23 @@ spots which game is running (from the process list, Proton included).
 picker at the top chooses which game's pages the devices show; **Auto**
 follows the running game and falls back to Desktop. Each device goes back to
 the page it last showed for that game, and a game with no pages yet gets a
-first page. Page tabs, "Next page" actions and auto pages stay within the
-game. Profiles from before modules have all their pages tagged Elite.
+first page. "Next page" actions and auto pages stay within the game. Profiles from before modules have all their pages tagged Elite.
 
-**Right-click a page tab** for Rename, Duplicate, Add child page, Show this
-page when… and Delete. "Show this page when…" picks what brings the page up:
-**an app coming into focus** (its window class or title contains some text;
-"Add the app last in focus" fills it in from the app you just used) and, on
-game pages, the game's situations. When focus moves on to an app no page
-wants, the page from before comes back. Focus is read with `xprop`, so it
-works on X11 (not Wayland). "Auto pages" in the header turns all of this off.
+**The pages are a tree** down the left of the device picture, grouped by game
+and nested by parent. Click one to show it and open its panel; right-click a
+page for New page, Add child page, Duplicate, Rename, Show this page when… and
+Delete; right-click a game's heading to add a page to it or fold it away
+(folds are remembered). A game that's switched on but has no pages offers to
+make its first.
+
+**App groups** are a heading for an ordinary application, with no mod behind
+it: a name and a colour, so the pages you made for one program stay together
+and are drawn in their own colour. Right-click in the page list to make one.
+Deleting a group leaves its pages; they go back to Desktop.
+
+A page's panel sets what it inherits and, on a game's pages, which of that
+game's situations bring it up. "Auto pages" in the Device menu turns the
+automatic switching off.
 
 **Colours follow the game** (`app/themes.js`): screen apps, alerts, button
 apps and the boot animation use Elite's HUD orange on Elite pages, EVE's blue

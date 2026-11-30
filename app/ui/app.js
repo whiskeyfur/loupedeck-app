@@ -462,9 +462,7 @@ function renderTabs() {
     bar.append(h('p', { class: 'hint pg-foot' }, 'Right-click a game or a page for what you can do with it.'))
 }
 
-// A page for a game, or for an app group -- which brings its window rule with
-// it, so the page shows when that app does without being set up twice
-const newPageFor = game => api.addPageFor(game, groupOf(game)?.match ? [groupOf(game).match] : null)
+const newPageFor = game => api.addPageFor(game)
 
 async function addGroup() {
     const id = Date.now().toString(36)
@@ -516,7 +514,7 @@ function pageListMenu(e) {
 // the rest, double-click to rename in place.
 function pageRow(pg, i, depth, gamePages) {
     const name = pg.name || `Page ${i + 1}`
-    const auto = (pg.auto?.length ?? 0) + (pg.focus?.length ?? 0)
+    const auto = pg.auto?.length ?? 0
     const row = h('button', { class: `pg${i === profile.page ? ' active' : ''}`, style: `padding-left:${12 + depth * 15}px`,
         title: `${name}${depth ? ' · inherits its parent\'s keys' : ''}${auto ? ' · shows automatically' : ''}` },
         h('span', { class: 'pg-name' }, name),
@@ -550,48 +548,21 @@ function renamePageInPlace(row, pg, i) {
     input.select()
 }
 
-// Whether this session can read the focused window at all
-function groupFocusNote() {
-    const note = h('p', { class: 'hint' }, '')
-    api.focusStatus().then(st => { if (!st?.works) note.textContent = `Note: ${st?.reason ?? 'window focus cannot be read here'}` }).catch(() => {})
-    return note
-}
-
-// An app group's settings: its name, the window it means, its colour. No mod
-// behind it -- the pages it holds come up through the focus rules they were
-// given when they were made.
+// An app group's settings: its name and its colour. No mod behind it -- it
+// keeps the pages you made for an application together, and draws them in a
+// colour of their own.
 function renderGroup(box) {
     const group = appGroups.find(g => g.id === editingGroup)
     if (!group) return box.append(h('p', { class: 'hint' }, 'That app group has gone.'))
     const draft = structuredClone(group)
     const save = () => laterSave(`group:${group.id}`, () => api.setGroups(appGroups.map(g => g.id === group.id ? draft : g)))
 
-    box.append(h('h2', {}, draft.name), h('div', { class: 'sub' }, 'A heading in the page list for an ordinary application. Its pages come up when that window is in focus. For reading something out of a game — fuel, shields — a game mod is the way; this is for "my pages for this app".'))
+    box.append(h('h2', {}, draft.name), h('div', { class: 'sub' }, 'A heading in the page list for an ordinary application: somewhere to keep the pages you made for it, in a colour of their own. For reading something out of a game — fuel, shields — a game mod is the way.'))
 
     const name = h('input', { type: 'text', value: draft.name, placeholder: 'e.g. Godot' })
     name.addEventListener('change', () => { draft.name = name.value.trim() || 'App'; save(); renderInspector() })
     box.append(h('h3', {}, 'Name'), h('div', { class: 'row' }, h('label', {}, 'Shown as'), name))
 
-    const field = h('select', {}, [['class', 'App (window class)'], ['title', 'Window title']]
-        .map(([v, t]) => h('option', { value: v, selected: (draft.match?.field ?? 'class') === v }, t)))
-    const value = h('input', { type: 'text', value: draft.match?.value ?? '', placeholder: 'e.g. godot' })
-    const putMatch = () => { draft.match = { field: field.value, value: value.value.trim() }; save() }
-    field.addEventListener('change', putMatch)
-    value.addEventListener('change', putMatch)
-    box.append(h('h3', {}, 'The window it means'),
-        h('p', { class: 'hint' }, 'Matched the same way a page is: the class or title of the window in focus has to contain this.'),
-        h('div', { class: 'row' }, field, h('span', { class: 'hint' }, 'contains'), value),
-        h('div', { class: 'row' }, h('button', { onclick: async () => {
-            const w = await api.lastFocus()
-            const name = w && (w.cls || w.instance)
-            if (!name) {
-                const st = await api.focusStatus().catch(() => null)
-                return log(st?.works === false ? `Can't read the focused window: ${st.reason}` : 'No other app has been in focus yet')
-            }
-            value.value = name
-            field.value = 'class'
-            putMatch()
-        } }, 'Use the app last in focus')), groupFocusNote())
 
     const colour = h('input', { type: 'color', value: draft.color ?? '#6fb3ff' })
     colour.addEventListener('change', () => { draft.color = colour.value; save() })
@@ -602,6 +573,7 @@ function renderGroup(box) {
         h('div', { class: 'row' }, colour, clear))
 
     box.append(h('p', { class: 'hint' }, 'Right-click its heading in the page list to add a page to it, or to delete the group. Deleting it leaves its pages; they go back to Desktop.'))
+
 }
 
 // The page showing: what it inherits, and what brings it up by itself. This
@@ -633,48 +605,6 @@ function renderPage(box) {
     const own = Object.keys(pg.keys ?? {}).filter(k => pg.keys[k]?.states?.length).length
     box.append(h('h3', {}, 'Inherits from'), h('div', { class: 'row' }, h('label', {}, 'Parent page'), parentSel),
         pg.parent ? h('p', { class: 'hint' }, `${own} keys set on this page; the rest show the parent's, shadowed.`) : '')
-
-    // --- an app in focus brings it up ---
-    const rules = structuredClone(pg.focus ?? [])
-    // What the controller would keep: anything with a value, trimmed. A rule
-    // still being typed into isn't saved, so adding a blank one doesn't
-    // reload the page and delete the row out from under the typing.
-    const meaningful = list => list.filter(r => String(r.value ?? '').trim())
-        .map(r => ({ field: r.field === 'title' ? 'title' : 'class', value: String(r.value).trim() }))
-    const saveRules = () => {
-        if (JSON.stringify(meaningful(rules)) === JSON.stringify(meaningful(pg.focus ?? []))) return
-        laterSave(`pagefocus:${index}`, () => api.setPageFocus(index, rules))
-    }
-    const list = h('div', { class: 'focus-rules' })
-    const drawRules = () => list.replaceChildren(...(rules.length ? rules.map((r, k) => h('div', { class: 'row' },
-        h('select', { onchange: e => { r.field = e.target.value; saveRules() } }, [['class', 'App (window class)'], ['title', 'Window title']].map(([v, t]) => h('option', { value: v, selected: (r.field ?? 'class') === v }, t))),
-        h('span', { class: 'hint' }, 'contains'),
-        // On blur or Enter, not as you type: saving a page reloads the device
-        // and rebuilds this panel, which takes the box you're typing in with it
-        h('input', { type: 'text', value: r.value ?? '', placeholder: r.field === 'title' ? 'part of the title' : 'e.g. firefox, code, steam_app_359320',
-            onchange: e => { r.value = e.target.value; saveRules() } }),
-        h('button', { class: 'danger', title: 'Remove', onclick: () => { rules.splice(k, 1); drawRules(); saveRules() } }, '\u2715'))) : [h('p', { class: 'hint' }, 'No apps yet.')]))
-    drawRules()
-    const focusNote = h('p', { class: 'hint' }, '')
-    api.focusStatus().then(st => { if (!st?.works) focusNote.textContent = `This won't fire here: ${st?.reason ?? 'window focus cannot be read'}` }).catch(() => {})
-    box.append(h('h3', {}, 'Show it when an app is in focus'),
-        h('p', { class: 'hint' }, 'The page shows when one of these comes to the front, and the page from before comes back when you switch to an app no page wants.'),
-        focusNote,
-        list,
-        h('div', { class: 'row' },
-            h('button', { onclick: () => { rules.push({ field: 'class', value: '' }); drawRules(); saveRules() } }, '+ Add app'),
-            h('button', { onclick: async () => {
-                const w = await api.lastFocus()
-                const name = w && (w.cls || w.instance)
-                // Nothing usable: say why rather than adding an empty rule
-                if (!name) {
-                    const st = await api.focusStatus().catch(() => null)
-                    return log(st?.works === false ? `Can't read the focused window: ${st.reason}` : 'No other app has been in focus yet')
-                }
-                rules.push({ field: 'class', value: name })
-                drawRules()
-                saveRules()
-            } }, 'Add the app last in focus')))
 
     // --- the game says where you are ---
     if (contexts.length) {

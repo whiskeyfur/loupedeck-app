@@ -14,7 +14,6 @@ import { normalizeImage } from './render.js'
 import { Settings } from './settings.js'
 import { Modules } from './modules/index.js'
 import { GalleonBacklight } from '../src/galleon-backlight.js'
-import { FocusWatcher } from './focus.js'
 import { WebServer, WEB_PORT, hashKey } from './web/server.js'
 import { WebDevice } from './web/web-device.js'
 import { AppTray } from './tray.js'
@@ -92,8 +91,6 @@ const feature = name => {
     return Boolean(f) && mods.enabled(f.mod) && !mods.blockedByKey(f.mod)
 }
 const backlight = new GalleonBacklight()
-const focus = new FocusWatcher() // the app window in focus, for pages that follow it
-focus.setMaxListeners(0)
 const registryPath = path.join(userData, 'devices.json')
 let registry = []
 const devices = {}
@@ -172,7 +169,7 @@ function nextName(model, virtual) {
 
 async function addController(entry) {
     const controller = new Controller({
-        model: entry.model, entry, keyboard, openVirtual, modules, settings, backlight, focus, feature,
+        model: entry.model, entry, keyboard, openVirtual, modules, settings, backlight, feature,
         profilePath: path.join(userData, entry.profile),
     })
     controller.peers = devices // lets "Switch page" reach other devices
@@ -588,14 +585,13 @@ ipcMain.handle('mod:settings', () => modules.settingsPanels())
 handle('control:update', (c, id, data, page) => c.updateControl(id, data, page))
 handle('page:set', (c, i) => c.setPage(i))
 handle('page:add', (c, mode) => c.addPage(mode))
-handle('page:addFor', (c, game, focus) => c.addPageForGame(game, focus))
+handle('page:addFor', (c, game) => c.addPageForGame(game))
 handle('page:parent', (c, i, parentId) => c.setPageParent(i, parentId))
 handle('key:override', (c, page, id) => c.overrideKey(page, id))
 handle('key:inherit', (c, page, id) => c.inheritKey(page, id))
 handle('page:rename', (c, i, name) => c.renamePage(i, name))
 handle('page:delete', (c, i) => c.deletePage(i))
 handle('page:auto', (c, i, contexts) => c.setPageAuto(i, contexts))
-handle('page:focus', (c, i, rules) => c.setPageFocus(i, rules))
 handle('page:duplicate', (c, i) => c.duplicatePage(i))
 handle('bapp:add', (c, page, type, cols, rows, keys) => c.addButtonApp(page, type, cols, rows, keys))
 handle('bapp:remove', (c, page, appId) => c.removeButtonApp(page, appId))
@@ -606,8 +602,6 @@ handle('dial:info', c => ({ apps: c.dialChoices(), current: c.dialRecord() }))
 handle('dial:set', (c, type, config) => c.setDialApp(type, config))
 handle('widget:add', (c, page, type, cols, rows, cells) => c.addWidget(page, type, cols, rows, cells))
 handle('bapp:list', async c => (await import('./button-apps.js')).buttonAppList([c.game]))
-ipcMain.handle('focus:last', () => focus.lastOther)
-ipcMain.handle('focus:status', () => focus.status())
 handle('autopages', (c, on) => c.setAutoPages(on))
 handle('rules:update', (c, rules) => c.updateRules(rules))
 handle('rules:test', (c, trigger) => c.runRules({ ids: [trigger], initial: false, data: {}, test: true }))
@@ -719,9 +713,8 @@ ipcMain.on('ui:error', (_e, message) => {
 // ---- app groups ----
 //
 // A heading in the page list for an ordinary application, with no mod behind
-// it: a name, the window it matches, and a colour. Pages under it are shown
-// when that window is in focus, through the focus rules a page already has.
-// It's for "my pages for Godot" -- a mod is for getting state out of a game.
+// it: a name and a colour, for keeping the pages you made for that app
+// together. A mod is for getting state out of a game; this is only grouping.
 const appGroups = () => settings.get('appGroups') ?? []
 const groupId = group => `app:${group.id}`
 
@@ -735,7 +728,6 @@ ipcMain.handle('groups:set', async (_e, groups) => {
     const clean = (Array.isArray(groups) ? groups : []).map(g => ({
         id: String(g.id || Date.now().toString(36)),
         name: String(g.name || 'App').slice(0, 40),
-        match: { field: g.match?.field === 'title' ? 'title' : 'class', value: String(g.match?.value ?? '').trim() },
         color: /^#[0-9a-f]{6}$/i.test(g.color ?? '') ? g.color : null,
     }))
     await settings.set('appGroups', clean)
@@ -778,7 +770,6 @@ app.whenReady().then(async () => {
     await mods.loadAll(msg => console.log(msg))
     registerGroupThemes()
     await modules.start()
-    focus.start()
     for (const ev of ['active', 'changed']) modules.on(ev, () => { send('modules', modulesInfo()); tray?.refresh() })
     // Running state shows in the Modules view; only send when it changes
     let running = ''
@@ -846,7 +837,6 @@ app.on('before-quit', async e => {
         // Close the serial session cleanly so the device accepts the next connect
         keyboard.stop()
         modules.stop()
-        focus.stop()
         webServer.stop()
         // Nulled as well as destroyed: a late status change would otherwise
         // refresh a tray that's already gone, and that throws
