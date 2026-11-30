@@ -547,7 +547,15 @@ function renderPage(box) {
 
     // --- an app in focus brings it up ---
     const rules = structuredClone(pg.focus ?? [])
-    const saveRules = () => laterSave(`pagefocus:${index}`, () => api.setPageFocus(index, rules))
+    // What the controller would keep: anything with a value, trimmed. A rule
+    // still being typed into isn't saved, so adding a blank one doesn't
+    // reload the page and delete the row out from under the typing.
+    const meaningful = list => list.filter(r => String(r.value ?? '').trim())
+        .map(r => ({ field: r.field === 'title' ? 'title' : 'class', value: String(r.value).trim() }))
+    const saveRules = () => {
+        if (JSON.stringify(meaningful(rules)) === JSON.stringify(meaningful(pg.focus ?? []))) return
+        laterSave(`pagefocus:${index}`, () => api.setPageFocus(index, rules))
+    }
     const list = h('div', { class: 'focus-rules' })
     const drawRules = () => list.replaceChildren(...(rules.length ? rules.map((r, k) => h('div', { class: 'row' },
         h('select', { onchange: e => { r.field = e.target.value; saveRules() } }, [['class', 'App (window class)'], ['title', 'Window title']].map(([v, t]) => h('option', { value: v, selected: (r.field ?? 'class') === v }, t))),
@@ -2530,7 +2538,10 @@ api.on('status', d => {
 })
 api.on('log', d => { if (mine(d)) log(d.message) })
 api.on('brightness', d => { if (!mine(d)) return; profile.brightness = d.value; document.getElementById('brightness').value = d.value })
-api.on('reload', d => { if (mine(d)) loadDevice(currentDevice) })
+// A reload rebuilds everything, which used to put the inspector back to
+// "click a control". Keep whatever was open open: a save that reloads
+// shouldn't shut the panel the save came from.
+api.on('reload', d => { if (mine(d)) loadDevice(currentDevice, selected ?? undefined) })
 // While a device is calibrating, a banner shows the line positions
 api.on('calibration', d => {
     if (!mine(d)) return
