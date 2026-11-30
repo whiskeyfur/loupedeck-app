@@ -175,6 +175,8 @@ body.dropping::after { content: 'Drop a profile .json to load it'; position: fix
 .devtab.virtual { font-style: italic; }
 .devtab.add { font-weight: normal; font-size: 12px; color: var(--muted); }
 .menu { position: fixed; z-index: 150; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px #000b; }
+/* An item is one line: a menu squeezed for room moves, it doesn't wrap */
+.menu button { white-space: nowrap; }
 .menu button { border: none; background: none; text-align: left; padding: 6px 12px; font-size: 13px; }
 .menu button:hover { background: var(--panel2); }
 .knob .cap { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 3px; font-size: 10px; color: #8a97a6; white-space: nowrap; pointer-events: none; }

@@ -1935,9 +1935,14 @@ function setDeviceList(list) {
 function popup(anchor, items) {
     document.querySelector('.menu')?.remove()
     const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, bottom: anchor.y - 4 }
-    const menu = h('div', { class: 'menu', style: `left:${r.left}px;top:${r.bottom + 4}px` },
+    const menu = h('div', { class: 'menu' },
         items.filter(Boolean).map(([label, fn]) => h('button', { onclick: () => { menu.remove(); fn() } }, label)))
     document.body.append(menu)
+    // Placed once it's measurable, and kept on screen: against the right-hand
+    // edge it used to squeeze itself into a column a few characters wide
+    menu.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - menu.offsetWidth - 6))}px`
+    const top = r.bottom + 4
+    menu.style.top = `${Math.max(4, Math.min(top, window.innerHeight - menu.offsetHeight - 6))}px`
     setTimeout(() => window.addEventListener('mousedown', function off(e) { if (!menu.contains(e.target)) { menu.remove(); window.removeEventListener('mousedown', off) } }), 0)
 }
 
@@ -2012,22 +2017,7 @@ function renderDeviceTabs() {
         })
         return tab
     })
-    const add = h('button', { class: 'devtab add', title: 'Add an on-screen device for testing' }, '+ Virtual')
-    add.addEventListener('click', () => popup(add, [
-        ...Object.entries(modelNames()).map(([model, name]) => [`Virtual ${name}`, async () => {
-            const id = await api.addVirtual(model)
-            if (id) loadDevice(id)
-        }]),
-        ['Browse all decks…', () => showGallery()],
-        webDevicesOn && ['Phone or tablet…', () => pairPhone()],
-        ['Virtual button grid…', async () => {
-            const size = await askGrid()
-            if (!size) return
-            const id = await api.addVirtual({ grid: size })
-            if (id) loadDevice(id)
-        }],
-    ]))
-    bar.replaceChildren(...tabs, add)
+    bar.replaceChildren(...tabs)
 }
 
 // A still picture of a model, drawn the way the device picture is (no
@@ -2073,7 +2063,17 @@ function showGallery() {
     const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close() } },
         h('div', { class: 'dialog gallery' },
             h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, `Decks (${cards.length})`), h('span', { class: 'hint' }, 'Pictures only. Click one to add it as a virtual deck.'), h('span', { style: 'flex:1' }), h('button', { onclick: close }, 'Close')),
-            h('div', { class: 'gallery-body' }, cards)))
+            h('div', { class: 'gallery-body' }, cards),
+            // The two that aren't a model with a picture
+            h('div', { class: 'row' },
+                h('button', { onclick: async () => {
+                    close()
+                    const size = await askGrid()
+                    if (!size) return
+                    const id = await api.addVirtual({ grid: size })
+                    if (id) loadDevice(id)
+                } }, 'Virtual button grid…'),
+                webDevicesOn ? h('button', { onclick: () => { close(); pairPhone() } }, 'Phone or tablet…') : '')))
     document.body.append(overlay)
 }
 document.getElementById('gallery-btn').addEventListener('click', () => showGallery())
